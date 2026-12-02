@@ -858,15 +858,30 @@
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/145112797",
-       "lat": 47.45818,
-       "lon": 7.59091,
-       "municipality": "Pfeffingen",
+       "name": "Stadion Gitterli, Feld 1",
+       "osm": "way/222182867",
+       "lat": 47.48029,
+       "lon": 7.74244,
+       "municipality": "Liestal",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 12.19
+      "distanceKm": 12.74,
+      "real": {
+       "name": "FC Liestal",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?lng=1&ls=24360&oid=8&sg=67437&t=32079&tg=4321180&v=496",
+       "quote": "FC Liestal 1, 2. Liga interregional: Heimspiel 110757 im Stadion Gitterli, Feld 1 (Spielstätte Gitterli laut dewiki.de FC Liestal); das Matchcenter blockiert automatische Abrufe, die Angabe stammt aus der Notion Dokumentation; Feld 2 ist der Kunstrasen",
+       "place": "https://matchcenter.fvnws.ch/Default.aspx?lng=1&ls=24360&oid=8&sg=67437&t=32079&tg=4321180&v=496",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/145112797",
+        "lat": 47.45818,
+        "lon": 7.59091,
+        "municipality": "Pfeffingen",
+        "canton": "BL",
+        "kind": "pitch"
+       }
+      }
      },
      {
       "ground": {

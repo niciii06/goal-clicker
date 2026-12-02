@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 35 fiktiv, 7 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen) | 35 |
+| Basel | 0 | 34 fiktiv, 8 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal) | 34 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -348,3 +348,21 @@ Beide Vereine fehlten in allen Welten (Duplikatprüfung). Heimspiele der ersten 
 | Anreise | Route endet am Eingang des Parkplatzes Zwischenbächen (OSM way 66959601, `access=yes`, `fee=yes`, 160 Plätze; der Endpunkt 47.383891, 8.421416 liegt auf dem Rand des Polygons) via Birmensdorferstrasse; der Pin des Vereins (47.383692, 8.4211888) liegt im selben Parkplatz, 244 m vom Mittelpunkt. Der Verein schliesst eine Zufahrt zum Clubhaus aus. Route 19,4 km, 18 Minuten | Route endet im Parkplatz way 296774112 (`access=yes`, `fee=no`) bei 47.199292, 8.699035 via Mülibachstrasse (`residential`, `access=permissive`, `motor_vehicle=yes`), 140 m vom Mittelpunkt. Route 32,2 km, 31 Minuten. Der nähere Serviceweg wurde mangels Zugangsangabe verworfen |
 
 **Grenzen:** Eine Befahrbarkeit für Reisebusse (Wenden, Fahrzeughöhe) ist weder für Urdorf noch für Richterswil belegt; die Spiellogik nutzt ein Teambus-Modell ohne Fahrzeugmasse. Für Richterswil fehlt eine Vereinsanfahrt, das Strassenende stützt sich auf OSM Tags. Offizielle FVRZ Platzmasse waren von hier nicht abrufbar. Zwei neue Routen im Cache, die anderen unverändert.
+
+## FC Liestal (Basel, Liga 13, `bs-3-2`)
+
+Der Verein fehlte in allen Welten (Duplikatprüfung). Slot nach Distanzprofil (12,74 km vom Basler Heimpunkt, der ersetzte Slot lag bei 12,19 km); der fiktive «SC Birsig» bleibt als Alias erreichbar. Der Vereinsname stammt aus dem Katalogeintrag, die Spielstätte Gitterli zusätzlich aus dem Wikipedia Spiegel dewiki.de (FC Liestal, gegründet 1895, Spielstätte Gitterli, 2. Liga interregional Gruppe 3); die Vereinsseite fcliestal.ch liefert ohne JavaScript keinen Inhalt.
+
+| | FC Liestal |
+|---|---|
+| Beleg Heimspiel | FVNWS Spiel 110757 (2. Liga interregional), Stadion Gitterli, Feld 1. **Das Matchcenter blockiert automatische Abrufe (403, nicht umgangen); die Angabe stammt aus der Notion Dokumentation der Koordination, nicht aus einem eigenen Abruf.** Dort steht auch, dass andere FVNWS Ansichten Feld 2 (Kunstrasen) führen |
+| Feld | OSM way 222182867 («Stadion Gitterli», Rasenfläche innerhalb der Laufbahn, 73,5 × 103,4 m, Mittelpunkt 47.480286, 7.742442). Das Orthofoto (swissimage) zeigt genau einen Kunstrasenplatz (hellgrün, nordöstlich, OSM way 222182866 = Feld 2) und dieses Naturrasenfeld im Stadion; Feld 1 ist damit das Stadionfeld. Der Umriss ist die Rasenfläche im Oval, nicht das gemalte Spielfeld (im Orthofoto sind dort keine Linien erkennbar) |
+| Anreise | Route endet bei 47.479926, 7.741378 an der Kasernenstrasse (OSM `primary`, öffentlich) an der Einmündung der Gitterlistrasse, 90 m vom Mittelpunkt. Route 18,2 km, 17 Minuten. Eine neue Route im Cache |
+
+**Grenzen:** Die Zuordnung «Feld 1 = Stadionfeld» ist ein Schluss aus Orthofoto, Platzname und der FVNWS Angabe (nur über die Dokumentation); das amtliche Anlagenverzeichnis mit Belag und Platzmassen war nicht abrufbar. Eine Befahrbarkeit für Reisebusse ist nicht belegt.
+
+### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
+
+* **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
+* **FC Aesch (Löhrenacker, Feld 1):** OSM führt Feld A, B, C und einen Kunstrasenplatz (way 203289233). Die Verbandsnummer «Feld 1» ist keinem dieser Felder zugeordnet, die Vereinsangabe «vor Ort zugeteilt» macht die Zuordnung zusätzlich unsicher.
+* **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.

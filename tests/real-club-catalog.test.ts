@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 6, 14: 3 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 5, 14: 3 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -580,6 +580,9 @@ const SPIEGELFELD_PITCH1: [number, number][] = [[47.5337798, 7.5677743], [47.534
 const URDORF_PITCH: [number, number][] = [[47.3825067, 8.4181827], [47.3827225, 8.4190328], [47.3818635, 8.4195068], [47.3816489, 8.4186602]];
 const ZWISCHENBAECHEN: [number, number][] = [[47.3838911, 8.4214157], [47.3835434, 8.421729], [47.3833877, 8.4218096], [47.3832927, 8.4211764], [47.3842251, 8.4207718], [47.3843165, 8.4211182], [47.3843764, 8.4213455], [47.3842364, 8.4214196], [47.3839728, 8.4213805]];
 const CHALCHBUEEL_PITCH: [number, number][] = [[47.1990573, 8.7001725], [47.1985761, 8.6995484], [47.1979724, 8.7005566], [47.1984536, 8.7011807]];
+// FC Liestal (Basel, Liga 13): FVNWS first-team home game 110757 on the Stadion Gitterli, Feld 1. The orthophoto shows exactly one artificial turf pitch (Feld 2, the bright green pitch north east of the stadium,
+// OSM way 222182866) and the natural grass pitch inside the running track (OSM way 222182867, named «Stadion Gitterli»). The polygon is the grass area inside the track (OSM), the marker its centre.
+const GITTERLI_PITCH: [number, number][] = [[47.480856, 7.7424778], [47.4804971, 7.7416624], [47.4797139, 7.7424027], [47.4800765, 7.7432234]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -591,6 +594,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-2-2", name: "SC Binningen", league: 14, oldName: "Atletico Morgestraich", polygon: SPIEGELFELD_PITCH1, length: [99.5, 100.5], width: [63.5, 64.5], end: [47.533422, 7.568294], endMetres: 100 },
   { city: "zurich", id: "zh-5-1", name: "FC Urdorf", league: 11, oldName: "SV Limmattal Lerchen", polygon: URDORF_PITCH, length: [101, 103], width: [67.5, 69.5], end: [47.383891, 8.421416], endMetres: 300 },
   { city: "zurich", id: "zh-6-2", name: "FC Richterswil", league: 10, oldName: "Olympia Türlersee", polygon: CHALCHBUEEL_PITCH, length: [100.5, 103], width: [70, 73], end: [47.199292, 8.699035], endMetres: 200 },
+  { city: "basel", id: "bs-3-2", name: "FC Liestal", league: 13, oldName: "SC Birsig", polygon: GITTERLI_PITCH, length: [102, 105], width: [72, 75], end: [47.479926, 7.741378], endMetres: 120 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 
