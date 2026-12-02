@@ -293,6 +293,31 @@ test('every tab has its own address, and switching tabs or going back keeps the 
   await page.close();
 });
 
+test('a tab address serves its route shell before the game loads, and the game then opens the same tab without hydration errors', async () => {
+  const cases: [string, string, string, string][] = [['/spiele', 'Spiele', 'Spiele', 'cup'], ['/kader', 'Kader', 'Kader', 'squad'], ['/packs/album', 'Packs', 'Packs & Album', 'album'], ['/club/missionen', 'Club', 'Club & Mehr', 'missions']];
+  for (const [path, heading, nav, section] of cases) {
+    // The server HTML alone (no script): heading and navigation of the requested tab, nothing from a save.
+    const html = await (await fetch(`${BASE}${path}`)).text();
+    assert.match(html, new RegExp(`<h1 class="route-shell-title">${heading}</h1>`), path);
+    assert.match(html, new RegExp(`<a href="[^"]+" aria-current="page">${heading}</a>`), path);
+    const now = Date.now();
+    const { page, problems } = await openWithSave(VIEWPORTS[1], save(richFeatures(now), now));
+    await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    assert.equal(await page.locator('nav[aria-label="Hauptnavigation"] [aria-current="page"]').getAttribute('aria-label'), nav, path);
+    // The real target panel, not only the navigation: the tab's own card is on screen and the shell is gone.
+    assert.equal(await page.locator('[data-route-shell]').count(), 0, path);
+    assert.ok(await page.locator(`.app-shell.section-${section} section.feature-card`).first().isVisible(), `${path} panel`);
+    assert.deepEqual(problems, [], path);
+    await page.close();
+  }
+  // A forged header from the client does not change the shell: the proxy overwrites it.
+  const forged = await (await fetch(`${BASE}/kader`, { headers: { 'x-goal-clicker-tab': 'cup' } })).text();
+  assert.match(forged, /<h1 class="route-shell-title">Kader<\/h1>/);
+  // The start page and Home have no route shell.
+  assert.doesNotMatch(await (await fetch(BASE)).text(), /route-shell-title/);
+});
+
 test('switching from co-op back to single player asks first', async () => {
   const now = Date.now();
   const { page } = await openWithSave(VIEWPORTS[0], save(richFeatures(now), now));

@@ -1099,6 +1099,12 @@ button { font: inherit; }
 .account-brand { display: flex; align-items: center; gap: 12px; }
 .account-brand .eyebrow { margin: 0 0 2px; }
 .account-brand strong, .account-brand h1 { margin: 0; color: var(--text); font-size: 20px; font-weight: 760; letter-spacing: -.04em; line-height: 1.2; }
+/* Route shell: heading and main navigation shown for a tab address while the game loads (app/game-page.tsx). */
+.route-shell-title { margin: 22px 0 12px; color: var(--text); font-size: 28px; font-weight: 720; letter-spacing: -.05em; line-height: 1.1; }
+.route-shell-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.route-shell-nav a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 999px; background: var(--surface); color: var(--text); font-size: var(--text-footnote); font-weight: 650; text-decoration: none; }
+.route-shell-nav a[aria-current="page"] { background: var(--accent-soft); color: var(--accent); }
+.route-shell-nav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .account-card > .account-pitch { margin: 14px 0; }
 .account-brand-ball { display: grid; width: 46px; height: 46px; place-items: center; border-radius: 14px; background: var(--accent); font-size: 24px; }
 .account-status { margin: 18px 0 0; color: var(--muted); font-size: var(--text-footnote); }

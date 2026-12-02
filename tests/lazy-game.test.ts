@@ -39,9 +39,10 @@ test("the page shell loads the account screen without the game and the card data
     assert.ok(!graph.includes(heavy), `${heavy} is in the first bundle: ${graph.join(", ")}`);
   }
   assert.ok(graph.includes("account-gate.tsx"));
-  const page = readFileSync(`${APP}/page.tsx`, "utf8");
+  const page = readFileSync(`${APP}/game-page.tsx`, "utf8");
   assert.match(page, /import\("\.\/game-app"\)/);
   assert.match(page, /export const dynamic = "force-dynamic";/);
+  assert.match(readFileSync(`${APP}/page.tsx`, "utf8"), /export const dynamic = "force-dynamic";/);
 });
 
 test("the game module still reaches all of the game", () => {

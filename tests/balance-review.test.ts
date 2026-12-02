@@ -235,7 +235,7 @@ test("league matches no longer earn reward packs: no stamp rule, old counters an
   const { readFileSync } = await import("node:fs");
   const featureSource = readFileSync(new URL("../app/feature-data.ts", import.meta.url), "utf8");
   assert.doesNotMatch(featureSource, /awardMatchStamp|MATCH_PACK_STAMP_TARGET/);
-  for (const file of ["../app/page.tsx", "../app/api/multiplayer/route.ts", "../app/season-panel.tsx"]) {
+  for (const file of ["../app/page.tsx", "../app/game-page.tsx", "../app/api/multiplayer/route.ts", "../app/season-panel.tsx"]) {
     assert.doesNotMatch(readFileSync(new URL(file, import.meta.url), "utf8"), /awardMatchStamp|MATCH_PACK_STAMP_TARGET|Matchstempel/, file);
   }
   // A save from before the change: a stamp counter and an unopened stamp pack stay as they are, nothing is added.
