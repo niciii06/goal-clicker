@@ -20,6 +20,10 @@ const RUNS = Number(option("runs", 3));
 const PORT = Number(option("port", 8811));
 const BASE = `http://127.0.0.1:${PORT}`;
 const OUT = option("out", "");
+// A run that does not finish within this time is reported and skipped instead of hanging the whole measurement.
+const RUN_TIMEOUT_MS = Number(option("run-timeout", 90000));
+// By default a returning player is measured: tutorial and news dialog done, German interface. --tutorial measures a brand new club.
+const WITH_TUTORIAL = flag("tutorial");
 const BUDGET_FILE = new URL("./perf-budget.json", import.meta.url);
 
 const PROFILES = {
@@ -39,11 +43,20 @@ async function waitForServer(timeout = 120000) {
   throw new Error(`Server on ${BASE} did not start`);
 }
 
+/** Rejects when a step takes longer than the limit, so one stuck page never hangs the whole measurement. */
+const withTimeout = (promise, ms, label) => {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label}: Zeitlimit von ${ms} ms überschritten`)), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+};
+const log = (message) => console.error(`[perf] ${message}`);
+
 const median = (values) => { const sorted = [...values].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : 0; };
 const kb = (bytes) => Math.round(bytes / 102.4) / 10;
 
-async function measure(browser, profile, scenario) {
-  const context = await browser.newContext({ viewport: profile.viewport, deviceScaleFactor: profile.deviceScaleFactor, isMobile: profile.isMobile, hasTouch: profile.hasTouch, serviceWorkers: "block" });
+async function measureOnce(browser, profile, scenario, track) {
+  const context = await browser.newContext({ viewport: profile.viewport, deviceScaleFactor: profile.deviceScaleFactor, isMobile: profile.isMobile, hasTouch: profile.hasTouch, serviceWorkers: "block", locale: "de-CH" });
+  track.context = context;
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   await cdp.send("Network.enable");
@@ -54,6 +67,11 @@ async function measure(browser, profile, scenario) {
   let total = 0, requests = 0, scriptBytes = 0;
   cdp.on("Network.responseReceived", (event) => { types.set(event.requestId, event.type); });
   cdp.on("Network.loadingFinished", (event) => { const bytes = event.encodedDataLength ?? 0; total += bytes; requests++; if (types.get(event.requestId) === "Script") scriptBytes += bytes; });
+  // Language and dialogs do not decide the measurement: the interface is German (the selectors below) and the tutorial and the
+  // news dialog, which cover the ball, are done unless --tutorial asks for a brand new club.
+  await page.addInitScript(([tutorialKey, newsKey, withTutorial]) => {
+    try { window.localStorage.setItem("goalClickerLocaleV1", "de"); if (!withTutorial) { window.localStorage.setItem(tutorialKey, JSON.stringify({ status: "done" })); window.localStorage.setItem(newsKey, "seen"); } } catch { /* no storage */ }
+  }, ["goalClickerTutorialV1", "goalClickerWhatsNewSeenV1", WITH_TUTORIAL]);
   await page.addInitScript(() => {
     window.__perf = { lcp: 0, cls: 0, fcp: 0, events: [] };
     new PerformanceObserver((list) => { for (const entry of list.getEntries()) window.__perf.lcp = entry.startTime; }).observe({ type: "largest-contentful-paint", buffered: true });
@@ -79,29 +97,44 @@ async function measure(browser, profile, scenario) {
   return { ...result, ready, totalBytes: total, scriptBytes, requests };
 }
 
+async function measure(browser, profile, scenario) {
+  const track = { context: null };
+  try { return await withTimeout(measureOnce(browser, profile, scenario, track), RUN_TIMEOUT_MS, `${scenario.id}`); }
+  finally { await track.context?.close().catch(() => undefined); }
+}
+
 async function main() {
   if (!existsSync(".next/BUILD_ID")) throw new Error("Run npm run build first.");
   const server = spawn("node_modules/.bin/next", ["start", "-p", String(PORT), "-H", "127.0.0.1"], { stdio: "ignore", detached: true, env: { ...process.env, PORT: String(PORT) } });
-  const browser = await (async () => { await waitForServer(); return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : { args: ["--no-sandbox"] }); })();
+  const stopServer = () => { try { process.kill(-server.pid, "SIGTERM"); } catch { try { server.kill("SIGTERM"); } catch { /* already gone */ } } };
+  process.on("SIGINT", () => { stopServer(); process.exit(130); });
+  process.on("SIGTERM", () => { stopServer(); process.exit(143); });
+  const browser = await (async () => { try { await waitForServer(); } catch (error) { stopServer(); throw error; } log("Server bereit"); return chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH, args: ["--no-sandbox"] } : { args: ["--no-sandbox"] }); })();
   const rows = [];
+  const failed = [];
   try {
     for (const [profileName, profile] of Object.entries(PROFILES)) {
       for (const scenario of SCENARIOS) {
         const runs = [];
-        for (let run = 0; run < RUNS; run++) runs.push(await measure(browser, profile, scenario));
+        for (let run = 0; run < RUNS; run++) {
+          try { runs.push(await measure(browser, profile, scenario)); log(`${profileName} ${scenario.id} Lauf ${run + 1}/${RUNS} ok`); }
+          catch (error) { log(`${profileName} ${scenario.id} Lauf ${run + 1}/${RUNS} übersprungen: ${error.message}`); }
+        }
+        if (!runs.length) { failed.push(`${profileName} ${scenario.id}`); continue; }
         const pick = (key) => median(runs.map((value) => value[key]));
-        rows.push({ profile: profileName, scenario: scenario.id, label: scenario.label, runs: RUNS, lcp: Math.round(pick("lcp")), fcp: Math.round(pick("fcp")), cls: Math.round(pick("cls") * 1000) / 1000, ready: Math.round(pick("ready")), worstEvent: Math.round(pick("worstEvent")), totalKB: kb(pick("totalBytes")), scriptKB: kb(pick("scriptBytes")), requests: Math.round(pick("requests")) });
+        rows.push({ profile: profileName, scenario: scenario.id, label: scenario.label, runs: runs.length, lcp: Math.round(pick("lcp")), fcp: Math.round(pick("fcp")), cls: Math.round(pick("cls") * 1000) / 1000, ready: Math.round(pick("ready")), worstEvent: Math.round(pick("worstEvent")), totalKB: kb(pick("totalBytes")), scriptKB: kb(pick("scriptBytes")), requests: Math.round(pick("requests")) });
       }
     }
   } finally {
-    await browser.close();
-    try { process.kill(-server.pid, "SIGTERM"); } catch { server.kill("SIGTERM"); }
+    await browser.close().catch(() => undefined);
+    stopServer();
   }
   const commit = await new Promise((resolve) => { const git = spawn("git", ["rev-parse", "--short", "HEAD"]); let text = ""; git.stdout.on("data", (chunk) => { text += chunk; }); git.on("close", () => resolve(text.trim() || "unbekannt")); });
   const header = `| Profil | Szenario | LCP ms | FCP ms | CLS | bereit ms | längste Eingabe ms | JS KB | gesamt KB | Anfragen |\n|---|---|---:|---:|---:|---:|---:|---:|---:|---:|`;
   const lines = rows.map((row) => `| ${row.profile} | ${row.label} | ${row.lcp} | ${row.fcp} | ${row.cls} | ${row.ready} | ${row.scenario === "start" ? row.worstEvent : "-"} | ${row.scriptKB} | ${row.totalKB} | ${row.requests} |`);
   const text = [`# Performance Baseline`, ``, `Commit ${commit}, Node ${process.version}, Chromium ${browser.version?.() ?? ""}, ${RUNS} Läufe je Zeile (Median), kalter Cache, lokaler \`next start\`, ohne Konto und Datenbank.`, `Mobil: 390 x 844, CPU 4 fach gedrosselt, Netz 1,6 Mbit/s und 150 ms Latenz. Desktop: 1280 x 800 ohne Drosselung.`, `"längste Eingabe" ist die längste Verarbeitung von 20 Ballklicks (Ersatz für INP, nur synthetisch).`, ``, header, ...lines, ``].join("\n");
   console.log(text);
+  if (failed.length) console.warn(`WARNUNG ohne Messwert: ${failed.join(", ")}`);
   if (OUT) writeFileSync(OUT, text + "\n");
   if (flag("check") || flag("strict")) {
     const budget = JSON.parse(readFileSync(BUDGET_FILE, "utf8"));
