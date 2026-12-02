@@ -1,5 +1,5 @@
 // Notion SEO ticket, technical part: one canonical public address, robots.txt and a sitemap with the public start
-// page only. Title, description and every visible text stay as they are until the product decision.
+// page and the public information pages. Title, description and every visible text stay as they are until the product decision.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import robots from '../app/robots.ts';
@@ -17,8 +17,10 @@ test('robots.txt lets every crawler read the public page and keeps the API and t
   assert.equal(result.host, undefined);
 });
 
-test('the sitemap lists only the public start page on the canonical address', () => {
-  assert.deepEqual(sitemap(), [{ url: 'https://goalclicker.ch/' }]);
+test('the sitemap starts with the public start page on the canonical address; the information pages follow (tests/info-pages.test.ts)', () => {
+  const entries = sitemap();
+  assert.deepEqual(entries[0], { url: 'https://goalclicker.ch/' });
+  for (const entry of entries) assert.match(entry.url, /^https:\/\/goalclicker\.ch\/[a-z/]*$/);
 });
 
 // The metadata itself (canonical, index, follow, unchanged title and description) is checked in the served HTML

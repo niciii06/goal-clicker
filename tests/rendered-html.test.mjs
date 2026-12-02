@@ -91,5 +91,56 @@ test("robots.txt and the sitemap are served for the canonical address", async ()
   assert.equal(sitemap.status, 200);
   assert.match(sitemap.headers.get("content-type") ?? "", /xml/);
   const xml = await sitemap.text();
-  assert.deepEqual([...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://goalclicker.ch/"]);
+  // The start page first, then the public information pages (German and English); nothing private has an address.
+  const locations = [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
+  assert.equal(locations[0], "https://goalclicker.ch/");
+  assert.deepEqual(locations.slice(1).sort(), ["/anleitung", "/en", "/en/about", "/en/faq", "/en/guide", "/faq", "/spiel", "/ueber"].map((path) => `https://goalclicker.ch${path}`).sort());
+});
+
+// The public information pages (Notion AdSense ticket): readable without a login and without JavaScript, indexable, each with its own
+// canonical, language alternates and the right page language.
+const INFO_PAGES = [
+  ["/spiel", "de", "/en"], ["/anleitung", "de", "/en/guide"], ["/faq", "de", "/en/faq"], ["/ueber", "de", "/en/about"],
+  ["/en", "en", "/spiel"], ["/en/guide", "en", "/anleitung"], ["/en/faq", "en", "/faq"], ["/en/about", "en", "/ueber"],
+];
+
+for (const [path, lang, other] of INFO_PAGES) {
+  test(`information page ${path} is server rendered, indexable and names its canonical and language alternates (${lang})`, async () => {
+    const response = await fetch(`${BASE}${path}`, { headers: { accept: "text/html", cookie: "" } });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
+    assert.equal(response.headers.get("x-robots-tag"), null, "no header that blocks indexing");
+    const html = await response.text();
+    assert.match(html, new RegExp(`<html lang="${lang}"`), "the page language");
+    assert.match(html, /<h1[^>]*>[^<]{10,}<\/h1>/, "a visible main heading");
+    assert.match(html, new RegExp(`<link rel="canonical" href="https://goalclicker\\.ch${path}"`), "its own canonical address");
+    assert.match(html, new RegExp(`<link rel="alternate" hrefLang="${lang === "de" ? "en" : "de"}" href="https://goalclicker\\.ch${other}"`), "the other language as alternate");
+    assert.match(html, /<link rel="alternate" hrefLang="x-default" href="https:\/\/goalclicker\.ch\/(spiel|anleitung|faq|ueber)"/);
+    assert.doesNotMatch(html, /<meta name="robots" content="[^"]*noindex/i);
+    assert.match(html, /<meta name="robots" content="index, follow"/);
+    assert.match(html, /<meta name="google-adsense-account" content="ca-pub-8639135654787161"/, "the AdSense verification stays");
+    assert.doesNotMatch(html, /adsbygoogle|pagead2\.googlesyndication/, "no advertising script");
+    assert.match(html, /<nav[^>]*aria-label="[^"]+"/, "a navigation");
+    assert.match(html, /href="\/"[^>]*>(Jetzt spielen|Play now)</, "a clear way into the game");
+    assert.doesNotMatch(html, developmentPreviewMeta);
+  });
+}
+
+test("the start page links to the public information pages, readable in the served HTML", async () => {
+  const html = await (await fetch(BASE, { headers: { accept: "text/html" } })).text();
+  for (const path of ["/spiel", "/anleitung", "/faq", "/ueber"]) assert.match(html, new RegExp(`<a href="${path}">`), `${path} is linked from the start page`);
+});
+
+test("the sitemap lists the information pages and robots.txt keeps them open", async () => {
+  const sitemap = await (await fetch(`${BASE}/sitemap.xml`)).text();
+  for (const [path] of INFO_PAGES) assert.match(sitemap, new RegExp(`<loc>https://goalclicker\\.ch${path}</loc>`), `${path} in the sitemap`);
+  const robots = await (await fetch(`${BASE}/robots.txt`)).text();
+  assert.match(robots, /Disallow: \/api\//);
+  assert.doesNotMatch(robots, /Disallow: \/(spiel|anleitung|faq|ueber|en)\b/);
+});
+
+test("the game page and the tab addresses keep lang de and their canonical start page", async () => {
+  const html = await (await fetch(`${BASE}/kader`, { headers: { accept: "text/html" } })).text();
+  assert.match(html, /<html lang="de"/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/goalclicker\.ch"\/>/);
 });

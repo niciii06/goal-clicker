@@ -10,6 +10,8 @@ import "./styles/travel.css";
 import "./styles/season.css";
 import "./styles/coop.css";
 import "./qol/qol.css";
+import { headers } from "next/headers";
+import { INFO_LANG_HEADER } from "./info/info-lang";
 import { PwaRegister } from "./pwa-register";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "./theme";
 
@@ -53,14 +55,16 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The English information pages (/en/...) are marked by the proxy; the game and every German page stay lang="de".
+  const lang = (await headers()).get(INFO_LANG_HEADER) === "en" ? "en" : "de";
   return (
     // The boot script sets data-theme before React hydrates, so the attribute differs from the server HTML on purpose.
-    <html lang="de" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
       </head>

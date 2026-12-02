@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { AUTH_CALLBACK_PATH } from "./app/auth/config";
 import { neonAuth } from "./app/auth/neon-sdk";
+import { INFO_LANG_HEADER } from "./app/info/info-lang";
 import { canonicalTabPath } from "./app/tab-routes";
 
 let callbackMiddleware: ((request: NextRequest) => Promise<NextResponse>) | null = null;
@@ -15,7 +16,16 @@ export async function proxy(request: NextRequest) {
   // /Kader or /kader/ lead to /kader.
   const canonical = canonicalTabPath(request.nextUrl.pathname);
   if (canonical) { const url = request.nextUrl.clone(); url.pathname = canonical; return NextResponse.redirect(url, 308); }
-  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) return NextResponse.next();
+  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) {
+    // The English information pages (/en, /en/guide, ...) tell the root layout to write lang="en" into the page.
+    const path = request.nextUrl.pathname;
+    if (path === "/en" || path.startsWith("/en/")) {
+      const headers = new Headers(request.headers);
+      headers.set(INFO_LANG_HEADER, "en");
+      return NextResponse.next({ request: { headers } });
+    }
+    return NextResponse.next();
+  }
   const auth = neonAuth();
   if (!auth) return NextResponse.next();
   if (callbackMiddlewareFor !== auth) {
