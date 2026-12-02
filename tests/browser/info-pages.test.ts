@@ -78,6 +78,8 @@ test('navigation: start page footer to the guide, language link, header link and
   assert.equal(await page.getByRole('navigation', { name: 'Informationen zu Goal Clicker' }).first().getByRole('link', { name: 'Anleitung' }).getAttribute('aria-current'), 'page');
   await page.getByRole('link', { name: 'Diese Seite auf Englisch lesen' }).click();
   await page.waitForURL('**/en/guide');
+  // After a move without reload the attribute follows once the page has rendered (LangSync), not at the very moment the address changes.
+  await page.waitForFunction(() => document.documentElement.lang === 'en');
   assert.equal(await page.locator('html').getAttribute('lang'), 'en');
   assert.match(await page.locator('h1').innerText(), /How to play/);
   await page.getByRole('navigation', { name: 'Information about Goal Clicker' }).first().getByRole('link', { name: 'FAQ' }).click();
