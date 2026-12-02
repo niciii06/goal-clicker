@@ -17,7 +17,6 @@ import { startMockNeonAuth } from './mock-neon-auth.ts';
 const databaseUrl = process.env.TEST_DATABASE_URL ?? '';
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
 const AUTH_PORT = 54396, PORT = Number(process.env.STARTUP_PORT ?? 8795), BASE = `http://127.0.0.1:${PORT}`;
-const REPORT = process.env.THEME_AUDIT_REPORT === '1';
 const env = {
   ...process.env, NEXT_DIST_DIR: '.next-account', NEON_AUTH_BASE_URL: `http://127.0.0.1:${AUTH_PORT}/neondb/auth`,
   NEON_AUTH_COOKIE_SECRET: 'browser-test-cookie-secret-0123456789abcdef', LEGACY_PASSWORD_DATABASE_URL: databaseUrl, AUTH_SESSION_CACHE_SECONDS: '0', DATABASE_URL: databaseUrl,
