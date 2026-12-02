@@ -440,3 +440,69 @@ test('the migration fills best league and trophies of worlds saved before those 
   assert.equal(old!.sharedBestLeague, 7);
   assert.equal((await db.getRoom('OLD2'))!.sharedBestLeague, 15);
 });
+
+test('removing a member and leaving a seat work on PostgreSQL: empty seats hold the column default, the world save and the permissions stay as they are', { skip }, async () => {
+  const { POST } = await import('../app/api/multiplayer/route.ts');
+  const { MULTIPLAYER_PROTOCOL_VERSION: protocol } = await import('../app/multiplayer-protocol.ts');
+  const post = async (body: Record<string, unknown>) => { const r = await POST(new Request('http://localhost/api/multiplayer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ protocol, ...body }) })); return { status: r.status, data: await r.json() as { error?: string; left?: string; room?: { code: string } } }; };
+  // The columns the fix is about: every seat's last seen column is NOT NULL and defaults to the empty string (no schema change).
+  const columns = await admin`select column_name, is_nullable, column_default from information_schema.columns where table_name = 'coop_rooms' and column_name in ('guest_last_seen_at', 'player3_last_seen_at', 'player4_last_seen_at') order by column_name`;
+  assert.deepEqual(columns.map((c) => [c.column_name, c.is_nullable, c.column_default]), [['guest_last_seen_at', 'NO', "''::text"], ['player3_last_seen_at', 'NO', "''::text"], ['player4_last_seen_at', 'NO', "''::text"]]);
+
+  const created = await post({ action: 'create', playerId: 'seat-host', nickname: 'Hosta' });
+  assert.equal(created.status, 201, created.data.error);
+  const code = created.data.room!.code;
+  for (const [playerId, nickname] of [['seat-guest', 'Gasta'], ['seat-third', 'Dritta'], ['seat-fourth', 'Vierta']]) assert.equal((await post({ action: 'join', code, playerId, nickname })).status, 200);
+  for (const playerId of ['seat-host', 'seat-guest', 'seat-third', 'seat-fourth']) assert.equal((await post({ action: 'click', code, playerId, amount: 5, clickCount: 3 })).status, 200);
+
+  // A world that has a saved game (a new world starts with an empty one): the seat changes must leave it as it is.
+  const { initialGameFeatures, normalizeGameFeatures } = await import('../app/feature-data.ts');
+  const saved = normalizeGameFeatures(initialGameFeatures(1_000_000));
+  await admin`update coop_rooms set shared_features_json = ${JSON.stringify(saved)} where code = ${code}`;
+  const totals = async () => (await admin`select shared_coins, shared_total_goals, shared_season_goals, shared_upgrades_json, host_player_id, host_name, host_last_seen_at, shared_features_json from coop_rooms where code = ${code}`)[0];
+  const seats = async () => (await admin`select guest_player_id, guest_name, guest_last_seen_at, guest_goals, guest_clicks, player3_player_id, player3_name, player3_last_seen_at, player3_goals, player3_clicks, player4_player_id, player4_last_seen_at from coop_rooms where code = ${code}`)[0];
+  // Every part of the saved game stays as it was; the server only adds its own bookkeeping next to it and one history entry per seat change.
+  const before = await totals();
+  const clicksBefore = Number((await admin`select host_clicks + guest_clicks + player3_clicks + player4_clicks as clicks from coop_rooms where code = ${code}`)[0].clicks);
+
+  // Permissions: a member cannot remove anybody, nobody removes the host, an active member needs the explicit confirmation.
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-guest', targetRole: 'player3' })).status, 403);
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'host' })).status, 400);
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'guest' })).status, 409);
+  assert.equal((await seats()).guest_player_id, 'seat-guest', 'nothing changed without the confirmation');
+
+  // The host removes the guest (confirmed): the seat is empty, with the column default, not null.
+  const kicked = await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'guest', force: true, actionId: 'k1' });
+  assert.equal(kicked.status, 200, kicked.data.error);
+  let seat = await seats();
+  assert.deepEqual([seat.guest_player_id, seat.guest_name, seat.guest_last_seen_at, Number(seat.guest_goals), Number(seat.guest_clicks)], [null, null, '', 0, 0]);
+  // The removed member can no longer act in this world.
+  assert.equal((await post({ action: 'click', code, playerId: 'seat-guest', amount: 1, clickCount: 1 })).status, 403);
+  // A resend of the same request is answered from its receipt and removes nobody else.
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'guest', force: true, actionId: 'k1' })).status, 200);
+  assert.equal((await seats()).player3_player_id, 'seat-third');
+
+  // A member leaves voluntarily.
+  const left = await post({ action: 'leave-seat', code, playerId: 'seat-third', actionId: 'l1' });
+  assert.equal(left.status, 200, left.data.error);
+  assert.equal(left.data.left, 'player3');
+  seat = await seats();
+  assert.deepEqual([seat.player3_player_id, seat.player3_name, seat.player3_last_seen_at, Number(seat.player3_goals), Number(seat.player3_clicks)], [null, null, '', 0, 0]);
+  assert.equal(seat.player4_player_id, 'seat-fourth', 'the other seats stay');
+
+  // The world's save, totals and the host seat are as before; the departed members' clicks stay in the world's counters.
+  const after = await totals();
+  for (const key of ['shared_coins', 'shared_total_goals', 'shared_season_goals', 'shared_upgrades_json', 'host_player_id', 'host_name'] as const) assert.equal(String(after[key]), String(before[key]), key);
+  const savedBefore = JSON.parse(before.shared_features_json) as Record<string, unknown>, savedAfter = JSON.parse(after.shared_features_json) as Record<string, unknown>;
+  for (const key of Object.keys(savedBefore).filter((name) => name !== 'history')) assert.deepEqual(savedAfter[key], savedBefore[key], `the saved game part ${key} is unchanged`);
+  const click = (await admin`select click_state_json from coop_rooms where code = ${code}`)[0];
+  const departed = (JSON.parse(click.click_state_json)._departed ?? { clicks: 0 }) as { clicks: number };
+  const clicksAfter = Number((await admin`select host_clicks + guest_clicks + player3_clicks + player4_clicks as clicks from coop_rooms where code = ${code}`)[0].clicks);
+  assert.equal(clicksAfter + departed.clicks, clicksBefore, 'the clicks of the departed members still count');
+  // The seats can be taken again, the same way as a seat that was never taken.
+  assert.equal((await post({ action: 'join', code, playerId: 'seat-new', nickname: 'Neu' })).status, 200);
+  // The last member keeps the world.
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'player4', force: true })).status, 200);
+  assert.equal((await post({ action: 'kick', code, playerId: 'seat-host', targetRole: 'guest', force: true })).status, 200);
+  assert.equal((await post({ action: 'leave-seat', code, playerId: 'seat-host' })).status, 409);
+});
