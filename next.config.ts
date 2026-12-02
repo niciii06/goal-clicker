@@ -20,13 +20,19 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return Object.values(TAB_PATHS).map((source) => ({ source, destination: "/" }));
   },
-  // The same response headers the former Cloudflare Worker added to every response.
+  // The same response headers the former Cloudflare Worker added to every response, plus frame protection and HSTS
+  // (security audit F2, 26.11.2026). The game is never meant to run inside another site's frame; the CSP carries only
+  // frame-ancestors, so scripts, ads and styles are not restricted. HSTS without includeSubDomains or preload, so it
+  // binds only this host and can be lowered again; browsers ignore it on plain http (local development).
   async headers() {
     return [{
       source: "/:path*",
       headers: [
         { key: "x-content-type-options", value: "nosniff" },
         { key: "referrer-policy", value: "strict-origin-when-cross-origin" },
+        { key: "x-frame-options", value: "DENY" },
+        { key: "content-security-policy", value: "frame-ancestors 'none'" },
+        { key: "strict-transport-security", value: "max-age=31536000" },
       ],
     }];
   },
