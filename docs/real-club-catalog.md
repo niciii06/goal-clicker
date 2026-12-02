@@ -363,6 +363,8 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Slot nach Distanzprofil (1
 
 ## FC Aesch (Basel, Liga 13, `bs-3-1`)
 
+**Status: abgeleiteter Kandidat, unabhängige Prüfung ausstehend; keine Freigabe zum Release.** Die Feldzuordnung (Feld B) ist ein Schluss aus mehreren Quellen, keine ausdrückliche Beschriftung.
+
 Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag schon auf der Anlage Löhrenacker (Sportzentrum, Knoten 2132935004), der fiktive «FC Gundeli Gnome» bleibt als Alias auf diesem alten Punkt erreichbar (rund 35 m vom neuen Mittelpunkt). Distanz 10,66 km vom Basler Heimpunkt.
 
 | | FC Aesch |
@@ -376,5 +378,8 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag schon auf der
 
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
+* **FC Münchenstein (Sportplatz Au, Hauptplatz):** Die Vereinsseite (fcmuenchenstein.ch/verein/sportanlage) nennt für den Sportplatz Au den Hauptplatz mit Kunstrasen (FIFA Quality, 100 × 64 m, gebaut 2023, berechtigt für die 2. Liga interregional); das Orthofoto zeigt dort drei Plätze, den dunkelgrünen Kunstrasen im Westen und zwei Rasenplätze. In OSM ist der neue Kunstrasen nicht richtig kartiert: way 62166398 (Rasen, 62 × 101 m) ist der mittlere Rasenplatz, way 610052376 (`sand`, 36 × 85 m) passt nicht zum Hauptplatz. Ohne korrektes OSM Polygon (die Katalogquelle ist immer ein OSM Objekt) und ohne Heimspielnachweis der ersten Mannschaft (FVNWS blockiert) nicht übernommen. Der Slot «Sportplatz Au» (way 29312043) wird weiter von einem fiktiven Club genutzt.
+* **FC Affoltern a/A (Im Moos, Platz 2):** Die Anlage Moos hat in OSM sechs Fussballfelder (Rasen und ein Kunstrasen 64 × 100 m); wie «Platz 2» des FVRZ zugeordnet ist, geht aus keiner erreichbaren Quelle hervor (FVRZ blockiert, die Vereinsseite lädt ihre Inhalte per JavaScript). Mehrfeldanlage, nicht übernommen.
+* **FC Reinach BL (Fiechten), FC Birsfelden (Sternenfeld):** Die Vereinsseiten liefern keine statische Angabe zu Heimplatz oder Belag (Wix bzw. JavaScript), die Gemeindeunterlagen nennen nur Kunstrasen und Naturrasenfelder insgesamt. Nicht übernommen.
 * **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
 * **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.
