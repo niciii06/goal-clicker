@@ -846,15 +846,30 @@
     "3": [
      {
       "ground": {
-       "name": "Sportanlage Löhrenacker",
-       "osm": "node/2132935004",
-       "lat": 47.47308,
-       "lon": 7.58813,
+       "name": "Sportanlage Löhrenacker, Hauptplatz (Feld B)",
+       "osm": "way/203389839",
+       "lat": 47.47302,
+       "lon": 7.58776,
        "municipality": "Aesch",
        "canton": "BL",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 10.65
+      "distanceKm": 10.66,
+      "real": {
+       "name": "FC Aesch",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=24560&oid=8&sg=67954&t=31905&tg=4357117&v=482",
+       "quote": "FC Aesch 1, 2. Liga: Heimspiel 142850 auf der Sportanlage Löhrenacker, Feld 1 (Hauptplatz, Naturrasen, 100 x 64,8 m laut FVNWS Anlagenverzeichnis); das Matchcenter blockiert automatische Abrufe, die Angaben stammen aus der Notion Dokumentation. Der FC Aesch führt Hauptplatz und Feld A getrennt (fcaesch.ch). Gemeindeplan Löhrenacker: Naturrasenfeld B 105 x 68 m mit Clubhaus FCA, Feld A 90 x 68 m.",
+       "place": "https://www.aesch.bl.ch/_docn/2410822/Bericht_zur_vertieften_Bedarfsabklarung.pdf",
+       "replaces": {
+        "name": "Sportanlage Löhrenacker",
+        "osm": "node/2132935004",
+        "lat": 47.47308,
+        "lon": 7.58813,
+        "municipality": "Aesch",
+        "canton": "BL",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {

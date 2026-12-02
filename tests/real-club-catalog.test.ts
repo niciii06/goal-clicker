@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 5, 14: 3 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 4, 14: 3 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -583,6 +583,9 @@ const CHALCHBUEEL_PITCH: [number, number][] = [[47.1990573, 8.7001725], [47.1985
 // FC Liestal (Basel, Liga 13): FVNWS first-team home game 110757 on the Stadion Gitterli, Feld 1. The orthophoto shows exactly one artificial turf pitch (Feld 2, the bright green pitch north east of the stadium,
 // OSM way 222182866) and the natural grass pitch inside the running track (OSM way 222182867, named «Stadion Gitterli»). The polygon is the grass area inside the track (OSM), the marker its centre.
 const GITTERLI_PITCH: [number, number][] = [[47.480856, 7.7424778], [47.4804971, 7.7416624], [47.4797139, 7.7424027], [47.4800765, 7.7432234]];
+// FC Aesch (Basel, Liga 13): FVNWS first-team home game 142850 on the Löhrenacker, Feld 1 = Hauptplatz (natural grass, 100 x 64.8 m). The club lists Hauptplatz and Feld A separately; the municipal plan puts the natural pitch B (105 x 68 m) next to
+// the clubhouse FCA and the pitch A (90 x 68 m) east of it, and the orthophoto shows the two pitches side by side (B west, A east). OSM way 203389839 («Feld B», 101 x 68 m) is the only natural pitch of the site of 100 m or more.
+const LOEHRENACKER_B_PITCH: [number, number][] = [[47.4735405, 7.5875153], [47.4733721, 7.5883799], [47.4725029, 7.5880093], [47.4726713, 7.5871447]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -595,6 +598,7 @@ const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-5-1", name: "FC Urdorf", league: 11, oldName: "SV Limmattal Lerchen", polygon: URDORF_PITCH, length: [101, 103], width: [67.5, 69.5], end: [47.383891, 8.421416], endMetres: 300 },
   { city: "zurich", id: "zh-6-2", name: "FC Richterswil", league: 10, oldName: "Olympia Türlersee", polygon: CHALCHBUEEL_PITCH, length: [100.5, 103], width: [70, 73], end: [47.199292, 8.699035], endMetres: 200 },
   { city: "basel", id: "bs-3-2", name: "FC Liestal", league: 13, oldName: "SC Birsig", polygon: GITTERLI_PITCH, length: [102, 105], width: [72, 75], end: [47.479926, 7.741378], endMetres: 120 },
+  { city: "basel", id: "bs-3-1", name: "FC Aesch", league: 13, oldName: "FC Gundeli Gnome", polygon: LOEHRENACKER_B_PITCH, length: [99, 103], width: [66, 70], end: [47.473559, 7.588005], endMetres: 100 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 
@@ -616,8 +620,8 @@ test("Seefeld ZH, Black Stars and Lancy FC are real clubs in their slots with th
     assert.notEqual(old.id, undefined);
     // Black Stars take over the very ground the old fictional club already used; the other two moved to the real home pitch.
     const moved = metresBetween([old.lat, old.lon], [club.venue.lat, club.venue.lon]);
-    // Black Stars take over the very ground the old fictional club already used, FC Vernier the same sports centre (about 70 m away).
-    assert.ok(item.id === "bs-7-1" ? moved < 1 : item.id === "ge-5-3" ? moved < 150 : moved > 500, `${item.oldName} keeps its old ground`);
+    // Black Stars take over the very ground the old fictional club already used, FC Vernier and FC Aesch the same sports centre (about 70 m and 35 m away).
+    assert.ok(item.id === "bs-7-1" ? moved < 1 : item.id === "ge-5-3" || item.id === "bs-3-1" ? moved < 150 : moved > 500, `${item.oldName} keeps its old ground`);
   }
   // Names of the remaining fictional clubs did not move when a slot became real.
   const names = (city: Parameters<typeof worldCatalog>[0], ids: string[]) => ids.map((id) => worldCatalog(city).find((c) => c.id === id)!.name);

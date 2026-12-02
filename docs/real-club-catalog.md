@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 34 fiktiv, 8 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal) | 34 |
+| Basel | 0 | 33 fiktiv, 9 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch) | 33 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -361,8 +361,20 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Slot nach Distanzprofil (1
 
 **Grenzen:** Die Zuordnung «Feld 1 = Stadionfeld» ist ein Schluss aus Orthofoto, Platzname und der FVNWS Angabe (nur über die Dokumentation); das amtliche Anlagenverzeichnis mit Belag und Platzmassen war nicht abrufbar. Eine Befahrbarkeit für Reisebusse ist nicht belegt.
 
+## FC Aesch (Basel, Liga 13, `bs-3-1`)
+
+Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag schon auf der Anlage Löhrenacker (Sportzentrum, Knoten 2132935004), der fiktive «FC Gundeli Gnome» bleibt als Alias auf diesem alten Punkt erreichbar (rund 35 m vom neuen Mittelpunkt). Distanz 10,66 km vom Basler Heimpunkt.
+
+| | FC Aesch |
+|---|---|
+| Beleg Heimspiel | FVNWS Spiel 142850 (2. Liga), Löhrenacker, Feld 1. **Das Matchcenter blockiert automatische Abrufe (403, nicht umgangen); Spiel und die Angaben des Anlagenverzeichnisses (Feld 1 = Hauptplatz, Naturrasen, 100 × 64,8 m, Beleuchtung 2024; Feld 2 90 × 58 m, Beleuchtung 1987; Feld 5 100 × 64 m Kunstrasen) stammen aus der Notion Dokumentation der Koordination, nicht aus einem eigenen Abruf.** |
+| Hauptplatz ≠ Feld A | Die Vereinsseite fcaesch.ch führt «Hauptplatz», «Feld A», «Aussensport» und «Grosser Kunstrasen» getrennt (Platzstatus). Der Gemeindeplan «Löhrenacker Gelände» (Bericht Bedarfsabklärung, S. 16) nennt Naturrasenfeld B 105 × 68 m mit Clubhaus FCA und Naturrasenfeld A 90 × 68 m mit Garderoben/WC; **Tribüne und Flutlicht stehen dort beim Kunstrasenfeld F (105 × 68 m), nicht bei Feld A.** Die Reihenfolge West nach Ost (C, B, A) deckt sich mit OSM. |
+| Feld | OSM way 203389839 («Feld B», Rasen, 68 × 101 m, Mittelpunkt 47.47302, 7.58776). Das Orthofoto (swissimage) zeigt B und A als zwei Rasenfelder nebeneinander (B westlich, A östlich), das Clubhaus liegt an der Südwestecke von B. B ist das einzige Naturrasenfeld der Anlage mit 100 m oder mehr (A 89 m, Feld G 90 × 68 m auf dem Leichtathletikfeld), passend zu Feld 1 mit 100 × 64,8 m. Der frühere Vorschlag way 203389470 («Feld A») ist damit verworfen. |
+| Anreise | Route endet bei 47.473559, 7.588005 auf der Landskronstrasse (OSM `residential`, Asphalt, öffentlich), 63 m vom Mittelpunkt; der Gemeindeplan führt dort die Parkplätze der Anlage (GV 2020, S. 19). Route 13,6 km. Eine neue Route im Cache |
+
+**Grenzen:** Die Zuordnung «Feld 1 = Feld B» ist ein Schluss aus Vereinsseite, Gemeindeplan, Orthofoto und den über die Dokumentation weitergegebenen Massen; das Anlagenverzeichnis selbst war nicht abrufbar und eine ausdrückliche Beschriftung «Hauptplatz = Feld B» fand sich in keiner erreichbaren Quelle. Eine Befahrbarkeit für Reisebusse ist nicht belegt.
+
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
 * **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
-* **FC Aesch (Löhrenacker, Feld 1):** OSM führt Feld A, B, C und einen Kunstrasenplatz (way 203289233). Die Verbandsnummer «Feld 1» ist keinem dieser Felder zugeordnet, die Vereinsangabe «vor Ort zugeteilt» macht die Zuordnung zusätzlich unsicher.
 * **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.
