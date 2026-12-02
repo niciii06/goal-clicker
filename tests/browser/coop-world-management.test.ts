@@ -18,7 +18,6 @@ import { startMockNeonAuth } from './mock-neon-auth.ts';
 const databaseUrl = process.env.TEST_DATABASE_URL ?? '';
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
 const AUTH_PORT = 54397, PORT = Number(process.env.COOP_MANAGE_PORT ?? 8796), BASE = `http://127.0.0.1:${PORT}`;
-const REPORT = process.env.THEME_AUDIT_REPORT === '1';
 const env = {
   ...process.env, NEXT_DIST_DIR: '.next-account', NEON_AUTH_BASE_URL: `http://127.0.0.1:${AUTH_PORT}/neondb/auth`,
   NEON_AUTH_COOKIE_SECRET: 'browser-test-cookie-secret-0123456789abcdef', LEGACY_PASSWORD_DATABASE_URL: databaseUrl, AUTH_SESSION_CACHE_SECONDS: '0', DATABASE_URL: databaseUrl,
@@ -50,8 +49,8 @@ after(async () => {
   await auth?.close(); await admin?.end();
 });
 
-const PHONE = { name: 'phone 390', width: 390, height: 844, touch: true }, DESKTOP = { name: 'desktop 1280', width: 1280, height: 900, touch: false };
-async function device(viewport: typeof PHONE, scheme: 'light' | 'dark'): Promise<{ page: Page; context: BrowserContext }> {
+type Viewport = { name: string; width: number; height: number; touch: boolean };
+async function device(viewport: Viewport, scheme: 'light' | 'dark'): Promise<{ page: Page; context: BrowserContext }> {
   const context = await browser.newContext({ viewport: { width: viewport.width, height: viewport.height }, locale: 'de-CH', colorScheme: scheme, ...(viewport.touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage();
   await page.addInitScript('globalThis.__name = (fn) => fn;');
