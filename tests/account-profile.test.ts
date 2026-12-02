@@ -329,6 +329,9 @@ test('while the login is checked the start screen shows an animated ball, not on
     const html = renderToStaticMarkup(createElement(AccountGate, null, createElement('div', { id: 'game-secret' }, 'Spielstand')));
     assert.match(html, /account-boot-ball/);
     assert.match(html, /role="status"[^>]*>Anmeldung wird geprüft/);
+    // Before any script runs the page says what the game is (SEO ticket), with one heading.
+    assert.match(html, /<h1 class="account-boot-title">Goal Clicker<\/h1>/);
+    assert.match(html, /<p class="account-boot-pitch">Goal Clicker ist ein kostenloses Fussball-Idle-Spiel mit Sammelkarten, Packs, Ligaaufstieg, Karriere und Koop-Multiplayer\. Spiele direkt im Browser\.<\/p>/);
     assert.doesNotMatch(html, /game-secret|Spielstand/, 'no game or account data before the identity and save check');
     assert.doesNotMatch(html, /account-card/, 'the bare card with only a status line is gone');
   } finally {
@@ -357,4 +360,9 @@ test('password fields start masked and carry an accessible eye button that is no
   assert.equal((source.match(/<PasswordInput /g) ?? []).length, 2);
   assert.doesNotMatch(source, /type="password"/);
   assert.doesNotMatch(source.slice(source.indexOf('export function PasswordInput'), source.indexOf('function LoginForm(')), /localStorage|sessionStorage|console\./);
+  // «Passwort ändern» in the profile uses the same field three times (current, new, repeat), each named by its own label.
+  const panel = await readFile(new URL('../app/account-panel.tsx', import.meta.url), 'utf8');
+  assert.equal((panel.match(/<PasswordInput /g) ?? []).length, 3);
+  assert.doesNotMatch(panel, /type="password"/);
+  for (const key of ['current', 'new', 'repeat']) assert.match(panel, new RegExp(`<span id=\\{\`\\$\\{passwordIds\\}-${key}\`\\}>[\\s\\S]*?labelId=\\{\`\\$\\{passwordIds\\}-${key}\`\\}`));
 });

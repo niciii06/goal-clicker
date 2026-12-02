@@ -70,7 +70,7 @@ after(async () => {
 });
 
 async function device(name: string) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'de-CH' });
   const page = await context.newPage();
   await page.addInitScript('globalThis.__name = (fn) => fn;');
   page.on('pageerror', (error) => problems.push(`${name}: ${error.message}`));
@@ -150,6 +150,14 @@ test('without a session the login is the first thing, not the game', { skip }, a
   await page.getByRole('button', { name: 'Mit Google anmelden' }).waitFor();
   assert.equal(await page.getByRole('tab', { name: 'Konto erstellen' }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0);
+  // SEO ticket: a visitor without login (and a crawler) reads what the game is, in the served HTML and on the page.
+  const pitch = 'Goal Clicker ist ein kostenloses Fussball-Idle-Spiel mit Sammelkarten, Packs, Ligaaufstieg, Karriere und Koop-Multiplayer. Spiele direkt im Browser.';
+  const served = await (await fetch(BASE)).text();
+  assert.match(served, /<h1 class="account-boot-title">Goal Clicker<\/h1>/);
+  assert.ok(served.includes(pitch), 'the description is in the served HTML');
+  assert.match(served, /<meta name="description" content="Goal Clicker ist ein kostenloses/);
+  assert.equal(await page.getByRole('heading', { level: 1, name: 'Goal Clicker' }).count(), 1);
+  assert.equal(await page.getByText(pitch, { exact: true }).isVisible(), true);
 });
 
 test('a new account with username and password starts the game and saves to the cloud', { skip }, async () => {
@@ -173,6 +181,29 @@ test('a wrong password is refused, the right one opens the same save on a second
   await page.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
   const cloud = await cloudSave('Striker');
   assert.equal(await localGoals(page), cloud!.totalGoals);
+});
+
+test('the sign in screen offers English before signing in; account errors follow the language on a phone', { skip }, async () => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'de-CH' });
+  const page = await context.newPage();
+  page.on('pageerror', (error) => problems.push(`language: ${error.message}`));
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.getByRole('radiogroup', { name: 'Sprache' }).getByRole('radio', { name: 'English' }).click();
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.lang), 'en');
+  assert.ok(await page.getByRole('tab', { name: 'Create account' }).count());
+  // A wrong password: the server answers in German, the screen shows it in English.
+  await page.getByLabel('Username').fill('STRIKER');
+  await page.getByLabel('Password', { exact: true }).fill('falsches-passwort');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByText('Username or password is incorrect.').waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, 'no horizontal scrolling on a phone');
+  // Remembered on this device: still English after a reload, and back to German on request.
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+  await page.getByRole('radiogroup', { name: 'Language' }).getByRole('radio', { name: 'Deutsch' }).click();
+  await page.getByRole('heading', { name: 'Anmelden' }).waitFor();
+  await context.close();
 });
 
 test('when both devices were played, the second one to save takes the newer save without asking', { skip }, async () => {
@@ -275,9 +306,9 @@ test('the profile settings change display name and password and delete the profi
   await panel.getByRole('button', { name: 'Speichern' }).click();
   // Feedback shows inside the dialog, above its dimmed background.
   await panel.getByRole('status').filter({ hasText: 'Anzeigename gespeichert.' }).waitFor();
-  await panel.getByLabel('Aktuelles Passwort').fill('anderes-passwort-2');
-  await panel.getByLabel('Neues Passwort').fill('neues-passwort-3');
-  await panel.getByLabel('Wiederholen').fill('neues-passwort-3');
+  await panel.getByLabel('Aktuelles Passwort', { exact: true }).fill('anderes-passwort-2');
+  await panel.getByLabel('Neues Passwort', { exact: true }).fill('neues-passwort-3');
+  await panel.getByLabel('Wiederholen', { exact: true }).fill('neues-passwort-3');
   await panel.getByRole('button', { name: 'Passwort ändern' }).click();
   await panel.getByRole('status').filter({ hasText: 'Neues Passwort gespeichert.' }).waitFor();
   const [{ user_id: userId }] = await admin`select user_id from profiles where username_key = 'keeper'`;

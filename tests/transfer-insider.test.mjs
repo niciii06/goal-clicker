@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { germanSource } from "./helpers/german-source.mjs";
 
 test("Fabrizio Romario transfer events are wired through singleplayer and coop", async () => {
   const [featureSource, apiSource, pageSource] = await Promise.all([
     readFile(new URL("../app/feature-data.ts", import.meta.url), "utf8"),
     readFile(new URL("../app/api/multiplayer/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8").then(germanSource),
   ]);
 
   assert.match(featureSource, /TRANSFER_LOAN_CHANCE = 0\.30/);
@@ -27,15 +28,18 @@ test("Fabrizio Romario transfer events are wired through singleplayer and coop",
   assert.match(pageSource, /!displayGame\.features\.cup\.active && displayGame\.features\.transferSaga\.nextAt/);
   assert.match(apiSource, /activatePendingTransferLoans/);
   assert.ok((apiSource.match(/completeTournamentRun/g) ?? []).length >= 3);
-  assert.match(pageSource, /Aktuell verliehen/);
-  assert.match(pageSource, /Transferhistorie/);
+  // The ledger cards live in their own component (modularisation step 2), placed by the Fabrizio tab.
+  const ledgerSource = germanSource(await readFile(new URL("../app/transfer-ledger.tsx", import.meta.url), "utf8"));
+  assert.match(pageSource, /<TransferLedger /);
+  assert.match(ledgerSource, /Aktuell verliehen/);
+  assert.match(ledgerSource, /Transferhistorie/);
   assert.match(pageSource, /DEADLINE DAY \/ ROMARIO LIVE/);
 });
 
 test("loaned players disappear from every squad list without looking suspended", async () => {
   const [featureSource, pageSource] = await Promise.all([
     readFile(new URL("../app/feature-data.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8").then(germanSource),
   ]);
 
   assert.match(featureSource, /normalizeStarXIState\(features\.starXI, blockedPlayerIds\)/);
@@ -47,19 +51,22 @@ test("loaned players disappear from every squad list without looking suspended",
 test("Fabrizio stays available while the player transfer market is closed", async () => {
   const [apiSource, pageSource, routesSource] = await Promise.all([
     readFile(new URL("../app/api/multiplayer/route.ts", import.meta.url), "utf8"),
-    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8").then(germanSource),
     readFile(new URL("../app/tab-routes.ts", import.meta.url), "utf8"),
   ]);
 
   assert.match(pageSource, /type FeatureTab = RoutedTab;/);
   assert.match(routesSource, /fabrizio: '\/club\/fabrizio'/);
-  assert.match(pageSource, /\{ id: "fabrizio", label: "Fabrizio" \}/);
+  assert.match(pageSource, /\{ id: "fabrizio", label: ["']Fabrizio["'] \}/);
   assert.match(pageSource, /Keine Spielerkäufe bei Fabrizio/);
   assert.match(pageSource, /featureTab === "fabrizio"/);
   assert.doesNotMatch(pageSource, /buyTransfer/);
   assert.doesNotMatch(pageSource, /refreshTransferMarket/);
-  assert.match(pageSource, /Aktuell verliehen/);
-  assert.match(pageSource, /Transferhistorie/);
+  // The ledger cards live in their own component (modularisation step 2), placed by the Fabrizio tab.
+  const ledgerSource = germanSource(await readFile(new URL("../app/transfer-ledger.tsx", import.meta.url), "utf8"));
+  assert.match(pageSource, /<TransferLedger /);
+  assert.match(ledgerSource, /Aktuell verliehen/);
+  assert.match(ledgerSource, /Transferhistorie/);
   assert.match(apiSource, /action === "transfer-buy"\) return jsonError\(TRANSFER_MARKET_CLOSED_MESSAGE, 410\)/);
   assert.match(apiSource, /action === "transfer-refresh"\) return jsonError\(TRANSFER_MARKET_CLOSED_MESSAGE, 410\)/);
   assert.match(apiSource, /TRANSFER_MARKET_CLOSED_MESSAGE/);
