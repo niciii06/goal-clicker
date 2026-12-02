@@ -93,3 +93,9 @@ test("robots.txt and the sitemap are served for the canonical address", async ()
   const xml = await sitemap.text();
   assert.deepEqual([...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://goalclicker.ch/"]);
 });
+
+test("the page shows the bouncing ball of the start screen while the game code loads, not a bare card", async () => {
+  const html = await (await fetch(BASE, { headers: { accept: "text/html" } })).text();
+  assert.match(html, /class="account-boot-ball"/);
+  assert.match(html, /Spiel wird geladen/);
+});

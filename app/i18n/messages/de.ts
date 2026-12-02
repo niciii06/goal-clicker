@@ -140,6 +140,8 @@ export const de = {
   "gate.deleteFailed": "Das Profil konnte nicht gelöscht werden.",
   "gate.guestMoves": "Dein Gast Spielstand kommt in dein Konto. Hat dein Konto schon einen Spielstand, wählst du nach der Anmeldung, welcher weitergespielt wird.",
   "gate.checking": "Anmeldung wird geprüft …",
+  "gate.checkingSlow": "Das dauert länger als üblich. Wir versuchen es weiter.",
+  "gate.loadingGame": "Spiel wird geladen …",
   "gate.newVersion": "Neue Version verfügbar",
   "gate.reload": "Neu laden",
   "gate.storageFull": "Speicher voll",
