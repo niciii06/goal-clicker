@@ -68,7 +68,7 @@
 .trophy-room { margin: 0 0 18px; padding: 15px; border: 1px solid rgba(198,146,20,.2); border-radius: 17px; background: linear-gradient(145deg, color-mix(in srgb, #e69900 6%, var(--surface-raised)), var(--surface-raised) 68%); }
 .trophy-room-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .trophy-room-heading h4 { margin: 0; color: var(--text); font-size: 16px; font-weight: 740; letter-spacing: -.045em; }
-.trophy-room-heading > span { padding: 6px 9px; border-radius: 980px; color: color-mix(in oklab, #745300, var(--text) var(--tone-mix)); background: color-mix(in srgb, #e6b500 25%, var(--surface-raised)); font-size: var(--text-footnote); font-weight: 850; letter-spacing: .08em; white-space: nowrap; }
+.trophy-room-heading > span { padding: 6px 9px; border-radius: 980px; color: color-mix(in oklab, #745300, var(--text) calc(var(--tone-mix) + 24%)); background: color-mix(in srgb, #e6b500 25%, var(--surface-raised)); font-size: var(--text-footnote); font-weight: 850; letter-spacing: .08em; white-space: nowrap; }
 .trophy-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .trophy-card { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 9px; min-width: 0; padding: 10px; border: 1px solid color-mix(in srgb, var(--trophy-accent) 28%, color-mix(in srgb, var(--text) 9%, var(--surface-raised))); border-radius: 13px; background: color-mix(in srgb, var(--surface-raised) 82%, transparent); }
 .trophy-card.locked { filter: grayscale(1); opacity: .52; }
@@ -134,7 +134,9 @@
 .season-button:hover:not(:disabled) { background: var(--accent); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 20%, transparent); }
 .season-button:disabled { border-color: var(--line); color: var(--muted); cursor: not-allowed; background: var(--surface-soft); box-shadow: none; }
 .tournament-picker { margin-top: 18px; padding: 16px; border: 1px solid color-mix(in srgb, var(--accent) 15%, transparent); border-radius: 18px; background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 4%, var(--surface-raised)), var(--surface-raised) 74%); }
-.tournament-picker-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tournament-picker-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+/* The title takes the free room but never less than its longest word; when that and the badge do not fit side by side (long English badge on a phone), the badge moves below instead of pushing the page sideways. */
+.tournament-picker-heading > div { flex: 1 1 0; }
 .tournament-picker-heading h4 { margin: 0; color: var(--text); font-size: 19px; font-weight: 720; letter-spacing: -.05em; }
 .tournament-picker-heading > span { padding: 6px 8px; border-radius: 980px; color: var(--accent); background: var(--accent-soft); font-size: var(--text-footnote); font-weight: 800; letter-spacing: .08em; white-space: nowrap; }
 .tournament-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0; padding: 13px; border: 1px solid var(--line); border-top: 3px solid var(--accent); border-radius: 14px; color: var(--text); cursor: pointer; background: var(--surface-raised); text-align: left; transition: 160ms ease; }

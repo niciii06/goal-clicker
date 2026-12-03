@@ -5,7 +5,7 @@
 
 /* Bell with unread count */
 .bell-button { position: relative; }
-.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; color: #fff; background: #ff3b30; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; }
+.bell-count { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; color: #fff; background: #d70015; font-size: 11px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; }
 
 .header-prestige-ready { margin-left: 6px; padding: 3px 8px; border: 0; border-radius: 999px; color: var(--surface-raised); background: var(--accent); font-size: var(--text-caption2); font-weight: 800; cursor: pointer; white-space: nowrap; }
 
@@ -138,3 +138,6 @@
 .player-compare-table { width: 100%; margin-top: 10px; border-collapse: collapse; table-layout: fixed; font-size: var(--text-footnote, 13px); }
 .player-compare-table th, .player-compare-table td { padding: 5px 6px; border-bottom: 1px solid var(--line-soft); text-align: left; overflow-wrap: anywhere; }
 .player-compare-table td.better { color: var(--accent); font-weight: 800; }
+
+/* Phones: while the welcome pack is offered in the shop its button lies right above the navigation, where the status toasts sit. The toasts move to the top then and are back at the bottom once the pack is gone. */
+@media (max-width: 780px) { .toast.toast-top { top: calc(12px + env(safe-area-inset-top)); bottom: auto; } }

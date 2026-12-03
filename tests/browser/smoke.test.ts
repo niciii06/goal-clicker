@@ -41,7 +41,7 @@ before(async () => {
   server = spawn('node_modules/.bin/next', ['start', '-p', String(PORT), '-H', '127.0.0.1'], { stdio: 'ignore', detached: true, env: { ...process.env, PORT: String(PORT) } });
   await waitForServer(120000);
   browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-  const page = await browser.newPage();
+  const page = await browser.newPage({ locale: 'de-CH' });
   await page.goto(BASE, { waitUntil: 'networkidle' });
   await page.waitForFunction((key) => Boolean(localStorage.getItem(key)), SAVE_KEY, { timeout: 30000 });
   baseSave = JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!);
@@ -86,7 +86,7 @@ function finishedMatch(now: number) {
 /** `whatsNewSeen: false` leaves the newest release notes unread, so the "Was ist neu" window opens. */
 async function openWithSave(viewport: { width: number; height: number }, saveJson: string, colorScheme: 'light' | 'dark' = 'light', whatsNewSeen = true, touch = false) {
   // `touch` emulates a phone: coarse pointer (media query pointer: coarse) and a mobile viewport.
-  const page = await browser.newPage({ viewport, colorScheme, ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await browser.newPage({ viewport, colorScheme, locale: 'de-CH', ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   // tsx keeps function names with a __name helper; functions passed to page.evaluate need it in the browser too.
   await page.addInitScript('globalThis.__name = (fn) => fn;');
   const problems: string[] = [];
@@ -331,7 +331,7 @@ test('the "Was ist neu" window opens once for an existing game and stays closed 
   assert.deepEqual(problems, []);
   await page.close();
   // A brand new player (fresh browser storage) starts without the window.
-  const fresh = await browser.newPage({ viewport: VIEWPORTS[1] });
+  const fresh = await browser.newPage({ viewport: VIEWPORTS[1], locale: 'de-CH' });
   await fresh.goto(BASE, { waitUntil: 'networkidle' });
   await fresh.waitForTimeout(1200);
   assert.equal(await fresh.getByRole('dialog', { name: WHATS_NEW[0].title }).count(), 0, 'no release notes for a new game');
@@ -353,7 +353,7 @@ async function closeWelcomePack(page: Page) {
 
 test('a new player gets the welcome window first (no walkout), then guided tasks that tick off; ending asks about the welcome pack', async () => {
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
-    const page = await browser.newPage({ viewport });
+    const page = await browser.newPage({ viewport, locale: 'de-CH' });
     await page.addInitScript('globalThis.__name = (fn) => fn;');
     const problems: string[] = [];
     page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
@@ -417,6 +417,38 @@ test('a new player gets the welcome window first (no walkout), then guided tasks
   }
 });
 
+test('skipping the restarted welcome window while a tutorial step ticks off keeps it closed (no stale update)', async () => {
+  // The tutorial ticks steps off one timer slot later. Escape pressed in exactly that gap used to be undone by the older
+  // result, so the welcome window came back and covered the page (the sporadic "account-overlay intercepts" timeout).
+  const page = await browser.newPage({ viewport: VIEWPORTS[0], locale: 'de-CH' });
+  await page.addInitScript('globalThis.__name = (fn) => fn;');
+  await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.getByRole('dialog').getByRole('button', { name: 'Überspringen' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Beenden' }).click();
+  const ball = page.getByRole('button', { name: 'Fussball anklicken' });
+  await ball.scrollIntoViewIfNeeded();
+  for (let i = 0; i < 50; i++) await ball.click({ delay: 5 });
+  await page.waitForTimeout(2500);
+  await openTab(page, 'Club & Mehr');
+  // Escape right after the next zero delay timer is set while the welcome window is open: the deferred tick of the restart.
+  await page.evaluate(() => {
+    const flag = window as unknown as { armed?: boolean; hit?: boolean };
+    const original = window.setTimeout.bind(window);
+    window.setTimeout = ((handler: TimerHandler, delay?: number, ...rest: unknown[]) => {
+      if (flag.armed && !delay && document.querySelector('.tutorial-dialog')) { flag.armed = false; flag.hit = true; queueMicrotask(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))); }
+      return original(handler, delay, ...rest);
+    }) as typeof window.setTimeout;
+    flag.armed = true;
+  });
+  await page.getByRole('button', { name: 'Tutorial erneut starten' }).click();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => (window as unknown as { hit?: boolean }).hit), true, 'the gap was hit');
+  assert.equal(await page.locator('.tutorial-dialog').count(), 0, 'the welcome window stays closed');
+  assert.equal(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), TUTORIAL_STORAGE_KEY))!).status, 'done');
+  await openTab(page, 'Packs & Album');
+  await page.close();
+});
+
 test('the welcome pack opens once from the shop at its tutorial step: one walkout, no odds, then the season match is the last step', async () => {
   const now = Date.now();
   const features = richFeatures(now);
@@ -446,8 +478,82 @@ test('the welcome pack opens once from the shop at its tutorial step: one walkou
   await page.close();
 });
 
+// Status toasts sit above the bottom navigation on a phone, exactly where the welcome pack button of the shop lies. While the
+// pack is offered, the toasts move to the top, so the button stays visible and tappable and is still opened once.
+test('on a phone status toasts never cover the welcome pack; it opens once during them, and the toast returns to the bottom afterwards', async () => {
+  const now = Date.now();
+  const features = richFeatures(now);
+  features.welcomePack = 'available';
+  // A real phone: touch input, coarse pointer, mobile viewport.
+  const { page, problems } = await openWithSave(VIEWPORTS[1], save(features, now), 'light', true, true);
+  await page.evaluate(([key, value]) => localStorage.setItem(key, value), [TUTORIAL_STORAGE_KEY, JSON.stringify({ status: 'active', done: ['clicks', 'upgrade', 'lineup'], visited: ['squad'] })] as [string, string]);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.getByRole('region', { name: 'Tutorial' }).waitFor();
+  await openTab(page, 'Packs & Album');
+  const card = page.getByRole('article', { name: 'Willkommenspack' });
+  await card.waitFor();
+  // Where the page starts depends on the font: with the wider fallback font of the CI runner (DejaVu Sans) the card is 17 px taller and
+  // everything above it 38 px, so the button begins at 798 px, behind the fixed navigation (772 to 836 px), and the first sample hit the
+  // navigation although no toast was involved (CI run 45187295906). A player scrolls the button into the free area. The test does the same
+  // and puts it where the toast problem occurs: its lower edge 8 px above the navigation, right where a toast at the bottom would sit.
+  await page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find((element) => /Willkommenspack öffnen/.test(element.getAttribute('aria-label') || element.textContent || ''))!;
+    const nav = document.querySelector('nav.section-navigation')!.getBoundingClientRect();
+    scrollBy({ top: button.getBoundingClientRect().bottom - (nav.top - 8), behavior: 'instant' });
+  });
+  // Ready when the position no longer changes for several frames.
+  await page.waitForFunction(() => new Promise<boolean>((resolve) => {
+    const button = [...document.querySelectorAll('button')].find((element) => /Willkommenspack öffnen/.test(element.getAttribute('aria-label') || element.textContent || ''))!;
+    let last = -1, same = 0;
+    const frame = () => { const top = button.getBoundingClientRect().top; same = top === last ? same + 1 : 0; last = top; if (same >= 5) resolve(true); else requestAnimationFrame(frame); };
+    frame();
+  }), undefined, { timeout: 5000 });
+  // The savings goal pins of the other packs answer with a status toast each time they are tapped ("Sparziel gesetzt" / "entfernt"), one after the other.
+  const tapOtherPack = (n: number) => page.evaluate((index) => {
+    const pins = [...document.querySelectorAll<HTMLElement>('.savings-pin')].filter((pin) => !pin.closest('.welcome-pack-card'));
+    pins[index % Math.max(1, pins.length)]?.click();
+  }, n);
+  const sample = () => page.evaluate(() => {
+    const button = [...document.querySelectorAll('button')].find((element) => /Willkommenspack öffnen/.test(element.getAttribute('aria-label') || element.textContent || ''))!;
+    const b = button.getBoundingClientRect(), toast = document.querySelector('.toast')?.getBoundingClientRect();
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return { b: [b.left, b.top, b.width, b.height], toast: toast ? [toast.left, toast.top, toast.width, toast.height] : null, buttonHit: Boolean(top && (top === button || button.contains(top))), inView: b.top >= 0 && b.bottom <= innerHeight };
+  });
+  let withToast = 0;
+  const covered: string[] = [];
+  for (let i = 0; i < 30; i++) {
+    if (i % 4 === 0) await tapOtherPack(i);
+    const r = await sample();
+    if (r.toast) {
+      withToast++;
+      const [bx, by, bw, bh] = r.b, [tx, ty, tw, th] = r.toast;
+      if (tx < bx + bw && tx + tw > bx && ty < by + bh && ty + th > by) covered.push(`sample ${i}: toast ${JSON.stringify(r.toast.map(Math.round))} covers the button ${JSON.stringify(r.b.map(Math.round))}`);
+      assert.ok(ty >= 0 && ty + th <= 844, 'the toast stays on screen');
+    }
+    assert.ok(r.buttonHit && r.inView, `sample ${i}: the pack button is visible and the touch point hits it`);
+    await page.waitForTimeout(200);
+  }
+  assert.ok(withToast >= 20, `the messages are still shown (${withToast} of 30 samples with a toast)`);
+  assert.deepEqual(covered, []);
+  // Tapping the pack while a message is on screen opens it, once.
+  await tapOtherPack(1);
+  await card.getByRole('button', { name: 'Willkommenspack öffnen' }).tap({ timeout: 3000 });
+  await closeWelcomePack(page);
+  await page.waitForFunction(() => /SCHRITT 5 \/ 5/.test(document.querySelector('.tutorial-coach')?.textContent ?? ''), undefined, { timeout: 10000 });
+  assert.equal(await page.getByRole('article', { name: 'Willkommenspack' }).count(), 0, 'given once');
+  await page.waitForTimeout(2500);
+  assert.equal(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!).features.welcomePack, 'claimed');
+  // Without the offered pack the toast is back at the bottom, above the navigation, as before.
+  await tapOtherPack(2);
+  await page.locator('.toast').waitFor({ timeout: 3000 });
+  const after = (await page.locator('.toast').boundingBox())!;
+  assert.ok(after.y > 844 / 2, `the toast is back at the bottom (top at ${Math.round(after.y)} px)`);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test('the first starting eleven is built by the player through the real lineup actions; the guide follows the steps', async () => {
-  const page = await browser.newPage({ viewport: VIEWPORTS[0] });
+  const page = await browser.newPage({ viewport: VIEWPORTS[0], locale: 'de-CH' });
   await page.addInitScript('globalThis.__name = (fn) => fn;');
   const problems: string[] = [];
   page.on('pageerror', (error) => problems.push(`page error: ${error.message}`));
@@ -706,7 +812,7 @@ test('while the team travels the match choice is hidden; it comes back without a
 });
 
 test('the layout checker itself reports overlapping text, unreadable text and horizontal overflow', async () => {
-  const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+  const page = await browser.newPage({ viewport: { width: 400, height: 600 }, locale: 'de-CH' });
   await page.addInitScript('globalThis.__name = (fn) => fn;');
   await page.setContent(`<body style="margin:0;background:#fff">
     <p style="position:absolute;top:20px;left:10px;margin:0;font-size:20px">Erster Text</p>
