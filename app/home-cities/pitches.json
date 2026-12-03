@@ -1099,15 +1099,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz MZH",
-       "osm": "way/203887658",
-       "lat": 47.46302,
-       "lon": 7.8522,
+       "name": "Sportplatz Wolfstiege, Feld 1",
+       "osm": "way/54106153",
+       "lat": 47.45706,
+       "lon": 7.87076,
        "municipality": "Gelterkinden",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 20.29
+      "distanceKm": 21.82,
+      "real": {
+       "name": "FC Gelterkinden",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=23440&oid=8&sg=65632&t=32060&tg=4357077&v=495",
+       "quote": "FC Gelterkinden 1 (2. Liga, FAEW): Heimspiel 142810 gegen FC Reinach am 5. September 2026 auf Wolfstiege, Feld 1 (Gruppenbestätigung im FVNWS Matchcenter, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen). Die FVNWS Anlageübersicht (Anlage 612843) führt den Hauptplatz. Laut Gemeindeversammlung vom 24. Juni 2020 (Seite 19, wie vom Auftraggeber angegeben) hat die Fussballanlage zwei Kunstrasenplätze mit 106 x 70 m und 43 x 34 m (Anlagemasse mit Auslauf); der gemappte Hauptplatz (OSM way 54106153, Kunstrasen im Orthofoto) misst im Umriss rund 104,2 x 67,3 m, die Spiellinien rund 99,2 x 63,2 m. Das kleine Feld (way 1264127967, access=private) ist nicht Feld 1. Besucher werden auf das Parkangebot des Hallen-Freibads Lachmattstrasse 22 verwiesen; die Kartenroute endet nur als Kartenübergang an der öffentlichen Lachmattstrasse, keine Parkplatzangabe.",
+       "place": "https://www.gelterkinden.ch/de/kultur-und-freizeit/hallen-freibad/anreise/",
+       "replaces": {
+        "name": "Sportplatz MZH",
+        "osm": "way/203887658",
+        "lat": 47.46302,
+        "lon": 7.8522
+       }
+      }
      }
     ],
     "5": [
@@ -1238,15 +1250,15 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Kipp Fussballplatz Wolfstiege",
-       "osm": "way/54106153",
-       "lat": 47.45706,
-       "lon": 7.87076,
+       "name": "Sportplatz MZH",
+       "osm": "way/203887658",
+       "lat": 47.46302,
+       "lon": 7.8522,
        "municipality": "Gelterkinden",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 21.82,
+      "distanceKm": 20.29,
       "shared": true
      },
      {

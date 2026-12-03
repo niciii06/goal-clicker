@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 1, 13: 2, 14: 2 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 13: 2, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -611,6 +611,9 @@ const KAENELBODEN_PITCH: [number, number][] = [[47.4934669, 7.5553284], [47.4926
 // The route ends on the public Düblerstrasse (swissTLM3D hard surface, no restriction; OSM residential, street side parking strip way 247628478 in front of the pitch) outside the fence; the last segment to the pitch is an approximate straight map connector.
 const BRUEHL_FELD1: [number, number][] = [[47.4585468, 7.7352987], [47.4584688, 7.7367042], [47.4578468, 7.7366264], [47.4579266, 7.7352344]];
 const GRIEN_FELD1: [number, number][] = [[47.410902, 7.538009], [47.410863, 7.539343], [47.410291, 7.539307], [47.41033, 7.537973]];
+// FC Gelterkinden (Basel, Liga 12): FVNWS home match 142810 against FC Reinach (2. Liga FAEW) on Wolfstiege, field 1 (the facility overview names the Hauptplatz). OSM way 54106153 (artificial turf, outline 104.2 x 67.3 m) is the main pitch; the playing lines in the orthophoto measure about 99.2 x 63.2 m, the municipal facility size is 106 x 70 m with run-off.
+// The small pitch (way 1264127967, access=private) is not field 1. The route ends on the public Lachmattstrasse at the Bleichiring junction before the pool car park (swissTLM3D hard surface, no restriction); the last segment of about 485 m is an approximate straight map connector, not a road and not a parking recommendation.
+const WOLFSTIEGE_FELD1: [number, number][] = [[47.457036, 7.8699346], [47.4575506, 7.87039], [47.4570809, 7.8715891], [47.4565549, 7.871131]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -631,6 +634,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-4-5", name: "FC Therwil", league: 12, oldName: "Olympia Gempen Geissen", polygon: KAENELBODEN_PITCH, length: [104, 110], width: [70, 75], end: [47.4942296, 7.5569583], endMetres: 220 },
   { city: "basel", id: "bs-3-4", name: "FC Bubendorf", league: 13, oldName: "Inter Chrischona", polygon: BRUEHL_FELD1, length: [103, 108], width: [67, 71], end: [47.457753, 7.736041], endMetres: 100 },
   { city: "basel", id: "bs-3-6", name: "FC Breitenbach", league: 13, oldName: "Sporting Belchen", polygon: GRIEN_FELD1, length: [99.5, 101.5], width: [63, 64.5], end: [47.409297, 7.538744], endMetres: 160 },
+  { city: "basel", id: "bs-4-6", name: "FC Gelterkinden", league: 12, oldName: "FC Hülften", polygon: WOLFSTIEGE_FELD1, length: [103, 106], width: [66.5, 68.5], end: [47.45897, 7.864947], endMetres: 500 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 
