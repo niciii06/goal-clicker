@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 4, 14: 3 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 4, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -586,6 +586,9 @@ const GITTERLI_PITCH: [number, number][] = [[47.480856, 7.7424778], [47.4804971,
 // FC Aesch (Basel, Liga 13): FVNWS first-team home game 142850 on the Löhrenacker, Feld 1 = Hauptplatz (natural grass, 100 x 64.8 m). The club lists Hauptplatz and Feld A separately; the municipal plan puts the natural pitch B (105 x 68 m) next to
 // the clubhouse FCA and the pitch A (90 x 68 m) east of it, and the orthophoto shows the two pitches side by side (B west, A east). OSM way 203389839 («Feld B», 101 x 68 m) is the only natural pitch of the site of 100 m or more.
 const LOEHRENACKER_B_PITCH: [number, number][] = [[47.4735405, 7.5875153], [47.4733721, 7.5883799], [47.4725029, 7.5880093], [47.4726713, 7.5871447]];
+// FC Reinach (Basel, Liga 14): public index of the official FVNWS Basler Cup draw lists first-team home game 513375 on the Sportanlage Fiechten 1. Platz 1 (artificial turf, 2019) is the northern pitch at the clubhouse (OSM way 1028666615,
+// 70 x 106 m; the labelling by the municipal phase-1 Vorlage 1138/16 is provided evidence, the document itself was not reachable), Platz 2 (2021) is the southern way 1028666616. The orthophoto (swissimage) shows the building with the solar roof directly north of way 1028666615.
+const FIECHTEN_PLATZ1: [number, number][] = [[47.4852967, 7.5860715], [47.4846928, 7.5857875], [47.4844139, 7.5871393], [47.4850175, 7.5874121]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -599,6 +602,7 @@ const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-6-2", name: "FC Richterswil", league: 10, oldName: "Olympia Türlersee", polygon: CHALCHBUEEL_PITCH, length: [100.5, 103], width: [70, 73], end: [47.199292, 8.699035], endMetres: 200 },
   { city: "basel", id: "bs-3-2", name: "FC Liestal", league: 13, oldName: "SC Birsig", polygon: GITTERLI_PITCH, length: [102, 105], width: [72, 75], end: [47.479926, 7.741378], endMetres: 120 },
   { city: "basel", id: "bs-3-1", name: "FC Aesch", league: 13, oldName: "FC Gundeli Gnome", polygon: LOEHRENACKER_B_PITCH, length: [99, 103], width: [66, 70], end: [47.473559, 7.588005], endMetres: 100 },
+  { city: "basel", id: "bs-2-3", name: "FC Reinach", league: 14, oldName: "Dynamo Waggis", polygon: FIECHTEN_PLATZ1, length: [104, 108], width: [69, 72], end: [47.48474, 7.58746], endMetres: 100 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 

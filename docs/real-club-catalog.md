@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 33 fiktiv, 9 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch) | 33 |
+| Basel | 0 | 32 fiktiv, 10 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach) | 32 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -376,10 +376,26 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag schon auf der
 
 **Grenzen:** Die Zuordnung «Feld 1 = Feld B» ist ein Schluss aus Vereinsseite, Gemeindeplan, Orthofoto und den über die Dokumentation weitergegebenen Massen; das Anlagenverzeichnis selbst war nicht abrufbar und eine ausdrückliche Beschriftung «Hauptplatz = Feld B» fand sich in keiner erreichbaren Quelle. Eine Befahrbarkeit für Reisebusse ist nicht belegt.
 
+## FC Reinach (Basel, Liga 14, `bs-2-3`)
+
+**Status: unabhängig belegter Kandidat (Beleg teils über die Koordination weitergegeben); keine Freigabe zum Release.**
+
+Der Verein fehlte in allen Welten (Duplikatprüfung, auch nicht als «FC Reinach» oder «Reinach BL»). Der Slot lag schon in Reinach (Sportplatz Einschlag, 8,25 km), der fiktive «Dynamo Waggis» bleibt als Alias auf dem alten Punkt erreichbar (rund 1,4 km vom neuen Platz). Distanz 9,43 km vom Basler Heimpunkt.
+
+| | FC Reinach |
+|---|---|
+| Beleg Heimspiel | Der öffentliche Index der offiziellen FVNWS Auslosung des Basler Cups (matchcenter.fvnws.ch, cp=5223) nennt das Heimspiel 513375 der ersten Mannschaft auf der Sportanlage Fiechten 1. **Das Matchcenter blockiert automatische Abrufe (403, nicht umgangen); Spiel und Platzbezeichnung stammen aus den von der Koordination weitergegebenen Angaben, nicht aus einem eigenen Abruf.** |
+| Platz 1 = Nordfeld | OSM way 1028666615 (Kunstrasen, 70 × 106 m) liegt direkt südlich des Clubhaus Gebäudes mit Solardach; way 1028666616 (gleiche Masse) ist das südliche Feld. Das Orthofoto (swissimage) bestätigt die Lage, ein Platz 1 am Clubhaus passt zu Kunstrasen 2019 (Platz 1) und zweitem Kunstrasen 2021 (Platz 2) laut Sport und Freizeit Strategie der Gemeinde (Suchtreffer, nicht abgerufen). Die Beschriftung des Nordfelds als Platz 1 in der Vorlage 1138/16 («Sport- und Freizeitanlage Fiechten, Baukredit») stammt aus der weitergegebenen Prüfung; erreichbar waren nur die Beschlüsse der 445. und 448. Sitzung des Einwohnerrats (Überweisung der Vorlage, Baukredit für die erste Ausbauetappe), nicht die Vorlage selbst. |
+| Feld | OSM way 1028666615, Mittelpunkt 47.48494, 7.58651. |
+| Anreise | Route endet bei 47.48474, 7.58746 auf dem Klusweg (in OSM als asphaltierter `track` ohne Zugangsbeschränkung, 21 m südlich der Einmündung des Wohnstrassenabschnitts `residential` Klusweg), 80 m vom Mittelpunkt; das Gelände ist an das öffentliche Strassennetz (Zihlackerstrasse, Fiechtenweg) angebunden. Route 12,4 km. Eine neue Route im Cache |
+| Stärke | Der Slot liegt in Liga 14 neben FC Allschwil, SC Binningen und FC Amicitia Riehen. Die Liga der ersten Mannschaft liess sich nicht aus einer erreichbaren Tabelle belegen (FVNWS blockiert); die Zuordnung folgt dem Slot. |
+
+**Grenzen:** Die Zuordnung «Fiechten 1 = Nordfeld» beruht auf dem weitergegebenen Beleg, dem Orthofoto und der Lage am Clubhaus; die amtliche Vorlage mit der Beschriftung war nicht abrufbar. Die letzten rund 20 m der Anreise sind in OSM als Track kartiert; eine Befahrbarkeit für Reisebusse ist nicht belegt. Die Liga der ersten Mannschaft ist nicht tabellarisch belegt.
+
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
 * **FC Münchenstein (Sportplatz Au, Hauptplatz):** Die Vereinsseite (fcmuenchenstein.ch/verein/sportanlage) nennt für den Sportplatz Au den Hauptplatz mit Kunstrasen (FIFA Quality, 100 × 64 m, gebaut 2023, berechtigt für die 2. Liga interregional); das Orthofoto zeigt dort drei Plätze, den dunkelgrünen Kunstrasen im Westen und zwei Rasenplätze. In OSM ist der neue Kunstrasen nicht richtig kartiert: way 62166398 (Rasen, 62 × 101 m) ist der mittlere Rasenplatz, way 610052376 (`sand`, 36 × 85 m) passt nicht zum Hauptplatz. Ohne korrektes OSM Polygon (die Katalogquelle ist immer ein OSM Objekt) und ohne Heimspielnachweis der ersten Mannschaft (FVNWS blockiert) nicht übernommen. Der Slot «Sportplatz Au» (way 29312043) wird weiter von einem fiktiven Club genutzt.
 * **FC Affoltern a/A (Im Moos, Platz 2):** Die Anlage Moos hat in OSM sechs Fussballfelder (Rasen und ein Kunstrasen 64 × 100 m); wie «Platz 2» des FVRZ zugeordnet ist, geht aus keiner erreichbaren Quelle hervor (FVRZ blockiert, die Vereinsseite lädt ihre Inhalte per JavaScript). Mehrfeldanlage, nicht übernommen.
-* **FC Reinach BL (Fiechten), FC Birsfelden (Sternenfeld):** Die Vereinsseiten liefern keine statische Angabe zu Heimplatz oder Belag (Wix bzw. JavaScript), die Gemeindeunterlagen nennen nur Kunstrasen und Naturrasenfelder insgesamt. Nicht übernommen.
+* **FC Birsfelden (Sternenfeld):** Die Vereinsseite liefert keine statische Angabe zu Heimplatz oder Belag (JavaScript), die Gemeindeunterlagen nennen nur Kunstrasen und Naturrasenfelder insgesamt. Nicht übernommen. (FC Reinach BL ist inzwischen übernommen, siehe oben.)
 * **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
 * **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.

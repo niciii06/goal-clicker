@@ -791,15 +791,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Einschlag",
-       "osm": "way/62163687",
-       "lat": 47.4931,
-       "lon": 7.60084,
+       "name": "Sport- und Freizeitanlage Fiechten, Platz 1",
+       "osm": "way/1028666615",
+       "lat": 47.48494,
+       "lon": 7.58651,
        "municipality": "Reinach",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 8.25
+      "distanceKm": 9.43,
+      "real": {
+       "name": "FC Reinach",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?a=cst&cp=5223&cr=105&lng=1&oid=8&s=2027",
+       "quote": "FC Reinach BL 1, Basler Cup: Heimspiel 513375 auf der Sportanlage Fiechten 1 (öffentlicher Index der offiziellen Auslosung); das Matchcenter blockiert automatische Abrufe (403, nicht umgangen), Spiel und Platzbezeichnung stammen aus den von der Koordination weitergegebenen Angaben. Platz 1 (Kunstrasen, 2019) ist der nördliche Platz am Clubhaus, Platz 2 (2021) der südliche; die Ligazuordnung folgt dem Slot und ist nicht aus einer Tabelle belegt.",
+       "place": "https://reinach-bl.ch/wAssets/docs/ER-Unterlagen/2017/Beschluesse-der-448.-Sitzung.pdf",
+       "replaces": {
+        "name": "Sportplatz Einschlag",
+        "osm": "way/62163687",
+        "lat": 47.4931,
+        "lon": 7.60084
+       }
+      }
      },
      {
       "ground": {
