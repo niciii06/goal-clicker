@@ -187,6 +187,8 @@ export const en = {
   "gate.signOut": "Sign out",
   // Navigation (app/game-app.tsx) and device settings (app/qol/device-settings.tsx).
   "nav.main": "Main navigation",
+  "nav.gamesSections": "Matches and season",
+  "nav.clubSections": "Club and career",
   "nav.home": "Home",
   "nav.games": "Matches",
   "nav.gamesLive": "Matches · LIVE",

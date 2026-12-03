@@ -1,5 +1,6 @@
 // Phone tab bar with five sections (app/compact-nav.ts): which entry stands for Saison and Karriere, and that the
-// width in code is the width in CSS, so aria-current and the visible bar switch together.
+// width in code is the width in CSS, so aria-current and the visible bar switch together. Below the bar, Saison and
+// Karriere are links in a labelled sub navigation (one aria-current entry), not tabs.
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
@@ -33,4 +34,25 @@ test('the phone tab bar width in code matches the CSS, and wide screens hide the
   // aria-current follows the visible bar; the visible state itself comes from CSS (no flash before hydration).
   assert.match(app, /aria-current=\{currentSection===tab\.id\?'page':undefined\}/);
   assert.match(app, /isCompactNavChild\(tab\.id\)\?' nav-wide-only':''/);
+});
+
+test('the phone sub navigation is a labelled list of links with one current entry, not a tab list', async () => {
+  const app = await readFile(new URL('../app/game-app.tsx', import.meta.url), 'utf8');
+  const start = app.indexOf('{compactSubnav && <nav');
+  assert.ok(start > 0, 'sub navigation rendered as <nav>');
+  const subnav = app.slice(start, app.indexOf('</nav>}', start));
+  assert.match(subnav, /className="compact-subnav nav-compact-only" aria-label=\{compactSubnav\.label\}/);
+  assert.match(subnav, /<a href=\{TAB_PATHS\[item\.id\]\}/);
+  assert.match(subnav, /aria-current=\{current \? \(featureTab === item\.id \? "page" : "true"\) : undefined\}/);
+  assert.doesNotMatch(subnav, /role="tab|aria-selected|tablist/);
+  // A plain click stays in the page and passes the tutorial guard; modified clicks open the address as usual.
+  assert.match(subnav, /event\.preventDefault\(\); openFeatureTab\(item\.id\)/);
+  // The wide screen sub tabs (Packs, Club) are as on main: no phone only entries in them.
+  assert.match(app, /const featureTabs: \{id:FeatureTab;label:string\}\[\] = \['packs','album'\]\.includes\(featureTab\) \? .* : \['club','fabrizio','missions','leaderboard','history'\]\.includes\(featureTab\)/);
+  assert.match(app, /<div className="feature-tabs" role="tablist" aria-label="Club World">/);
+  for (const locale of ['de', 'en']) {
+    const messages = await readFile(new URL(`../app/i18n/messages/${locale}.ts`, import.meta.url), 'utf8');
+    assert.match(messages, /"nav\.gamesSections": "[^"]+"/, `${locale}: label Spiele und Saison`);
+    assert.match(messages, /"nav\.clubSections": "[^"]+"/, `${locale}: label Club und Karriere`);
+  }
 });

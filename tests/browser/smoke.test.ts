@@ -100,7 +100,7 @@ async function openWithSave(viewport: { width: number; height: number }, saveJso
   return { page, problems };
 }
 
-// The phone tab bar (up to 780 px) shows five sections: Saison opens under Spiele and Karriere under Club, as a sub tab.
+// The phone tab bar (up to 780 px) shows five sections: Saison opens under Spiele and Karriere under Club, as a link in their sub navigation.
 const COMPACT_PARENT: Record<string, string> = { Saison: 'Spiele', Karriere: 'Club & Mehr' };
 async function openTab(page: Page, name: string) {
   const button = page.getByRole('button', { name, exact: true }).first();
@@ -109,9 +109,9 @@ async function openTab(page: Page, name: string) {
   if (!parent || !(await parent.count())) return false;
   await parent.click();
   await page.waitForTimeout(400);
-  const tab = page.getByRole('tab', { name, exact: true });
-  if (!(await tab.count())) return false;
-  await tab.click(); await page.waitForTimeout(700); return true;
+  const link = page.getByRole('link', { name, exact: true });
+  if (!(await link.count())) return false;
+  await link.click(); await page.waitForTimeout(700); return true;
 }
 
 /** Layout checks: horizontal overflow, overlapping text and text that hardly differs from its background. */
@@ -309,6 +309,8 @@ const navEntries = (page: Page) => page.evaluate(() => [...document.querySelecto
   const shown = label && getComputedStyle(label).display !== 'none' ? label : button.querySelector<HTMLElement>('.tab-label-full');
   return { name: button.getAttribute('aria-label'), current: button.getAttribute('aria-current'), width: box.width, height: box.height, top: box.top, bottom: box.bottom, cut: shown ? shown.scrollWidth > shown.clientWidth + 0.5 : true, icon: Boolean(button.querySelector('.svg-icon')) };
 }));
+/** The links of a phone sub navigation that carry aria-current, with its value (one at a time). */
+const subnavCurrent = (nav: ReturnType<Page['getByRole']>) => nav.locator('a[aria-current]').evaluateAll((links) => links.map((link) => [link.textContent, link.getAttribute('aria-current')]));
 const currentEntry = (page: Page) => page.locator('nav[aria-label="Hauptnavigation"] [aria-current="page"]').getAttribute('aria-label');
 
 for (const width of [320, 390]) for (const colorScheme of ['light', 'dark'] as const) {
@@ -327,30 +329,35 @@ for (const width of [320, 390]) for (const colorScheme of ['light', 'dark'] as c
     assert.equal(await currentEntry(page), 'Home');
     // The Packs dot stays.
     assert.ok(await page.locator('nav.section-navigation button[aria-label="Packs & Album"] .tab-live-dot.action').isVisible(), 'Packs keeps its dot');
-    // Spiele: its own sub tabs, Saison one tap further; Spiele stays current on /saison.
+    // Spiele: a labelled sub navigation of links (no tabs), Saison one tap further; Spiele stays current on /saison.
     await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Spiele', exact: true }).tap();
     await page.waitForURL('**/spiele');
-    const games = page.getByRole('tablist', { name: 'Spiele' });
+    const games = page.getByRole('navigation', { name: 'Spiele und Saison' });
     assert.ok(await games.isVisible());
-    assert.equal(await games.getByRole('tab', { name: 'Spiele', exact: true }).getAttribute('aria-selected'), 'true');
-    const seasonTab = games.getByRole('tab', { name: 'Saison', exact: true });
-    const seasonBox = (await seasonTab.boundingBox())!;
-    assert.ok(seasonBox.height >= 44 && seasonBox.width >= 44, `Saison sub tab ${seasonBox.width} x ${seasonBox.height}`);
-    await seasonTab.tap();
+    assert.deepEqual(await games.getByRole('link').allInnerTexts(), ['Spiele', 'Saison']);
+    assert.equal(await page.getByRole('tablist').count(), 0, 'no tab roles under Spiele');
+    assert.deepEqual(await subnavCurrent(games), [['Spiele', 'page']]);
+    const seasonLink = games.getByRole('link', { name: 'Saison', exact: true });
+    assert.equal(await seasonLink.getAttribute('href'), '/saison');
+    const seasonBox = (await seasonLink.boundingBox())!;
+    assert.ok(seasonBox.height >= 44 && seasonBox.width >= 44, `Saison link ${seasonBox.width} x ${seasonBox.height}`);
+    await seasonLink.tap();
     await page.waitForURL('**/saison');
     await page.locator('.season-hub-table').first().waitFor();
     assert.equal(await currentEntry(page), 'Spiele');
-    assert.equal(await page.getByRole('tablist', { name: 'Spiele' }).getByRole('tab', { name: 'Saison', exact: true }).getAttribute('aria-selected'), 'true');
-    // Club: Karriere is the second sub tab; Club stays current on /karriere.
+    assert.deepEqual(await subnavCurrent(games), [['Saison', 'page']]);
+    // Club: Club and Karriere as links above the unchanged club sub tabs; Club stays current on /karriere.
     await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Club & Mehr', exact: true }).tap();
     await page.waitForURL('**/club');
-    const clubTabs = await page.getByRole('tablist', { name: 'Club World' }).getByRole('tab').allInnerTexts();
-    assert.deepEqual(clubTabs.slice(0, 2), ['Clubprofil', 'Karriere']);
-    await page.getByRole('tab', { name: 'Karriere', exact: true }).tap();
+    const club = page.getByRole('navigation', { name: 'Club und Karriere' });
+    assert.deepEqual(await club.getByRole('link').allInnerTexts(), ['Club', 'Karriere']);
+    assert.deepEqual(await subnavCurrent(club), [['Club', 'page']]);
+    assert.deepEqual(await page.getByRole('tablist', { name: 'Club World' }).getByRole('tab').allInnerTexts(), ['Clubprofil', 'Fabrizio', 'Wochenziele', 'Rangliste', 'Verlauf']);
+    await club.getByRole('link', { name: 'Karriere', exact: true }).tap();
     await page.waitForURL('**/karriere');
     await page.getByText('Deine Spieler entwickeln Geschichte.', { exact: true }).first().waitFor();
     assert.equal(await currentEntry(page), 'Club & Mehr');
-    assert.equal(await page.getByRole('tab', { name: 'Karriere', exact: true }).getAttribute('aria-selected'), 'true');
+    assert.deepEqual(await subnavCurrent(club), [['Karriere', 'page']]);
     // Back and forward walk the same addresses and keep the parent current.
     await page.goBack(); await page.waitForURL('**/club'); assert.equal(await currentEntry(page), 'Club & Mehr');
     await page.goBack(); await page.waitForURL('**/saison'); assert.equal(await currentEntry(page), 'Spiele');
@@ -382,8 +389,12 @@ test('phone: direct links to /saison and /karriere open them with the parent cur
     assert.equal(new URL(page.url()).pathname, path.toLowerCase());
     assert.deepEqual((await navEntries(page)).map((entry) => entry.name), PHONE_SECTIONS);
     assert.equal(await currentEntry(page), parent);
-    assert.equal(await page.getByRole('tab', { name: child, exact: true }).getAttribute('aria-selected'), 'true');
+    assert.equal(await page.getByRole('link', { name: child, exact: true }).getAttribute('aria-current'), 'page');
   }
+  // A club sub page: Club is the current entry of its sub navigation (aria-current="true", not the page itself).
+  await page.goto(`${BASE}/club/fabrizio`, { waitUntil: 'networkidle' });
+  assert.equal(await currentEntry(page), 'Club & Mehr');
+  assert.deepEqual(await subnavCurrent(page.getByRole('navigation', { name: 'Club und Karriere' })), [['Club', 'true']]);
   assert.deepEqual(problems, []);
   await page.close();
 });
@@ -398,6 +409,7 @@ test('wide screens keep all seven main tabs and show no extra sub tabs under Spi
       assert.equal(new URL(page.url()).pathname, path);
       assert.equal(await currentEntry(page), tab, `${viewport.name}: ${tab} current`);
       assert.equal(await page.getByRole('tablist').count(), 0, `${viewport.name}: no sub tabs on ${path}`);
+      assert.equal(await page.locator('nav.compact-subnav:visible').count(), 0, `${viewport.name}: no phone sub navigation on ${path}`);
     }
     await openTab(page, 'Club & Mehr');
     assert.deepEqual(await page.getByRole('tablist', { name: 'Club World' }).getByRole('tab').allInnerTexts(), ['Clubprofil', 'Fabrizio', 'Wochenziele', 'Rangliste', 'Verlauf'], `${viewport.name}: club sub tabs unchanged`);
@@ -406,18 +418,35 @@ test('wide screens keep all seven main tabs and show no extra sub tabs under Spi
   }
 });
 
-test('phone keyboard: the sub tabs take focus in order with a visible focus ring and open with Enter', async () => {
+test('phone keyboard: the sub navigation links take focus in order with a visible focus ring and open with Enter', async () => {
   const now = Date.now();
   const { page, problems } = await openWithSave({ width: 390, height: 844 }, save(richFeatures(now), now));
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
-  await page.getByRole('tablist', { name: 'Spiele' }).getByRole('tab', { name: 'Spiele', exact: true }).focus();
+  const games = page.getByRole('navigation', { name: 'Spiele und Saison' });
+  await games.getByRole('link', { name: 'Spiele', exact: true }).focus();
+  const focused = () => page.evaluate(() => { const element = document.activeElement as HTMLElement; const style = getComputedStyle(element); return { text: element.textContent, tag: element.tagName, ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 }; });
   await page.keyboard.press('Tab');
-  const focused = await page.evaluate(() => { const element = document.activeElement as HTMLElement; const style = getComputedStyle(element); return { text: element.textContent, ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none' }; });
-  assert.equal(focused.text, 'Saison');
-  assert.ok(focused.ring, 'visible focus ring');
+  assert.deepEqual(await focused(), { text: 'Saison', tag: 'A', ring: true });
+  await page.keyboard.press('Shift+Tab');
+  assert.equal((await focused()).text, 'Spiele');
+  await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   await page.waitForURL('**/saison');
   assert.equal(await currentEntry(page), 'Spiele');
+  assert.deepEqual(await subnavCurrent(games), [['Saison', 'page']]);
+  // Back and forward after keyboard navigation.
+  await page.goBack(); await page.waitForURL('**/spiele');
+  assert.deepEqual(await subnavCurrent(games), [['Spiele', 'page']]);
+  await page.goForward(); await page.waitForURL('**/saison');
+  assert.deepEqual(await subnavCurrent(games), [['Saison', 'page']]);
+  // Club and Karriere the same way.
+  await page.goto(`${BASE}/club`, { waitUntil: 'networkidle' });
+  await page.getByRole('navigation', { name: 'Club und Karriere' }).getByRole('link', { name: 'Club', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  assert.deepEqual(await focused(), { text: 'Karriere', tag: 'A', ring: true });
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/karriere');
+  assert.equal(await currentEntry(page), 'Club & Mehr');
   assert.deepEqual(problems, []);
   await page.close();
 });

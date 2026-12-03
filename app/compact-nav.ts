@@ -1,6 +1,7 @@
 // Phone tab bar (Notion: Mobile Navigation, fünf Hauptbereiche): below the existing 780 px breakpoint the bottom bar
-// shows five sections. Saison lives under Spiele and Karriere under Club, one more tap away as a sub tab; their
-// addresses (/saison, /karriere) stay, and the parent shows as the current section there. Wide screens keep all seven.
+// shows five sections. Saison lives under Spiele and Karriere under Club, one more tap away as a link in a labelled
+// sub navigation (game-app.tsx, `compactSubnav`); their addresses (/saison, /karriere) stay, and the parent shows as the
+// current section there. Wide screens keep all seven.
 import { useSyncExternalStore } from "react";
 
 /** The same width as the phone tab bar in app/styles/base.css (`@media (max-width: 780px)`). */

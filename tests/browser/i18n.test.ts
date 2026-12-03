@@ -113,12 +113,13 @@ for (const viewport of [VIEWPORTS[0], VIEWPORTS[2]]) {
       assert.equal(await lang(page), locale);
       for (const tab of TAB_TEXTS) {
         const name = locale === 'en' ? tab.en : tab.de;
-        // The phone tab bar (up to 780 px) opens Saison under Spiele and Karriere under Club, as a sub tab.
+        // The phone tab bar (up to 780 px) opens Saison under Spiele and Karriere under Club, as a link in their sub navigation.
         const parent = { Saison: 'Spiele', Season: 'Matches', Karriere: 'Club & Mehr', Career: 'Club & More' }[name];
         if (parent && viewport.width <= 780) {
           await page.getByRole('navigation', { name: locale === 'en' ? 'Main navigation' : 'Hauptnavigation' }).getByRole('button', { name: parent, exact: true }).click();
           await page.waitForTimeout(400);
-          await page.getByRole('tab', { name, exact: true }).click();
+          const subnav = { Saison: 'Spiele und Saison', Season: 'Matches and season', Karriere: 'Club und Karriere', Career: 'Club and career' }[name]!;
+          await page.getByRole('navigation', { name: subnav }).getByRole('link', { name, exact: true }).click();
         } else await page.getByRole('button', { name, exact: true }).first().click();
         await page.waitForTimeout(700);
         const wanted = locale === 'en' ? tab.enText : tab.deText;

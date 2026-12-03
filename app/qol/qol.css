@@ -141,3 +141,5 @@
 
 /* Phones: while the welcome pack is offered in the shop its button lies right above the navigation, where the status toasts sit. The toasts move to the top then and are back at the bottom once the pack is gone. */
 @media (max-width: 780px) { .toast.toast-top { top: calc(12px + env(safe-area-inset-top)); bottom: auto; } }
+/* Phone sub navigation (Spiele und Saison, Club und Karriere): links at full touch size, the mouse keeps 36 px. */
+@media (pointer: coarse) { .compact-subnav a { min-height: 44px; } }
