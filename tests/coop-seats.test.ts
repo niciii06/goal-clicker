@@ -92,7 +92,7 @@ test('a member leaves the seat: the seat is empty, the world and its click total
   assert.equal(left.data.left, 'guest');
   assert.equal(row.guestPlayerId, null);
   assert.equal(row.guestName, null);
-  assert.equal(row.guestLastSeenAt, null);
+  assert.equal(row.guestLastSeenAt, '', 'an empty seat holds the column default, not null (the real column is NOT NULL)');
   assert.equal(row.guestGoals, 0);
   assert.equal(row.guestClicks, 0);
   assert.equal(clickState().guest, undefined);
