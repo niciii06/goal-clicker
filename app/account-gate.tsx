@@ -21,6 +21,7 @@ import type { PublicProfile } from "./profile-rules";
 import { localizeText, t } from "./i18n/runtime";
 import { useLocale } from "./i18n/use-locale";
 import { LanguagePicker } from "./i18n/language-picker";
+import { PublicInfoLinks } from "./info/public-info-links";
 
 export type AccountContextValue = {
   /** The game account ID (not the ID of the login). */
@@ -338,6 +339,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       <h1 className="account-boot-title">Goal Clicker</h1>
       {/* What the game is, readable before any script runs: the public description of the start page (SEO ticket). */}
       <p className="account-boot-pitch">{t("gate.pitch")}</p>
+      <PublicInfoLinks />
       <p className="account-boot-status" role="status">{t("gate.checking")}</p>
     </div>
   </main>;
@@ -346,6 +348,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     <section className="account-card">
       <div className="account-brand"><span className="account-brand-ball" aria-hidden="true">⚽</span><div><p className="eyebrow">FOOTBALL IDLE CLUB</p><h1>Goal Clicker</h1></div></div>
       <p className="account-pitch">{t("gate.pitch")}</p>
+      <PublicInfoLinks />
       <LanguagePicker className="theme-picker language-picker account-language" />
       {phase.name === "signed-out" && <LoginForm message={phase.message} onSignedIn={() => void enter()} onGuest={playAsGuest} />}
       {phase.name === "profile" && <ProfileSetup user={phase.user} onCreated={(profile) => { writeProfileCache(phase.user, profile); void syncAndStart(phase.user, profile); }} onSignOut={() => void signOut()} />}
