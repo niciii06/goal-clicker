@@ -785,6 +785,8 @@ test('a game chunk that fails to load shows the start error screen without an un
   await page.locator('.app-shell').waitFor({ timeout: 30000 });
   assert.equal(await page.getByRole('heading', { name: 'Das Spiel konnte nicht gestartet werden.' }).count(), 0);
   assert.deepEqual(pageErrors, []);
+  // Requests still in flight must not reach the handler after the page is closed.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.close();
 });
 
