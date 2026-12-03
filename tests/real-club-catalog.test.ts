@@ -3,6 +3,7 @@
 // the work visible as an exact backlog that can only shrink (docs/real-club-catalog.md).
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import { HOME_CITIES, HOME_CITY_IDS, catalogOf, worldCatalog } from "../app/home-cities.ts";
 import routes from "../app/travel-route-cache.ts";
 import { STATIONS, journeyCandidates } from "../app/journey-routing.ts";
@@ -776,4 +777,34 @@ test("saved Basel seasons stay valid: ids keep their league, FC Hülften and SC 
     assert.deepEqual(route.points.at(-1), { lat: venue.lat, lon: venue.lon });
     assert.ok(planJourney(venue, undefined, city.homeVenue, STATIONS[city.station]).segments.some((s) => s.geometry === "road"));
   }
+});
+
+// Older synthetic saves: tests/fixtures/catalog-before-real-clubs.json is the catalogue of every world as main shipped it before the real clubs (id, name, league, venue). A save made then only carries these ids, names and venues.
+test("older saves: every old id, name and ground still resolves; only the documented SC Eggflue and CS Chênois changed their ground", () => {
+  const old = JSON.parse(readFileSync(new URL("./fixtures/catalog-before-real-clubs.json", import.meta.url), "utf8")) as Record<string, [string, string, number, number, number][]>;
+  const moved: string[] = [];
+  for (const city of HOME_CITY_IDS) {
+    const catalog = worldCatalog(city);
+    assert.equal(old[city].length, catalog.length, `${city}: same number of slots`);
+    const home = HOME_CITIES[city];
+    for (const [id, name, league, lat, lon] of old[city]) {
+      const now = catalog.find((c) => c.id === id);
+      assert.ok(now, `${city} ${id}: the id stays`);
+      assert.equal(now.league, league, `${id}: same league`);
+      // A saved name still finds a ground: its own (real clubs keep the old fictional ground through the alias) ...
+      const venue = venueForClubName(name, 16 - league, 0, catalog);
+      if (metresBetween([venue.lat, venue.lon], [lat, lon]) > 1) moved.push(`${city}:${id}:${name}`);
+      // ... and a cached road journey ends at it.
+      const leg = journeyCandidates(venue, home.homeVenue, STATIONS[home.station]).road[0];
+      if (leg) {
+        const route = (routes as Record<string, { points: { lat: number; lon: number }[]; geometry: string }>)[leg.id];
+        if (route) { const end = route.points.at(-1)!; assert.ok(metresBetween([end.lat, end.lon], [venue.lat, venue.lon]) < 1, `${id}: cached road ends at the ground`); }
+      }
+    }
+    // Old tables stored by id keep their meaning.
+    const saved = Object.fromEntries(old[city].map(([id, , league]) => [id, 16 - league]));
+    for (const [id, division] of Object.entries(defaultAiLeagues(8, catalog))) if (id in saved) assert.ok(division === saved[id] || division === 1, `${id}: same default division (or the sixth club of the player league)`);
+  }
+  // The only saved grounds that moved: CS Chênois (earlier work of this PR, verified main field A, all four worlds, documented) and SC Eggflue (Basel bs-6-5, fictional, Liga 10) now plays on the Sportplatz MZH instead of the Wolfstiege, both in Gelterkinden.
+  assert.deepEqual(moved.sort(), ["basel:bs-6-5:SC Eggflue", "basel:cs-chenois:CS Chênois", "bern:cs-chenois:CS Chênois", "geneve:cs-chenois:CS Chênois", "zurich:cs-chenois:CS Chênois"]);
 });
