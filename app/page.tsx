@@ -12,7 +12,8 @@ import { GameErrorBoundary } from "./game/error-boundary";
 const loadGame = () => import("./game-app").then((module) => ({ default: module.App }));
 const GameApp = lazy(loadGame);
 // The card data chunk is requested together with the game (see app/card-data-chunk.ts); the game imports it statically.
-if (typeof window !== "undefined") { void import("./card-data-chunk"); void loadGame(); }
+// A failed data download reaches the start error screen through the game import, so this request does not report it twice.
+if (typeof window !== "undefined") { void import("./card-data-chunk").catch(() => undefined); void loadGame(); }
 
 /** Shown only while the game chunk is still loading: the brand of the account screen, without any text of its own. */
 function GameLoading() {
