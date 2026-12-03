@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 4, 13: 4, 14: 2 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 3, 13: 4, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -594,6 +594,10 @@ const FIECHTEN_PLATZ1: [number, number][] = [[47.4852967, 7.5860715], [47.484692
 // OSM way 796368536 (68 x 105 m, lit) is the mowed area including run-off; the playing lines in the orthophoto measure about 97 x 61 m, so it is field 1. The artificial pitch next to it (way 203658164, 47 x 60 m) is field 2. The builder address Vor der Fluh 29 is a farm.
 // The municipal traffic concept of 1 September 2020 serves the school Fluh (Fluhstrasse 66) with its Aula and sports grounds from the paved square where Fluhstrasse, Sinsenstrasse and Vor der Fluh meet; the orthophoto shows parking bays along Vor der Fluh next to the pitch.
 const FLUH_PLATZ1: [number, number][] = [[47.419692, 7.478087], [47.4189305, 7.4789053], [47.4185704, 7.4781734], [47.4193319, 7.477355]];
+// FC Laufen (Basel, Liga 12): FVNWS facility 611614 (Schliffweg 5, Laufen) lists exactly one full-size artificial main field of 102.5 x 65.3 m; the first-team 3. Liga group 1 match 143003 against FC Bubendorf (Im Nau, field 1) and Cup match 513502 are played there.
+// The City of Laufen confirms the main field next to the outdoor pool and the ice rink and public parking on the Schliffweg. OSM way 162564902 (leisure=pitch, soccer) is the only pitch at that spot; its mapped outline (about 114 x 70 m) includes the run-off around the playing lines (about 103 x 65 m).
+// The route ends on the Schliffweg south of the pitch (swissTLM3D 4 m road, hard surface, no restriction), not on the clubhouse car park aisle (OSM service way 1355641252) north of it, which is not proven public.
+const NAU_PITCH: [number, number][] = [[47.4220603, 7.5076207], [47.4220203, 7.5072981], [47.4219308, 7.5065776], [47.421876, 7.5061367], [47.4212572, 7.5063047], [47.4214417, 7.5077887]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -609,6 +613,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-3-1", name: "FC Aesch", league: 13, oldName: "FC Gundeli Gnome", polygon: LOEHRENACKER_B_PITCH, length: [99, 103], width: [66, 70], end: [47.473559, 7.588005], endMetres: 100 },
   { city: "basel", id: "bs-2-3", name: "FC Reinach", league: 14, oldName: "Dynamo Waggis", polygon: FIECHTEN_PLATZ1, length: [104, 108], width: [69, 72], end: [47.48474, 7.58746], endMetres: 100 },
   { city: "basel", id: "bs-4-2", name: "FC Röschenz", league: 12, oldName: "Dynamo Diegter Bach", polygon: FLUH_PLATZ1, length: [103, 107], width: [66, 70], end: [47.419283, 7.478746], endMetres: 100 },
+  { city: "basel", id: "bs-4-1", name: "FC Laufen", league: 12, oldName: "Atletico Ergolz", polygon: NAU_PITCH, length: [110, 118], width: [66, 72], end: [47.421186, 7.507102], endMetres: 100 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 

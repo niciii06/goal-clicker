@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 31 fiktiv, 11 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz) | 31 |
+| Basel | 0 | 30 fiktiv, 12 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz, FC Laufen) | 30 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -410,11 +410,25 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag an der Sporta
 
 **Grenzen:** Spiel und Terminliste nur über die Koordination, nicht selbst abgerufen; die Feldzuordnung (Feld 1 = Hauptplatz 96 × 62 m) ist jetzt durch die weitergegebene Anlageübersicht und die Linienmasse im Orthofoto gestützt. Ein amtlicher Katasterplan der Parkplätze war nicht erreichbar; das Konzept der Gemeinde belegt die öffentliche Erschliessung der Anlage, aber nicht den genauen Parkplatz. Befahrbarkeit für Reisebusse nicht belegt.
 
+## FC Laufen (Basel, Liga 12, `bs-4-1`)
+
+**Status: Kandidat mit weitergegebenem Primärbeleg (FVNWS Anlage 611614 und Spiele); keine Freigabe zum Release.**
+
+Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot `bs-4-1` bleibt mit seiner ID erhalten, der fiktive «Atletico Ergolz» bleibt als Alias auf dem alten Punkt erreichbar (Sportplatz in Arboldswil). Distanz 18,35 km vom Basler Heimpunkt.
+
+| | FC Laufen |
+|---|---|
+| Beleg Heimspiel | Erste Mannschaft, 3. Liga Gruppe 1, Spiel **143003** gegen FC Bubendorf (Im Nau, Feld 1) und Cup Spiel **513502**. Die FVNWS Anlage **611614** ([Matchcenter](https://matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=611614&v=520)) führt genau ein Feld in voller Grösse: Hauptfeld, Kunstrasen, **102,5 × 65,3 m**, Anschrift Schliffweg 5. **Das Matchcenter war nicht abrufbar (nicht umgangen); die Angaben stammen aus den weitergegebenen Seiten.** Die Liga ist ein datierter Spielbeleg, keine Aussage zur aktuellen Tabelle. |
+| Bestätigung Stadt | Die [Stadt Laufen](https://www.laufen-bl.ch/leben/sport-freizeit-kultur/sport/fussballplaetze.html/243) nennt das Hauptfeld neben dem Freibad und der Kunsteisbahn; die [Anreiseseite](https://www.laufen-bl.ch/leben/sport-freizeit-kultur/sport/oeffnungszeiten-und-anreise.html/452) nennt öffentliche Parkplätze am Schliffweg. |
+| Feld | OSM way 162564902 (nur `leisure=pitch`, `sport=soccer`, Mittelpunkt 47.42166, 7.50696). Der kartierte Umriss (rund 114 × 70 m) enthält den Auslauf; die Spielfeldlinien im Orthofoto messen rund 103 × 65 m und passen zu den 102,5 × 65,3 m der Anlageübersicht. Der Umriss wird nicht an die Spielfeldmasse angepasst. |
+| Anreise | Die Route endet bei 47.421186, 7.507102 auf dem **Schliffweg** südlich des Feldes (swissTLM3D: 4 m Strasse, befestigt, ohne Beschränkung), rund 55 m vom Mittelpunkt. Die Route ist 24,7 km lang. Das Ende wurde bewusst nicht auf die Parkplatzgasse nördlich des Feldes gelegt (OSM `service`, `parking_aisle`, way 1355641252), weil deren öffentliche Nutzung nicht belegt ist. |
+
+**Grenzen:** Spiele und Anlagenverzeichnis nur über die Koordination, nicht selbst abgerufen. Der Planungsbericht des Kantons (Seite 7) war nicht abrufbar (404), er wurde nicht zum Beleg herangezogen. Die Stadtangabe belegt den öffentlichen Parkplatz am Schliffweg, nicht den genauen Standort. Befahrbarkeit für Reisebusse nicht belegt.
+
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
 * **FC Münchenstein (Sportplatz Au, Hauptplatz):** Die Vereinsseite (fcmuenchenstein.ch/verein/sportanlage) nennt für den Sportplatz Au den Hauptplatz mit Kunstrasen (FIFA Quality, 100 × 64 m, gebaut 2023, berechtigt für die 2. Liga interregional); das Orthofoto zeigt dort drei Plätze, den dunkelgrünen Kunstrasen im Westen und zwei Rasenplätze. In OSM ist der neue Kunstrasen nicht richtig kartiert: way 62166398 (Rasen, 62 × 101 m) ist der mittlere Rasenplatz, way 610052376 (`sand`, 36 × 85 m) passt nicht zum Hauptplatz. Ohne korrektes OSM Polygon (die Katalogquelle ist immer ein OSM Objekt) und ohne Heimspielnachweis der ersten Mannschaft (FVNWS blockiert) nicht übernommen. Der Slot «Sportplatz Au» (way 29312043) wird weiter von einem fiktiven Club genutzt.
 * **FC Affoltern a/A (Im Moos, Platz 2):** Die Anlage Moos hat in OSM sechs Fussballfelder (Rasen und ein Kunstrasen 64 × 100 m); wie «Platz 2» des FVRZ zugeordnet ist, geht aus keiner erreichbaren Quelle hervor (FVRZ blockiert, die Vereinsseite lädt ihre Inhalte per JavaScript). Mehrfeldanlage, nicht übernommen.
 * **FC Birsfelden (Sternenfeld):** Die Vereinsseite liefert keine statische Angabe zu Heimplatz oder Belag (JavaScript), die Gemeindeunterlagen nennen nur Kunstrasen und Naturrasenfelder insgesamt. Nicht übernommen. (FC Reinach BL ist inzwischen übernommen, siehe oben.)
-* **FC Laufen (Im Nau 1, Cup Spiel 513502):** In OSM gibt es keine Strasse «Im Nau» und keinen Adresspunkt dazu (nur Naustrasse und Nauweg); im Nau liegen das Schwimmbad und mehrere Fussballflächen (unter anderem way 162564902, 383738406, 1357175678), ohne dass Platznummer, Belag oder Platzmasse belegt wären. Nicht übernommen.
 * **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
 * **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.

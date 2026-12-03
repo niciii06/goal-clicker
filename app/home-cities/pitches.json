@@ -962,15 +962,27 @@
     "4": [
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/507019245",
-       "lat": 47.41432,
-       "lon": 7.71616,
-       "municipality": "Arboldswil",
+       "name": "Fussballplatz Nau, Hauptfeld",
+       "osm": "way/162564902",
+       "lat": 47.42166,
+       "lon": 7.50696,
+       "municipality": "Laufen",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 18.01
+      "distanceKm": 18.35,
+      "real": {
+       "name": "FC Laufen",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=611614&v=520",
+       "quote": "FC Laufen 1 (3. Liga, Gruppe 1): Meisterschaftsspiel 143003 gegen FC Bubendorf auf Im Nau, Feld 1, und Cup Spiel 513502. Die FVNWS Anlage 611614 (Anschrift Schliffweg 5) führt ein einziges regelgrosses Kunstrasen Hauptfeld von 102,5 x 65,3 m. Die Stadt Laufen nennt den Fussballplatz Nau als Hauptfeld in der Sportzone neben Freibad und Eissporthalle (Adresse Sekretariat und Clublokal Schliffweg 5) und Parkplätze am Schliffweg. Das Matchcenter war nicht abrufbar, die Angaben stammen aus den von der Koordination weitergegebenen Seiten. Im Orthofoto messen die Spielfeldlinien in OSM way 162564902 rund 103 x 65 m (der kartierte Umriss enthält den Auslauf); die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle.",
+       "place": "https://www.laufen-bl.ch/leben/sport-freizeit-kultur/sport/fussballplaetze.html/243",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/507019245",
+        "lat": 47.41432,
+        "lon": 7.71616
+       }
+      }
      },
      {
       "ground": {
