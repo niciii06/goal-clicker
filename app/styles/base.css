@@ -1221,7 +1221,21 @@ button { font: inherit; }
   .section-navigation .tab-label-full { display: none; }
   .section-navigation .tab-label-short { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .section-navigation .tab-live-dot { display: block; }
+  /* Five sections in the phone tab bar: Saison opens under Spiele and Karriere under Club (app/compact-nav.ts). */
+  .section-navigation .nav-wide-only { display: none; }
+  .section-navigation button.compact-active { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 }
+/* Sub tabs and dots that only the phone tab bar needs; wide screens show Saison and Karriere as main tabs. */
+@media not all and (max-width: 780px) { .nav-compact-only { display: none !important; } }
+/* Phone only: Spiele and Saison, Club and Karriere as links in the segmented style of the sub sections. */
+.compact-subnav { margin: 0 0 var(--space-3); }
+.compact-subnav ul { display: flex; gap: 2px; width: max-content; max-width: 100%; margin: 0; padding: 2px; border-radius: 10px; background: var(--fill); list-style: none; }
+.compact-subnav li { display: flex; flex: 1 1 auto; }
+.compact-subnav a { display: inline-flex; flex: 1 1 auto; align-items: center; justify-content: center; min-height: 36px; padding: 0 var(--space-4); border-radius: 8px; color: var(--text); font-size: var(--text-footnote); font-weight: 500; text-decoration: none; white-space: nowrap; transition: background 200ms var(--ease), box-shadow 200ms var(--ease); }
+.compact-subnav a:hover { background: var(--fill); }
+.compact-subnav a.active { background: var(--segment-active); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); font-weight: 600; }
+.compact-subnav a[aria-disabled="true"] { opacity: .38; cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { .compact-subnav a { transition: none; } }
 /* Header: a quiet glass bar. On phones brand and actions share one row and the balance sits below. */
 .topbar { top: 0; margin: 0 calc(var(--space-2) * -1); padding: var(--space-3) var(--space-2); border-bottom: 0; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--glass-bg); box-shadow: inset 0 -.5px 0 var(--glass-edge); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 /* iPhone and iPad (WebKit only): the blurred, translucent header let the content behind it wash out the logo and icons.
