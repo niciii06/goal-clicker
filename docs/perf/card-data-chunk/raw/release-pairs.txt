@@ -1,0 +1,9 @@
+== Release 66db534 -> 11b9dfd
+  A main: 5 neue Dateien, 543.6 KiB gzip neu zu laden
+  S Kandidat: 5 neue Dateien, 395.7 KiB gzip neu zu laden, Datenchunk alt lkp8HpX-.js neu lkp8HpX-.js
+== Release 11b9dfd -> c4ab9c0
+  A main: 10 neue Dateien, 622.7 KiB gzip neu zu laden
+  S Kandidat: 5 neue Dateien, 395.8 KiB gzip neu zu laden, Datenchunk alt lkp8HpX-.js neu lkp8HpX-.js
+== Release c4ab9c0 -> e968f29
+  A main: 10 neue Dateien, 623.8 KiB gzip neu zu laden
+  S Kandidat: 5 neue Dateien, 396.9 KiB gzip neu zu laden, Datenchunk alt lkp8HpX-.js neu lkp8HpX-.js

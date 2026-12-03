@@ -1,0 +1,14 @@
+reset-first-game A | sw None | recovery True game False flags None | unhandled 1 ['ks/DmfUtiG5.js'] | chunks None | retry True -> game True 
+reset-first-game S | sw None | recovery True game False flags None | unhandled 1 ['ks/BmTxb3Y9.js'] | chunks None | retry True -> game True 
+reset-first-data A übersprungen
+reset-first-data S | sw None | recovery True game False flags None | unhandled 1 ['ks/BmTxb3Y9.js'] | chunks None | retry True -> game True 
+reset-deploy-game A | sw True | recovery True game False flags None | unhandled 1 ['ks/DmfUtiG5.js'] | chunks None | retry True -> game True 
+reset-deploy-game S | sw True | recovery True game False flags None | unhandled 1 ['ks/BmTxb3Y9.js'] | chunks None | retry True -> game True 
+reset-deploy-data A übersprungen
+reset-deploy-data S | sw True | recovery False game True flags None | unhandled 0 [] | chunks None | retry False -> game True 
+stale A | sw None | recovery True game False flags None | unhandled 1 ['ks/DjgBK-4p.js'] | chunks ['DjgBK-4p.js 404', 'DmfUtiG5.js 200'] | retry True -> game True 
+stale S | sw None | recovery True game False flags None | unhandled 1 ['ks/DivI0BeP.js'] | chunks ['DivI0BeP.js 404', 'lkp8HpX-.js 200', 'lkp8HpX-.js 200', 'BmTxb3Y9.js 200'] | retry True -> game True 
+offline-reload A | sw True | recovery False game True flags None | unhandled 0 [] | chunks None | retry True -> game True 
+offline-reload S | sw True | recovery False game True flags None | unhandled 0 [] | chunks None | retry True -> game True 
+offline-session A | sw True | recovery False game True flags 2 | unhandled 0 [] | chunks None | retry None -> game None 
+offline-session S | sw True | recovery False game True flags 2 | unhandled 0 [] | chunks None | retry None -> game None 

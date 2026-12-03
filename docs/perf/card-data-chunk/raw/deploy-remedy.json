@@ -1,0 +1,245 @@
+{
+ "results": {
+  "/spiele fresh A": [
+   4191,
+   4180
+  ],
+  "/spiele fresh A jsReady": [
+   622,
+   622
+  ],
+  "/spiele fresh A all": [
+   636,
+   636
+  ],
+  "/spiele fresh A 304": [
+   0,
+   0
+  ],
+  "/spiele fresh A req": [
+   16,
+   16
+  ],
+  "/spiele fresh S": [
+   3203,
+   3161
+  ],
+  "/spiele fresh S jsReady": [
+   396,
+   396
+  ],
+  "/spiele fresh S all": [
+   410,
+   410
+  ],
+  "/spiele fresh S 304": [
+   0,
+   0
+  ],
+  "/spiele fresh S req": [
+   18,
+   18
+  ],
+  "/spiele returning A": [
+   4159,
+   4167
+  ],
+  "/spiele returning A jsReady": [
+   623,
+   623
+  ],
+  "/spiele returning A all": [
+   643,
+   643
+  ],
+  "/spiele returning A 304": [
+   0,
+   0
+  ],
+  "/spiele returning A req": [
+   17,
+   17
+  ],
+  "/spiele returning S": [
+   3259,
+   3161
+  ],
+  "/spiele returning S jsReady": [
+   396,
+   396
+  ],
+  "/spiele returning S all": [
+   417,
+   417
+  ],
+  "/spiele returning S 304": [
+   0,
+   0
+  ],
+  "/spiele returning S req": [
+   19,
+   19
+  ],
+  "/kader fresh A": [
+   4151,
+   4114
+  ],
+  "/kader fresh A jsReady": [
+   622,
+   622
+  ],
+  "/kader fresh A all": [
+   636,
+   636
+  ],
+  "/kader fresh A 304": [
+   0,
+   0
+  ],
+  "/kader fresh A req": [
+   15,
+   15
+  ],
+  "/kader fresh S": [
+   3121,
+   3182
+  ],
+  "/kader fresh S jsReady": [
+   396,
+   396
+  ],
+  "/kader fresh S all": [
+   410,
+   410
+  ],
+  "/kader fresh S 304": [
+   0,
+   0
+  ],
+  "/kader fresh S req": [
+   17,
+   17
+  ],
+  "/kader returning A": [
+   4159,
+   4100
+  ],
+  "/kader returning A jsReady": [
+   622,
+   622
+  ],
+  "/kader returning A all": [
+   636,
+   636
+  ],
+  "/kader returning A 304": [
+   0,
+   0
+  ],
+  "/kader returning A req": [
+   15,
+   15
+  ],
+  "/kader returning S": [
+   3155,
+   3170
+  ],
+  "/kader returning S jsReady": [
+   396,
+   396
+  ],
+  "/kader returning S all": [
+   410,
+   410
+  ],
+  "/kader returning S 304": [
+   0,
+   0
+  ],
+  "/kader returning S req": [
+   17,
+   17
+  ],
+  "/packs fresh A": [
+   4081,
+   4093
+  ],
+  "/packs fresh A jsReady": [
+   622,
+   622
+  ],
+  "/packs fresh A all": [
+   636,
+   636
+  ],
+  "/packs fresh A 304": [
+   0,
+   0
+  ],
+  "/packs fresh A req": [
+   15,
+   15
+  ],
+  "/packs fresh S": [
+   3104,
+   3157
+  ],
+  "/packs fresh S jsReady": [
+   396,
+   396
+  ],
+  "/packs fresh S all": [
+   410,
+   410
+  ],
+  "/packs fresh S 304": [
+   0,
+   0
+  ],
+  "/packs fresh S req": [
+   17,
+   17
+  ],
+  "/packs returning A": [
+   4098,
+   4111
+  ],
+  "/packs returning A jsReady": [
+   622,
+   622
+  ],
+  "/packs returning A all": [
+   636,
+   636
+  ],
+  "/packs returning A 304": [
+   0,
+   0
+  ],
+  "/packs returning A req": [
+   15,
+   15
+  ],
+  "/packs returning S": [
+   3129,
+   3132
+  ],
+  "/packs returning S jsReady": [
+   396,
+   396
+  ],
+  "/packs returning S all": [
+   410,
+   410
+  ],
+  "/packs returning S 304": [
+   0,
+   0
+  ],
+  "/packs returning S req": [
+   17,
+   17
+  ]
+ },
+ "notes": []
+}

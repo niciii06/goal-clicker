@@ -1,0 +1,30 @@
+run 1 /spiele fresh A: ready 4191 ms, jsAtReady 622 KiB, all 636 KiB, 16 req, 0x 304
+run 1 /spiele fresh S: ready 3203 ms, jsAtReady 396 KiB, all 410 KiB, 18 req, 0x 304
+run 1 /spiele returning A: ready 4159 ms, jsAtReady 623 KiB, all 643 KiB, 17 req, 0x 304
+run 1 /spiele returning S: ready 3259 ms, jsAtReady 396 KiB, all 417 KiB, 19 req, 0x 304
+run 1 /kader fresh A: ready 4151 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 1 /kader fresh S: ready 3121 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 1 /kader returning A: ready 4159 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 1 /kader returning S: ready 3155 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 1 /packs fresh A: ready 4081 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 1 /packs fresh S: ready 3104 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 1 /packs returning A: ready 4098 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 1 /packs returning S: ready 3129 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 2 /spiele fresh S: ready 3161 ms, jsAtReady 396 KiB, all 410 KiB, 18 req, 0x 304
+run 2 /spiele fresh A: ready 4180 ms, jsAtReady 622 KiB, all 636 KiB, 16 req, 0x 304
+run 2 /spiele returning S: ready 3161 ms, jsAtReady 396 KiB, all 417 KiB, 19 req, 0x 304
+run 2 /spiele returning A: ready 4167 ms, jsAtReady 623 KiB, all 643 KiB, 17 req, 0x 304
+run 2 /kader fresh S: ready 3182 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 2 /kader fresh A: ready 4114 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 2 /kader returning S: ready 3170 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 2 /kader returning A: ready 4100 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 2 /packs fresh S: ready 3157 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 2 /packs fresh A: ready 4093 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+run 2 /packs returning S: ready 3132 ms, jsAtReady 396 KiB, all 410 KiB, 17 req, 0x 304
+run 2 /packs returning A: ready 4111 ms, jsAtReady 622 KiB, all 636 KiB, 15 req, 0x 304
+SUMMARY /spiele fresh: A 4191/4180 | S 3203/3161 | paired Δ -988/-1019 | jsReady A 622 S 396 KiB | all A 636 S 410 KiB | 304 A 0 S 0
+SUMMARY /spiele returning: A 4159/4167 | S 3259/3161 | paired Δ -900/-1006 | jsReady A 623 S 396 KiB | all A 643 S 417 KiB | 304 A 0 S 0
+SUMMARY /kader fresh: A 4151/4114 | S 3121/3182 | paired Δ -1030/-932 | jsReady A 622 S 396 KiB | all A 636 S 410 KiB | 304 A 0 S 0
+SUMMARY /kader returning: A 4159/4100 | S 3155/3170 | paired Δ -1004/-930 | jsReady A 622 S 396 KiB | all A 636 S 410 KiB | 304 A 0 S 0
+SUMMARY /packs fresh: A 4081/4093 | S 3104/3157 | paired Δ -977/-936 | jsReady A 622 S 396 KiB | all A 636 S 410 KiB | 304 A 0 S 0
+SUMMARY /packs returning: A 4098/4111 | S 3129/3132 | paired Δ -969/-979 | jsReady A 622 S 396 KiB | all A 636 S 410 KiB | 304 A 0 S 0

@@ -3,8 +3,12 @@
 // switched per request through GET /__target?port=N, so the browser cache sees one origin across two releases.
 import http from 'node:http';
 import zlib from 'node:zlib';
-const listen = Number(process.argv[2]); let target = Number(process.argv[3]);
+const listen = Number(process.argv[2]); let target = Number(process.argv[3]); let failNext = '';
 http.createServer((req, res) => {
+  // GET /__fail?name=X: the next request whose path contains X loses its connection (an interrupted mobile download).
+  if (req.url.startsWith('/__fail')) { failNext = new URL(req.url, 'http://x').searchParams.get('name') || ''; res.end(failNext); return; }
+  // The cut comes mid-download: headers and the first 8 KB arrive, then the connection drops (no automatic browser retry).
+  if (failNext && req.url.includes(failNext)) { failNext = ''; res.writeHead(200, { 'content-type': 'text/javascript', 'content-length': '400000', 'cache-control': 'public, max-age=0, must-revalidate' }); res.write('/*' + ' '.repeat(8192)); setTimeout(() => req.socket.destroy(), 200); return; }
   if (req.url.startsWith('/__target')) { target = Number(new URL(req.url, 'http://x').searchParams.get('port')); res.end(String(target)); return; }
   const up = http.request({ host: '127.0.0.1', port: target, path: req.url, method: req.method, headers: { ...req.headers, 'accept-encoding': 'identity', host: `127.0.0.1:${target}` } }, (r) => {
     const type = String(r.headers['content-type'] || '');

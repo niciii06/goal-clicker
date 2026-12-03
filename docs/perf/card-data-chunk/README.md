@@ -79,3 +79,48 @@ Logs tragen die Endung `.log.txt`, weil `.gitignore` alle `*.log` ausschliesst.
 `tests/browser/account.test.ts` › «… save answers are compressed once» erwartet `content-encoding: gzip` und scheitert
 lokal auf main e968f29 genauso wie mit dem Patch. In der CI (Run 47083335640 auf 72950a6) ist derselbe Schritt grün.
 Er ist an die lokale Testumgebung gebunden und weder unterdrückt noch geändert.
+
+## Nachtrag: Fehlerwege, Abhilfe 2408956 und weitere Release Paare
+
+### Fehlerwege im Browser mit Service Worker
+
+`scripts/failure.test.ts` mit `scripts/deploy-proxy.mjs` (Endpunkt `/__fail?name=X`: Header und die ersten 8 KB des
+nächsten passenden Chunks kommen an, dann bricht die Verbindung ab; ohne Bytes wiederholt Chromium die Anfrage selbst).
+
+```bash
+PROXY_FAIL=1 SCENARIOS=reset-first-game,reset-first-data,reset-deploy-game,reset-deploy-data,stale,offline-reload,offline-session \
+  node --import tsx scripts/failure.test.ts
+```
+
+| Fall | main | 72950a6 | 2408956 |
+|---|---|---|---|
+| Spielchunk bricht beim Erststart ab | Startfehlerbildschirm, 1 Ablehnung, «Nochmals laden» startet | gleich | gleich |
+| nur Datenchunk bricht beim Erststart ab | (kein Datenchunk) | Startfehlerbildschirm, **2** Ablehnungen | 1 Ablehnung, wie main |
+| Spielchunk bricht nach einem Release ab, Service Worker aktiv | 1 Ablehnung, Retry startet | gleich | gleich |
+| Datenchunk nach einem Release | (kein Datenchunk) | kein Fehler, der Service Worker hat ihn | gleich |
+| veraltetes Release, alte Datei 404 | 1 Ablehnung, Retry startet | gleich, Datenchunk kommt aus dem neuen Release | gleich |
+| Offline Neuladen, Offline in der Sitzung mit Walkout | gleich wie vorher, Flaggen da | gleich | gleich |
+
+Die eine Ablehnung in allen Builds stammt aus dem bestehenden `void loadGame()` in `app/page.tsx`. Rohdaten:
+`raw/failure-before-remedy.log.txt`, `raw/failure-stale-offline-before-remedy.log.txt`, `raw/failure-remedy.log.txt`,
+`raw/failure-remedy-summary.txt`.
+
+### Release Paare mit unveränderten Spielerdaten
+
+Spielerdaten und ihre Abhängigkeiten wurden zuletzt in ac381de (29.10.2026) geändert. Neu zu ladende Dateien pro
+Release (`raw/release-pairs.txt`, Dateilisten `raw/files-*`):
+
+| Release | main | Kandidat 2408956 | Datenchunk |
+|---|---|---|---|
+| 66db534 → 11b9dfd | 543,6 KiB gzip | 395,7 KiB | `lkp8HpX-.js` → `lkp8HpX-.js` |
+| 11b9dfd → c4ab9c0 | 622,7 KiB | 395,8 KiB | gleich |
+| c4ab9c0 → e968f29 | 623,8 KiB | 396,9 KiB | gleich |
+
+Gepaarte Messung nach Release c4ab9c0 → e968f29 mit 2408956 (`raw/deploy-remedy.*`, 2 Läufe): 12 von 12 Paaren
+0,90 bis 1,03 s früher bereit, 396 statt 622 KiB JS bis zur Bereitschaft.
+
+### Vorschau
+
+Für ChatGPT Sites ist keine Vorschau ausserhalb der Produktion dokumentiert (HOSTING.md: die Site baut nur den
+übernommenen Stand von `main`). Für PR #50 gibt es keine Commit Status, Deployments oder Vorschau Kommentare.
+Angelegt wurde keine.
