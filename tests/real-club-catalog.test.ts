@@ -742,3 +742,38 @@ test("CS Chênois: stable id, official name, the point lies in main field A (105
   assert.ok(metresBetween([end.lat, end.lon], [46.190308, 6.192606]) < 40, "the road ends at the P+R Sous-Moulin (OSM way 35514353)");
   assert.ok(metresBetween([end.lat, end.lon], [venue.lat, venue.lon]) > 150, "not at the blocked direct access");
 });
+
+// Compatibility of saved seasons and journeys (draft check of 3 December 2026): FC Gelterkinden took the slot bs-4-6 (FC Hülften) and the fictional SC Eggflue (bs-6-5) moved from the Wolfstiege to the Sportplatz MZH.
+test("saved Basel seasons stay valid: ids keep their league, FC Hülften and SC Eggflue still resolve to a ground with a cached road journey", () => {
+  const catalog = worldCatalog("basel");
+  const gelterkinden = catalog.find((c) => c.id === "bs-4-6")!;
+  const eggflue = catalog.find((c) => c.id === "bs-6-5")!;
+  assert.equal(gelterkinden.name, "FC Gelterkinden");
+  assert.equal(gelterkinden.legacy?.name, "FC Hülften");
+  assert.equal(eggflue.name, "SC Eggflue");
+  assert.ok(eggflue.fictional);
+  // A saved table that stores the ids (any player league) is still accepted unchanged, in both league assignments.
+  for (const own of [8, 12, 10]) {
+    const saved = defaultAiLeagues(own, catalog);
+    assert.deepEqual(normalizeAiLeagues(JSON.parse(JSON.stringify(saved)), own, catalog), saved);
+    assert.equal(saved["bs-4-6"], 16 - 12);
+    assert.ok(saved["bs-6-5"] === 16 - 10 || saved["bs-6-5"] === 1);
+  }
+  // A saved name resolves: the old fictional name to its old ground, SC Eggflue to the new one, which is that very old ground (same village, about 1.5 km from the Wolfstiege).
+  const hulften = venueForClubName("FC Hülften", 12, 0, catalog);
+  assert.equal(hulften.lat, gelterkinden.legacy!.venue.lat);
+  assert.ok(metresBetween([hulften.lat, hulften.lon], [gelterkinden.venue.lat, gelterkinden.venue.lon]) > 500, "the old ground is not the new one");
+  const eggVenue = venueForClubName("SC Eggflue", 10, 4, catalog);
+  assert.deepEqual([eggVenue.lat, eggVenue.lon], [eggflue.venue.lat, eggflue.venue.lon]);
+  assert.equal(eggVenue.city, "Gelterkinden");
+  assert.ok(metresBetween([eggVenue.lat, eggVenue.lon], [hulften.lat, hulften.lon]) < 1, "SC Eggflue now plays on the ground that FC Hülften used");
+  // Journeys: each of the three grounds has a cached road leg that ends at their ground.
+  const city = HOME_CITIES.basel;
+  for (const venue of [hulften, eggVenue, gelterkinden.venue]) {
+    const leg = journeyCandidates(venue, city.homeVenue, STATIONS[city.station]).road[0];
+    const route = (routes as Record<string, { points: { lat: number; lon: number }[]; geometry: string; km: number }>)[leg.id];
+    assert.ok(route && route.geometry === "road", `${venue.id}: cached road route`);
+    assert.deepEqual(route.points.at(-1), { lat: venue.lat, lon: venue.lon });
+    assert.ok(planJourney(venue, undefined, city.homeVenue, STATIONS[city.station]).segments.some((s) => s.geometry === "road"));
+  }
+});
