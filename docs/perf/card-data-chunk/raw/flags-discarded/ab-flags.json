@@ -1,0 +1,293 @@
+{
+ "results": {
+  "/spiele fresh A": [
+   4934,
+   4951,
+   4848,
+   4827
+  ],
+  "/spiele fresh A jsKiB": [
+   1002,
+   1002,
+   1002,
+   1002
+  ],
+  "/spiele fresh A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/spiele fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/spiele fresh B": [
+   4857,
+   4877,
+   4805,
+   4829
+  ],
+  "/spiele fresh B jsKiB": [
+   989,
+   989,
+   989,
+   989
+  ],
+  "/spiele fresh B req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/spiele fresh B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/spiele returning A": [
+   4927,
+   4965,
+   4891,
+   4841
+  ],
+  "/spiele returning A jsKiB": [
+   1002,
+   1002,
+   1002,
+   1002
+  ],
+  "/spiele returning A req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/spiele returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/spiele returning B": [
+   4840,
+   4911,
+   4862,
+   4883
+  ],
+  "/spiele returning B jsKiB": [
+   989,
+   989,
+   989,
+   989
+  ],
+  "/spiele returning B req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/spiele returning B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/kader fresh A": [
+   4881,
+   4870,
+   4886,
+   4908
+  ],
+  "/kader fresh A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/kader fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader fresh B": [
+   4898,
+   4829,
+   4801,
+   4776
+  ],
+  "/kader fresh B jsKiB": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/kader fresh B req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/kader fresh B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/kader returning A": [
+   4950,
+   4852,
+   4853,
+   4913
+  ],
+  "/kader returning A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader returning A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/kader returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader returning B": [
+   4837,
+   4808,
+   4792,
+   4794
+  ],
+  "/kader returning B jsKiB": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/kader returning B req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/kader returning B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/packs fresh A": [
+   4898,
+   4816,
+   4828,
+   4920
+  ],
+  "/packs fresh A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/packs fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs fresh B": [
+   4757,
+   4804,
+   4774,
+   4864
+  ],
+  "/packs fresh B jsKiB": [
+   691,
+   691,
+   691,
+   691
+  ],
+  "/packs fresh B req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/packs fresh B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ],
+  "/packs returning A": [
+   4845,
+   4800,
+   4875,
+   4871
+  ],
+  "/packs returning A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs returning A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/packs returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs returning B": [
+   4834,
+   4851,
+   4830,
+   4757
+  ],
+  "/packs returning B jsKiB": [
+   691,
+   691,
+   691,
+   691
+  ],
+  "/packs returning B req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/packs returning B jsReady": [
+   677,
+   677,
+   677,
+   677
+  ]
+ },
+ "notes": []
+}

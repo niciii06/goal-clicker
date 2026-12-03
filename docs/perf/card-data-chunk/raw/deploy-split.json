@@ -1,0 +1,365 @@
+{
+ "results": {
+  "/spiele fresh A": [
+   4302,
+   4206,
+   4223,
+   4219
+  ],
+  "/spiele fresh A jsReady": [
+   623,
+   622,
+   622,
+   623
+  ],
+  "/spiele fresh A all": [
+   636,
+   636,
+   636,
+   636
+  ],
+  "/spiele fresh A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/spiele fresh A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/spiele fresh S": [
+   3202,
+   3202,
+   3200,
+   3274
+  ],
+  "/spiele fresh S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/spiele fresh S all": [
+   410,
+   410,
+   410,
+   410
+  ],
+  "/spiele fresh S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/spiele fresh S req": [
+   18,
+   18,
+   18,
+   18
+  ],
+  "/spiele returning A": [
+   4147,
+   4164,
+   4162,
+   4197
+  ],
+  "/spiele returning A jsReady": [
+   623,
+   623,
+   623,
+   623
+  ],
+  "/spiele returning A all": [
+   643,
+   643,
+   643,
+   643
+  ],
+  "/spiele returning A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/spiele returning A req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/spiele returning S": [
+   3258,
+   3230,
+   3206,
+   3234
+  ],
+  "/spiele returning S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/spiele returning S all": [
+   417,
+   417,
+   417,
+   417
+  ],
+  "/spiele returning S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/spiele returning S req": [
+   19,
+   19,
+   19,
+   19
+  ],
+  "/kader fresh A": [
+   4137,
+   4215,
+   4139,
+   4110
+  ],
+  "/kader fresh A jsReady": [
+   622,
+   622,
+   622,
+   622
+  ],
+  "/kader fresh A all": [
+   636,
+   636,
+   636,
+   636
+  ],
+  "/kader fresh A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/kader fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/kader fresh S": [
+   3186,
+   3175,
+   3179,
+   3191
+  ],
+  "/kader fresh S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/kader fresh S all": [
+   410,
+   410,
+   410,
+   410
+  ],
+  "/kader fresh S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/kader fresh S req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/kader returning A": [
+   4173,
+   4181,
+   4149,
+   4126
+  ],
+  "/kader returning A jsReady": [
+   622,
+   622,
+   622,
+   622
+  ],
+  "/kader returning A all": [
+   636,
+   636,
+   636,
+   636
+  ],
+  "/kader returning A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/kader returning A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/kader returning S": [
+   3158,
+   3209,
+   3147,
+   3188
+  ],
+  "/kader returning S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/kader returning S all": [
+   410,
+   410,
+   410,
+   410
+  ],
+  "/kader returning S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/kader returning S req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/packs fresh A": [
+   4203,
+   4193,
+   4142,
+   4143
+  ],
+  "/packs fresh A jsReady": [
+   622,
+   622,
+   622,
+   622
+  ],
+  "/packs fresh A all": [
+   636,
+   636,
+   636,
+   636
+  ],
+  "/packs fresh A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/packs fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/packs fresh S": [
+   3160,
+   3142,
+   3164,
+   3170
+  ],
+  "/packs fresh S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/packs fresh S all": [
+   410,
+   410,
+   410,
+   410
+  ],
+  "/packs fresh S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/packs fresh S req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/packs returning A": [
+   4203,
+   4166,
+   4117,
+   4110
+  ],
+  "/packs returning A jsReady": [
+   622,
+   622,
+   622,
+   622
+  ],
+  "/packs returning A all": [
+   636,
+   636,
+   636,
+   636
+  ],
+  "/packs returning A 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/packs returning A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/packs returning S": [
+   3176,
+   3185,
+   3156,
+   3161
+  ],
+  "/packs returning S jsReady": [
+   396,
+   396,
+   396,
+   396
+  ],
+  "/packs returning S all": [
+   410,
+   410,
+   410,
+   410
+  ],
+  "/packs returning S 304": [
+   0,
+   0,
+   0,
+   0
+  ],
+  "/packs returning S req": [
+   17,
+   17,
+   17,
+   17
+  ]
+ },
+ "notes": []
+}

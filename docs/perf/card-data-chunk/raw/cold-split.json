@@ -1,0 +1,365 @@
+{
+ "results": {
+  "/spiele fresh A": [
+   4915,
+   4891,
+   4914,
+   4906
+  ],
+  "/spiele fresh A jsKiB": [
+   1002,
+   1002,
+   1002,
+   1002
+  ],
+  "/spiele fresh A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/spiele fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/spiele fresh A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/spiele fresh B": [
+   4916,
+   4925,
+   4916,
+   4920
+  ],
+  "/spiele fresh B jsKiB": [
+   1003,
+   1003,
+   1003,
+   1003
+  ],
+  "/spiele fresh B req": [
+   18,
+   18,
+   18,
+   18
+  ],
+  "/spiele fresh B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/spiele fresh B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/spiele returning A": [
+   4990,
+   4919,
+   4963,
+   4921
+  ],
+  "/spiele returning A jsKiB": [
+   1002,
+   1002,
+   1002,
+   1002
+  ],
+  "/spiele returning A req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/spiele returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/spiele returning A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/spiele returning B": [
+   4910,
+   4925,
+   4960,
+   4889
+  ],
+  "/spiele returning B jsKiB": [
+   1003,
+   1003,
+   1003,
+   1003
+  ],
+  "/spiele returning B req": [
+   19,
+   19,
+   19,
+   19
+  ],
+  "/spiele returning B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/spiele returning B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/kader fresh A": [
+   4873,
+   4884,
+   4921,
+   4823
+  ],
+  "/kader fresh A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/kader fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader fresh A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/kader fresh B": [
+   4858,
+   4825,
+   4887,
+   4864
+  ],
+  "/kader fresh B jsKiB": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/kader fresh B req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/kader fresh B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/kader fresh B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/kader returning A": [
+   4915,
+   4910,
+   4924,
+   4872
+  ],
+  "/kader returning A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader returning A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/kader returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/kader returning A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/kader returning B": [
+   4868,
+   4917,
+   4887,
+   4830
+  ],
+  "/kader returning B jsKiB": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/kader returning B req": [
+   18,
+   18,
+   18,
+   18
+  ],
+  "/kader returning B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/kader returning B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/packs fresh A": [
+   4898,
+   4859,
+   4858,
+   4919
+  ],
+  "/packs fresh A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs fresh A req": [
+   15,
+   15,
+   15,
+   15
+  ],
+  "/packs fresh A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs fresh A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/packs fresh B": [
+   4880,
+   4912,
+   4826,
+   4854
+  ],
+  "/packs fresh B jsKiB": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/packs fresh B req": [
+   17,
+   17,
+   17,
+   17
+  ],
+  "/packs fresh B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/packs fresh B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/packs returning A": [
+   4896,
+   4917,
+   4881,
+   4916
+  ],
+  "/packs returning A jsKiB": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs returning A req": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "/packs returning A jsReady": [
+   690,
+   690,
+   690,
+   690
+  ],
+  "/packs returning A flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ],
+  "/packs returning B": [
+   4881,
+   4864,
+   4902,
+   4842
+  ],
+  "/packs returning B jsKiB": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/packs returning B req": [
+   18,
+   18,
+   18,
+   18
+  ],
+  "/packs returning B jsReady": [
+   692,
+   692,
+   692,
+   692
+  ],
+  "/packs returning B flagGap": [
+   -1,
+   -1,
+   -1,
+   -1
+  ]
+ },
+ "notes": []
+}

@@ -1,0 +1,58 @@
+From 72950a6753f6d2fe49fd550e8ba65b54b92d400d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 3 Dec 2026 09:36:57 +0000
+Subject: [PATCH] =?UTF-8?q?Kartendaten=20als=20eigener=20Chunk=20f=C3=BCr?=
+ =?UTF-8?q?=20wiederkehrende=20Spieler=20nach=20einem=20Release?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Die Seitenhülle lädt neben dem Spiel ein kleines Barrel der Spielerdaten dynamisch. Weil die Daten so von zwei
+dynamischen Imports erreicht werden, legt der Bundler sie in einen eigenen Chunk; das Spiel importiert sie
+weiterhin statisch, Normalisierung, Sprache und Offline bleiben gleich. Ändert ein Release nur Spielcode, behält
+der Datenchunk seinen Namen und wird nur revalidiert statt neu geladen.
+
+Gemessen gegen main e968f29 im vinext Build, gzip, Handyprofil gedrosselt, je 4 abwechselnde Paare:
+- wiederkehrend nach dem Release c4ab9c0 -> e968f29 (Sites artige Revalidierung): 24 von 24 Paaren schneller,
+  0,89 bis 1,10 s früher bereit, 226 KiB weniger JS bis zur Bereitschaft.
+- kalt: neutral (15 von 24, im Mittel -18 ms), 2 KiB und 2 Anfragen mehr.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01LqCbercikiyj2Vp8FLQZte
+---
+ app/card-data-chunk.ts | 8 ++++++++
+ app/page.tsx           | 3 ++-
+ 2 files changed, 10 insertions(+), 1 deletion(-)
+ create mode 100644 app/card-data-chunk.ts
+
+diff --git a/app/card-data-chunk.ts b/app/card-data-chunk.ts
+new file mode 100644
+index 0000000..51432de
+--- /dev/null
++++ b/app/card-data-chunk.ts
+@@ -0,0 +1,8 @@
++// Only ever imported dynamically, by the page shell next to the game (app/page.tsx). Because the card data is then
++// reached from two dynamic imports, the bundler puts it into a chunk of its own: a release that changes only game
++// code keeps that chunk's file name, so returning players revalidate it instead of downloading it again.
++export * from "./fc26-player-pool";
++export * from "./fc27-positions";
++export * from "./fc27-ratings";
++export * from "./fc27-added-players";
++export * from "./fc27-women-pool";
+diff --git a/app/page.tsx b/app/page.tsx
+index bf4c1f6..c738030 100644
+--- a/app/page.tsx
++++ b/app/page.tsx
+@@ -11,7 +11,8 @@ import { GameErrorBoundary } from "./game/error-boundary";
+ 
+ const loadGame = () => import("./game-app").then((module) => ({ default: module.App }));
+ const GameApp = lazy(loadGame);
+-if (typeof window !== "undefined") void loadGame();
++// The card data chunk is requested together with the game (see app/card-data-chunk.ts); the game imports it statically.
++if (typeof window !== "undefined") { void import("./card-data-chunk"); void loadGame(); }
+ 
+ /** Shown only while the game chunk is still loading: the brand of the account screen, without any text of its own. */
+ function GameLoading() {
+-- 
+2.43.0
+
