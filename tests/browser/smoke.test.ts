@@ -100,10 +100,18 @@ async function openWithSave(viewport: { width: number; height: number }, saveJso
   return { page, problems };
 }
 
+// The phone tab bar (up to 780 px) shows five sections: Saison opens under Spiele and Karriere under Club, as a sub tab.
+const COMPACT_PARENT: Record<string, string> = { Saison: 'Spiele', Karriere: 'Club & Mehr' };
 async function openTab(page: Page, name: string) {
   const button = page.getByRole('button', { name, exact: true }).first();
   if (await button.count()) { await button.click(); await page.waitForTimeout(700); return true; }
-  return false;
+  const parent = COMPACT_PARENT[name] && page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: COMPACT_PARENT[name], exact: true });
+  if (!parent || !(await parent.count())) return false;
+  await parent.click();
+  await page.waitForTimeout(400);
+  const tab = page.getByRole('tab', { name, exact: true });
+  if (!(await tab.count())) return false;
+  await tab.click(); await page.waitForTimeout(700); return true;
 }
 
 /** Layout checks: horizontal overflow, overlapping text and text that hardly differs from its background. */
@@ -293,6 +301,127 @@ test('every tab has its own address, and switching tabs or going back keeps the 
   await page.close();
 });
 
+// Phone tab bar (Notion: Mobile Navigation, fünf Hauptbereiche): five sections up to 780 px, Saison under Spiele and
+// Karriere under Club as sub tabs, the parent current on /saison and /karriere; wide screens keep all seven.
+const PHONE_SECTIONS = ['Home', 'Spiele', 'Kader', 'Packs & Album', 'Club & Mehr'];
+const navEntries = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('nav.section-navigation button')].filter((button) => button.getClientRects().length > 0).map((button) => {
+  const box = button.getBoundingClientRect(), label = button.querySelector<HTMLElement>('.tab-label-short');
+  const shown = label && getComputedStyle(label).display !== 'none' ? label : button.querySelector<HTMLElement>('.tab-label-full');
+  return { name: button.getAttribute('aria-label'), current: button.getAttribute('aria-current'), width: box.width, height: box.height, top: box.top, bottom: box.bottom, cut: shown ? shown.scrollWidth > shown.clientWidth + 0.5 : true, icon: Boolean(button.querySelector('.svg-icon')) };
+}));
+const currentEntry = (page: Page) => page.locator('nav[aria-label="Hauptnavigation"] [aria-current="page"]').getAttribute('aria-label');
+
+for (const width of [320, 390]) for (const colorScheme of ['light', 'dark'] as const) {
+  test(`phone ${width} ${colorScheme}: five sections with icon and label, Saison under Spiele and Karriere under Club`, async () => {
+    const now = Date.now();
+    const f = richFeatures(now);
+    f.earnedPacks = [{ id: 'nav-test-pack', packId: 'reward-1', earnedAt: now - 1000 }] as GameFeatures['earnedPacks'];
+    const { page, problems } = await openWithSave({ width, height: 700 }, save(f, now), colorScheme, true, true);
+    const entries = await navEntries(page);
+    assert.deepEqual(entries.map((entry) => entry.name), PHONE_SECTIONS, 'exactly five sections');
+    for (const entry of entries) {
+      assert.ok(entry.width >= 44 && entry.height >= 44, `${entry.name}: ${entry.width} x ${entry.height}`);
+      assert.ok(entry.icon && !entry.cut, `${entry.name}: icon and full label`);
+      assert.ok(entry.bottom <= 700, `${entry.name}: inside the screen`);
+    }
+    assert.equal(await currentEntry(page), 'Home');
+    // The Packs dot stays.
+    assert.ok(await page.locator('nav.section-navigation button[aria-label="Packs & Album"] .tab-live-dot.action').isVisible(), 'Packs keeps its dot');
+    // Spiele: its own sub tabs, Saison one tap further; Spiele stays current on /saison.
+    await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Spiele', exact: true }).tap();
+    await page.waitForURL('**/spiele');
+    const games = page.getByRole('tablist', { name: 'Spiele' });
+    assert.ok(await games.isVisible());
+    assert.equal(await games.getByRole('tab', { name: 'Spiele', exact: true }).getAttribute('aria-selected'), 'true');
+    const seasonTab = games.getByRole('tab', { name: 'Saison', exact: true });
+    const seasonBox = (await seasonTab.boundingBox())!;
+    assert.ok(seasonBox.height >= 44 && seasonBox.width >= 44, `Saison sub tab ${seasonBox.width} x ${seasonBox.height}`);
+    await seasonTab.tap();
+    await page.waitForURL('**/saison');
+    await page.locator('.season-hub-table').first().waitFor();
+    assert.equal(await currentEntry(page), 'Spiele');
+    assert.equal(await page.getByRole('tablist', { name: 'Spiele' }).getByRole('tab', { name: 'Saison', exact: true }).getAttribute('aria-selected'), 'true');
+    // Club: Karriere is the second sub tab; Club stays current on /karriere.
+    await page.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('button', { name: 'Club & Mehr', exact: true }).tap();
+    await page.waitForURL('**/club');
+    const clubTabs = await page.getByRole('tablist', { name: 'Club World' }).getByRole('tab').allInnerTexts();
+    assert.deepEqual(clubTabs.slice(0, 2), ['Clubprofil', 'Karriere']);
+    await page.getByRole('tab', { name: 'Karriere', exact: true }).tap();
+    await page.waitForURL('**/karriere');
+    await page.getByText('Deine Spieler entwickeln Geschichte.', { exact: true }).first().waitFor();
+    assert.equal(await currentEntry(page), 'Club & Mehr');
+    assert.equal(await page.getByRole('tab', { name: 'Karriere', exact: true }).getAttribute('aria-selected'), 'true');
+    // Back and forward walk the same addresses and keep the parent current.
+    await page.goBack(); await page.waitForURL('**/club'); assert.equal(await currentEntry(page), 'Club & Mehr');
+    await page.goBack(); await page.waitForURL('**/saison'); assert.equal(await currentEntry(page), 'Spiele');
+    await page.goBack(); await page.waitForURL('**/spiele'); assert.equal(await currentEntry(page), 'Spiele');
+    await page.goForward(); await page.waitForURL('**/saison'); assert.equal(await currentEntry(page), 'Spiele');
+    // The bar does not cover the end of the page.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(300);
+    const covered = await page.evaluate(() => {
+      const nav = document.querySelector('nav.section-navigation')!.getBoundingClientRect();
+      const last = [...document.querySelectorAll<HTMLElement>('main button, main a, main summary')].filter((element) => element.getClientRects().length > 0).at(-1)!.getBoundingClientRect();
+      return last.bottom > nav.top;
+    });
+    assert.equal(covered, false, 'the last control of the page ends above the tab bar');
+    assert.deepEqual(await layoutProblems(page), [], `${width} ${colorScheme}: layout on /saison`);
+    assert.deepEqual(problems, []);
+    await page.close();
+  });
+}
+
+test('phone: direct links to /saison and /karriere open them with the parent current, without a different first frame', async () => {
+  const now = Date.now();
+  const { page, problems } = await openWithSave({ width: 390, height: 844 }, save(richFeatures(now), now), 'light', true, true);
+  for (const [path, parent, child] of [['/saison', 'Spiele', 'Saison'], ['/karriere', 'Club & Mehr', 'Karriere'], ['/Saison', 'Spiele', 'Saison']] as const) {
+    // The server HTML (before any script) already hides Saison and Karriere in the phone tab bar.
+    const html = await (await fetch(`${BASE}${path.toLowerCase()}`)).text();
+    assert.match(html, /class="[^"]*nav-wide-only[^"]*"[^>]*aria-label="Saison"|aria-label="Saison"[^>]*class="[^"]*nav-wide-only/);
+    await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle' });
+    assert.equal(new URL(page.url()).pathname, path.toLowerCase());
+    assert.deepEqual((await navEntries(page)).map((entry) => entry.name), PHONE_SECTIONS);
+    assert.equal(await currentEntry(page), parent);
+    assert.equal(await page.getByRole('tab', { name: child, exact: true }).getAttribute('aria-selected'), 'true');
+  }
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
+test('wide screens keep all seven main tabs and show no extra sub tabs under Spiele, Saison or Karriere', async () => {
+  const now = Date.now();
+  for (const viewport of [VIEWPORTS[0], VIEWPORTS[2], { name: 'at the breakpoint', width: 781, height: 900 }]) {
+    const { page, problems } = await openWithSave(viewport, save(richFeatures(now), now));
+    assert.deepEqual((await navEntries(page)).map((entry) => entry.name), ['Home', 'Spiele', 'Saison', 'Kader', 'Karriere', 'Packs & Album', 'Club & Mehr'], viewport.name);
+    for (const [tab, path] of [['Spiele', '/spiele'], ['Saison', '/saison'], ['Karriere', '/karriere']] as const) {
+      await openTab(page, tab);
+      assert.equal(new URL(page.url()).pathname, path);
+      assert.equal(await currentEntry(page), tab, `${viewport.name}: ${tab} current`);
+      assert.equal(await page.getByRole('tablist').count(), 0, `${viewport.name}: no sub tabs on ${path}`);
+    }
+    await openTab(page, 'Club & Mehr');
+    assert.deepEqual(await page.getByRole('tablist', { name: 'Club World' }).getByRole('tab').allInnerTexts(), ['Clubprofil', 'Fabrizio', 'Wochenziele', 'Rangliste', 'Verlauf'], `${viewport.name}: club sub tabs unchanged`);
+    assert.deepEqual(problems, []);
+    await page.close();
+  }
+});
+
+test('phone keyboard: the sub tabs take focus in order with a visible focus ring and open with Enter', async () => {
+  const now = Date.now();
+  const { page, problems } = await openWithSave({ width: 390, height: 844 }, save(richFeatures(now), now));
+  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
+  await page.getByRole('tablist', { name: 'Spiele' }).getByRole('tab', { name: 'Spiele', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const focused = await page.evaluate(() => { const element = document.activeElement as HTMLElement; const style = getComputedStyle(element); return { text: element.textContent, ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) > 0 || style.boxShadow !== 'none' }; });
+  assert.equal(focused.text, 'Saison');
+  assert.ok(focused.ring, 'visible focus ring');
+  await page.keyboard.press('Enter');
+  await page.waitForURL('**/saison');
+  assert.equal(await currentEntry(page), 'Spiele');
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test('switching from co-op back to single player asks first', async () => {
   const now = Date.now();
   const { page } = await openWithSave(VIEWPORTS[0], save(richFeatures(now), now));
@@ -376,7 +505,8 @@ test('a new player gets the welcome window first (no walkout), then guided tasks
     for (let i = 0; i < 50; i++) await ball.click({ delay: 5 });
     await page.waitForFunction(() => /SCHRITT 2 \/ 5/.test(document.querySelector('.tutorial-coach')?.textContent ?? ''), undefined, { timeout: 10000 });
     // The guided path: only the tab of the step is open, the shop (and its welcome pack) and the co-op mode wait for later.
-    for (const locked of ['Spiele', 'Saison', 'Kader', 'Karriere', 'Packs & Album', 'Club & Mehr']) assert.equal(await page.getByRole('button', { name: locked, exact: true }).first().isDisabled(), true, `${viewport.name}: ${locked} is locked at step 2`);
+    // The phone tab bar has no Saison and Karriere (they open under Spiele and Club, which are locked too).
+    for (const locked of viewport.width <= 780 ? ['Spiele', 'Kader', 'Packs & Album', 'Club & Mehr'] : ['Spiele', 'Saison', 'Kader', 'Karriere', 'Packs & Album', 'Club & Mehr']) assert.equal(await page.getByRole('button', { name: locked, exact: true }).first().isDisabled(), true, `${viewport.name}: ${locked} is locked at step 2`);
     assert.equal(await page.getByRole('button', { name: 'Home', exact: true }).first().isDisabled(), false);
     assert.equal(await page.getByRole('button', { name: /^Koop Multiplayer/ }).isDisabled(), true, `${viewport.name}: co-op mode waits for the end`);
     assert.equal(await page.getByRole('button', { name: 'Willkommenspack öffnen' }).count(), 0, `${viewport.name}: invisible before its step`);
