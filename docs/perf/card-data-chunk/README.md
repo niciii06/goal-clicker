@@ -62,14 +62,17 @@ Bereitschaft: das Zielpanel (`.app-shell.section-cup .cup-panel`, `.section-squa
 
 ## Rohdaten
 
+Logs tragen die Endung `.log.txt`, weil `.gitignore` alle `*.log` ausschliesst.
+
+
 * `raw/deploy-split.*`: nach Release c4ab9c0 → e968f29, 48 Durchgänge. Kandidat 24 von 24 Paaren schneller,
   0,89 bis 1,10 s, 396 statt 623 KiB JS bis zur Bereitschaft.
 * `raw/cold-split.*`: kalt, 48 Durchgänge. Neutral, 15 von 24, im Mittel −18 ms, 2 KiB und 2 Anfragen mehr.
-* `raw/reveal-split.log`: Walkout und Offline wie main.
-* `raw/timing-main.log`: Wasserfall von main, der Hauptchunk läuft von 2,1 bis 4,4 s.
+* `raw/reveal-split.log.txt`: Walkout und Offline wie main.
+* `raw/timing-main.log.txt`: Wasserfall von main, der Hauptchunk läuft von 2,1 bis 4,4 s.
 * `raw/files-vx-*.txt`: Dateinamen der Chunks pro Build.
 * `raw/flags-discarded/`: der verworfene Flaggen Versuch (Offline Lücke), nur zur Nachvollziehbarkeit.
-* `logs/`: lokale Testläufe auf 72950a6 und der gzip Baseline Fehler auf main (`main-account19.log`).
+* `logs/`: lokale Testläufe auf 72950a6 und der gzip Baseline Fehler auf main (`main-account19.log.txt`).
 
 ## Bekannter Baseline Fehler
 

@@ -1,0 +1,75 @@
+TAP version 13
+# ▲ Next.js 16.4.2 (Turbopack)
+# ✓ Running next.config.ts took 24ms
+#   Creating an optimized production build ...
+# ✓ Compiled successfully in 292ms
+#   Running TypeScript ...
+# ⚠ Your version of Next.js is affected by a known security vulnerability. This command is continuing after the upgrade reminder.
+# Reference: https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+#   Finished TypeScript in 5.1s ...
+#   Collecting page data using 3 workers ...
+#   Generating static pages using 3 workers (0/6) ...
+#   Generating static pages using 3 workers (1/6) 
+#   Generating static pages using 3 workers (2/6) 
+#   Generating static pages using 3 workers (4/6) 
+# ✓ Generating static pages using 3 workers (6/6) in 127ms
+#   Finalizing page optimization ...
+# Route (app)
+# ┌ ƒ /
+# ├ ƒ /_not-found
+# ├ ƒ /api/account
+# ├ ƒ /api/auth/[...path]
+# ├ ƒ /api/feedback
+# ├ ƒ /api/leaderboard
+# ├ ƒ /api/login
+# ├ ƒ /api/multiplayer
+# ├ ƒ /api/profile
+# ├ ƒ /api/profile/username
+# ├ ƒ /api/recovery
+# ├ ƒ /api/register
+# ├ ƒ /api/rewards
+# ├ ƒ /api/save
+# ├ ƒ /api/travel
+# ├ ƒ /auth/callback
+# ├ ƒ /auth/signout
+# ├ ○ /manifest.webmanifest
+# ├ ○ /opengraph-image.jpg
+# ├ ○ /robots.txt
+# ├ ○ /sitemap.xml
+# └ ○ /twitter-image.jpg
+# ƒ Proxy (Middleware)
+# ○  (Static)   prerendered as static content
+# ƒ  (Dynamic)  server-rendered on demand
+# Subtest: a seeded cloud save loads on a fresh device, one game update saves, and a third fresh device shows it; save answers are compressed once
+not ok 1 - a seeded cloud save loads on a fresh device, one game update saves, and a third fresh device shows it; save answers are compressed once
+  ---
+  duration_ms: 20008.394159
+  type: 'test'
+  location: '/tmp/claude-0/-home-user-goal-clicker/8bb97686-a60b-5aca-8557-d66f0e670e9e/scratchpad/wt-main/tests/browser/account.test.ts:1:28034'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'gzip'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'gzip'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/tmp/claude-0/-home-user-goal-clicker/8bb97686-a60b-5aca-8557-d66f0e670e9e/scratchpad/wt-main/tests/browser/account.test.ts:559:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 21282.87568

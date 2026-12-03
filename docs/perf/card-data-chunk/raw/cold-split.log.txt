@@ -1,0 +1,70 @@
+TAP version 13
+run 1 /spiele fresh A: ready 4915 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1072 KiB, 16 req
+run 1 /spiele fresh B: ready 4916 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1073 KiB, 18 req
+run 1 /spiele returning A: ready 4990 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1079 KiB, 17 req
+run 1 /spiele returning B: ready 4910 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1080 KiB, 19 req
+run 1 /kader fresh A: ready 4873 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 1 /kader fresh B: ready 4858 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 1 /kader returning A: ready 4915 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 1 /kader returning B: ready 4868 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 1 /packs fresh A: ready 4898 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 1 /packs fresh B: ready 4880 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 1 /packs returning A: ready 4896 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 1 /packs returning B: ready 4881 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 2 /spiele fresh B: ready 4925 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1073 KiB, 18 req
+run 2 /spiele fresh A: ready 4891 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1072 KiB, 16 req
+run 2 /spiele returning B: ready 4925 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1080 KiB, 19 req
+run 2 /spiele returning A: ready 4919 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1079 KiB, 17 req
+run 2 /kader fresh B: ready 4825 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 2 /kader fresh A: ready 4884 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 2 /kader returning B: ready 4917 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 2 /kader returning A: ready 4910 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 2 /packs fresh B: ready 4912 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 2 /packs fresh A: ready 4859 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 2 /packs returning B: ready 4864 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 2 /packs returning A: ready 4917 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 3 /spiele fresh A: ready 4914 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1072 KiB, 16 req
+run 3 /spiele fresh B: ready 4916 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1073 KiB, 18 req
+run 3 /spiele returning A: ready 4963 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1079 KiB, 17 req
+run 3 /spiele returning B: ready 4960 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1080 KiB, 19 req
+run 3 /kader fresh A: ready 4921 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 3 /kader fresh B: ready 4887 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 3 /kader returning A: ready 4924 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 3 /kader returning B: ready 4887 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 3 /packs fresh A: ready 4858 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 3 /packs fresh B: ready 4826 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 3 /packs returning A: ready 4881 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 3 /packs returning B: ready 4902 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 4 /spiele fresh B: ready 4920 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1073 KiB, 18 req
+run 4 /spiele fresh A: ready 4906 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1072 KiB, 16 req
+run 4 /spiele returning B: ready 4889 ms, flagGap -1, jsAtReady 692 KiB, js 1003 KiB, all 1080 KiB, 19 req
+run 4 /spiele returning A: ready 4921 ms, flagGap -1, jsAtReady 690 KiB, js 1002 KiB, all 1079 KiB, 17 req
+run 4 /kader fresh B: ready 4864 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 4 /kader fresh A: ready 4823 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 4 /kader returning B: ready 4830 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 4 /kader returning A: ready 4872 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+run 4 /packs fresh B: ready 4854 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 762 KiB, 17 req
+run 4 /packs fresh A: ready 4919 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 760 KiB, 15 req
+run 4 /packs returning B: ready 4842 ms, flagGap -1, jsAtReady 692 KiB, js 692 KiB, all 769 KiB, 18 req
+run 4 /packs returning A: ready 4916 ms, flagGap -1, jsAtReady 690 KiB, js 690 KiB, all 767 KiB, 16 req
+SUMMARY /spiele fresh: A 4915/4891/4914/4906 med 4906 | B 4916/4925/4916/4920 med 4916 | Δ 10 ms | js A 1002 B 1003 KiB | jsReady A 690 B 692 | req A 16 B 18
+SUMMARY /spiele returning: A 4990/4919/4963/4921 med 4921 | B 4910/4925/4960/4889 med 4910 | Δ -11 ms | js A 1002 B 1003 KiB | jsReady A 690 B 692 | req A 17 B 19
+SUMMARY /kader fresh: A 4873/4884/4921/4823 med 4873 | B 4858/4825/4887/4864 med 4858 | Δ -15 ms | js A 690 B 692 KiB | jsReady A 690 B 692 | req A 15 B 17
+SUMMARY /kader returning: A 4915/4910/4924/4872 med 4910 | B 4868/4917/4887/4830 med 4868 | Δ -42 ms | js A 690 B 692 KiB | jsReady A 690 B 692 | req A 16 B 18
+SUMMARY /packs fresh: A 4898/4859/4858/4919 med 4859 | B 4880/4912/4826/4854 med 4854 | Δ -5 ms | js A 690 B 692 KiB | jsReady A 690 B 692 | req A 15 B 17
+SUMMARY /packs returning: A 4896/4917/4881/4916 med 4896 | B 4881/4864/4902/4842 med 4864 | Δ -32 ms | js A 690 B 692 KiB | jsReady A 690 B 692 | req A 16 B 18
+# Subtest: A/B
+ok 1 - A/B
+  ---
+  duration_ms: 326920.418331
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 326925.083704

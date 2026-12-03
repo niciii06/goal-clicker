@@ -1,0 +1,63 @@
+TAP version 13
+# ▲ Next.js 16.4.2 (Turbopack)
+# ✓ Running next.config.ts took 21ms
+#   Creating an optimized production build ...
+# ✓ Compiled successfully in 259ms
+#   Running TypeScript ...
+# ⚠ Your version of Next.js is affected by a known security vulnerability. This command is continuing after the upgrade reminder.
+# Reference: https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+#   Finished TypeScript in 4.6s ...
+#   Collecting page data using 3 workers ...
+#   Generating static pages using 3 workers (0/6) ...
+#   Generating static pages using 3 workers (1/6) 
+#   Generating static pages using 3 workers (2/6) 
+#   Generating static pages using 3 workers (4/6) 
+# ✓ Generating static pages using 3 workers (6/6) in 116ms
+#   Finalizing page optimization ...
+# Route (app)
+# ┌ ƒ /
+# ├ ƒ /_not-found
+# ├ ƒ /api/account
+# ├ ƒ /api/auth/[...path]
+# ├ ƒ /api/feedback
+# ├ ƒ /api/leaderboard
+# ├ ƒ /api/login
+# ├ ƒ /api/multiplayer
+# ├ ƒ /api/profile
+# ├ ƒ /api/profile/username
+# ├ ƒ /api/recovery
+# ├ ƒ /api/register
+# ├ ƒ /api/rewards
+# ├ ƒ /api/save
+# ├ ƒ /api/travel
+# ├ ƒ /auth/callback
+# ├ ƒ /auth/signout
+# ├ ○ /manifest.webmanifest
+# ├ ○ /opengraph-image.jpg
+# ├ ○ /robots.txt
+# ├ ○ /sitemap.xml
+# └ ○ /twitter-image.jpg
+# ƒ Proxy (Middleware)
+# ○  (Static)   prerendered as static content
+# ƒ  (Dynamic)  server-rendered on demand
+# Subtest: account dialog: focus moves in on open, Tab and Shift+Tab stay inside, Escape and the close button return it to the account button
+ok 1 - account dialog: focus moves in on open, Tab and Shift+Tab stay inside, Escape and the close button return it to the account button
+  ---
+  duration_ms: 11625.002534
+  type: 'test'
+  ...
+# Subtest: guest sign in dialog: same keyboard behaviour for a guest
+ok 2 - guest sign in dialog: same keyboard behaviour for a guest
+  ---
+  duration_ms: 2214.116505
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15014.626428

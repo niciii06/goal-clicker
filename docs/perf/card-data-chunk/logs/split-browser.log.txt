@@ -1,0 +1,284 @@
+
+> goal-clicker@0.1.0 test:browser
+> node --import tsx --test --test-concurrency=1 tests/browser/smoke.test.ts tests/browser/i18n.test.ts tests/browser/keyboard-focus.test.ts
+
+TAP version 13
+# Subtest: phone: English from the device settings, kept after a reload, German again on the way back
+ok 1 - phone: English from the device settings, kept after a reload, German again on the way back
+  ---
+  duration_ms: 9068.329116
+  type: 'test'
+  ...
+# Subtest: tablet: English from the device settings, kept after a reload, German again on the way back
+ok 2 - tablet: English from the device settings, kept after a reload, German again on the way back
+  ---
+  duration_ms: 7944.014965
+  type: 'test'
+  ...
+# Subtest: desktop: English from the device settings, kept after a reload, German again on the way back
+ok 3 - desktop: English from the device settings, kept after a reload, German again on the way back
+  ---
+  duration_ms: 7953.139683
+  type: 'test'
+  ...
+# Subtest: phone de: every main tab shows its interface texts in this language, without overflow or errors
+ok 4 - phone de: every main tab shows its interface texts in this language, without overflow or errors
+  ---
+  duration_ms: 9549.792466
+  type: 'test'
+  ...
+# Subtest: phone en: every main tab shows its interface texts in this language, without overflow or errors
+ok 5 - phone en: every main tab shows its interface texts in this language, without overflow or errors
+  ---
+  duration_ms: 11001.613109
+  type: 'test'
+  ...
+# Subtest: desktop de: every main tab shows its interface texts in this language, without overflow or errors
+ok 6 - desktop de: every main tab shows its interface texts in this language, without overflow or errors
+  ---
+  duration_ms: 9512.147455
+  type: 'test'
+  ...
+# Subtest: desktop en: every main tab shows its interface texts in this language, without overflow or errors
+ok 7 - desktop en: every main tab shows its interface texts in this language, without overflow or errors
+  ---
+  duration_ms: 10981.154236
+  type: 'test'
+  ...
+# Subtest: an English browser without a choice starts in English; French falls back to German
+ok 8 - an English browser without a choice starts in English; French falls back to German
+  ---
+  duration_ms: 8452.95388
+  type: 'test'
+  ...
+# Subtest: phone: short Matches tab label fits, buy button and its name follow a language switch, the save stays the same
+ok 9 - phone: short Matches tab label fits, buy button and its name follow a language switch, the save stays the same
+  ---
+  duration_ms: 7151.137081
+  type: 'test'
+  ...
+# Subtest: substitution editor: focus moves in on open, Escape and Schliessen give it back to Wechsel (desktop 1280)
+ok 10 - substitution editor: focus moves in on open, Escape and Schliessen give it back to Wechsel (desktop 1280)
+  ---
+  duration_ms: 12970.52898
+  type: 'test'
+  ...
+# Subtest: substitution editor: focus moves in on open, Escape and Schliessen give it back to Wechsel (phone 390)
+ok 11 - substitution editor: focus moves in on open, Escape and Schliessen give it back to Wechsel (phone 390)
+  ---
+  duration_ms: 8280.942876
+  type: 'test'
+  ...
+# Subtest: desktop light: every tab loads without errors, overflow, overlapping or unreadable text
+ok 12 - desktop light: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 11607.357347
+  type: 'test'
+  ...
+# Subtest: desktop dark: every tab loads without errors, overflow, overlapping or unreadable text
+ok 13 - desktop dark: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7898.267264
+  type: 'test'
+  ...
+# Subtest: mobile light: every tab loads without errors, overflow, overlapping or unreadable text
+ok 14 - mobile light: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7770.066141
+  type: 'test'
+  ...
+# Subtest: mobile dark: every tab loads without errors, overflow, overlapping or unreadable text
+ok 15 - mobile dark: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7901.686508
+  type: 'test'
+  ...
+# Subtest: tablet portrait light: every tab loads without errors, overflow, overlapping or unreadable text
+ok 16 - tablet portrait light: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7854.850318
+  type: 'test'
+  ...
+# Subtest: tablet portrait dark: every tab loads without errors, overflow, overlapping or unreadable text
+ok 17 - tablet portrait dark: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7897.034954
+  type: 'test'
+  ...
+# Subtest: tablet landscape light: every tab loads without errors, overflow, overlapping or unreadable text
+ok 18 - tablet landscape light: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7812.403794
+  type: 'test'
+  ...
+# Subtest: tablet landscape dark: every tab loads without errors, overflow, overlapping or unreadable text
+ok 19 - tablet landscape dark: every tab loads without errors, overflow, overlapping or unreadable text
+  ---
+  duration_ms: 7884.107252
+  type: 'test'
+  ...
+# Subtest: click combo reaches x1,5 and the daily reward can be claimed once
+ok 20 - click combo reaches x1,5 and the daily reward can be claimed once
+  ---
+  duration_ms: 3185.826732
+  type: 'test'
+  ...
+# Subtest: a live interactive match draws the 2D pitch with stands and the match tabs work
+ok 21 - a live interactive match draws the 2D pitch with stands and the match tabs work
+  ---
+  duration_ms: 22944.196268
+  type: 'test'
+  ...
+# Subtest: a real mouse drag in the live substitution editor lights up the drop targets
+ok 22 - a real mouse drag in the live substitution editor lights up the drop targets
+  ---
+  duration_ms: 5753.317483
+  type: 'test'
+  ...
+# Subtest: the press conference appears after a finished match and accepts one answer
+ok 23 - the press conference appears after a finished match and accepts one answer
+  ---
+  duration_ms: 3814.209255
+  type: 'test'
+  ...
+# Subtest: the leaderboard tab lists co-op worlds and marks your own
+ok 24 - the leaderboard tab lists co-op worlds and marks your own
+  ---
+  duration_ms: 3199.983926
+  type: 'test'
+  ...
+# Subtest: every tab has its own address, and switching tabs or going back keeps the game running
+ok 25 - every tab has its own address, and switching tabs or going back keeps the game running
+  ---
+  duration_ms: 6861.581642
+  type: 'test'
+  ...
+# Subtest: switching from co-op back to single player asks first
+ok 26 - switching from co-op back to single player asks first
+  ---
+  duration_ms: 2825.923486
+  type: 'test'
+  ...
+# Subtest: the "Was ist neu" window opens once for an existing game and stays closed after reading
+ok 27 - the "Was ist neu" window opens once for an existing game and stays closed after reading
+  ---
+  duration_ms: 6560.272277
+  type: 'test'
+  ...
+# Subtest: a new player gets the welcome window first (no walkout), then guided tasks that tick off; ending asks about the welcome pack
+ok 28 - a new player gets the welcome window first (no walkout), then guided tasks that tick off; ending asks about the welcome pack
+  ---
+  duration_ms: 27237.851271
+  type: 'test'
+  ...
+# Subtest: skipping the restarted welcome window while a tutorial step ticks off keeps it closed (no stale update)
+ok 29 - skipping the restarted welcome window while a tutorial step ticks off keeps it closed (no stale update)
+  ---
+  duration_ms: 9479.857595
+  type: 'test'
+  ...
+# Subtest: the welcome pack opens once from the shop at its tutorial step: one walkout, no odds, then the season match is the last step
+ok 30 - the welcome pack opens once from the shop at its tutorial step: one walkout, no odds, then the season match is the last step
+  ---
+  duration_ms: 16423.991341
+  type: 'test'
+  ...
+# Subtest: on a phone status toasts never cover the welcome pack; it opens once during them, and the toast returns to the bottom afterwards
+ok 31 - on a phone status toasts never cover the welcome pack; it opens once during them, and the toast returns to the bottom afterwards
+  ---
+  duration_ms: 20677.200478
+  type: 'test'
+  ...
+# Subtest: the first starting eleven is built by the player through the real lineup actions; the guide follows the steps
+ok 32 - the first starting eleven is built by the player through the real lineup actions; the guide follows the steps
+  ---
+  duration_ms: 7243.088176
+  type: 'test'
+  ...
+# Subtest: the standings: Pkt is the last column, every form box names its match on hover, focus and tap
+ok 33 - the standings: Pkt is the last column, every form box names its match on hover, focus and tap
+  ---
+  duration_ms: 6413.696742
+  type: 'test'
+  ...
+# Subtest: an existing game never sees the tutorial
+ok 34 - an existing game never sees the tutorial
+  ---
+  duration_ms: 2288.402059
+  type: 'test'
+  ...
+# Subtest: the album switch shows milestone ratings or the original ratings and remembers the choice
+ok 35 - the album switch shows milestone ratings or the original ratings and remembers the choice
+  ---
+  duration_ms: 12269.285416
+  type: 'test'
+  ...
+# Subtest: "Kaderlücke schliessen" fills the free place with the best eleven and bench
+ok 36 - "Kaderlücke schliessen" fills the free place with the best eleven and bench
+  ---
+  duration_ms: 3201.576278
+  type: 'test'
+  ...
+# Subtest: Prestige opens from the Hall of Fame despite an incomplete squad, cancels cleanly and resets after confirming
+ok 37 - Prestige opens from the Hall of Fame despite an incomplete squad, cancels cleanly and resets after confirming
+  ---
+  duration_ms: 17735.48292
+  type: 'test'
+  ...
+# Subtest: winning the league on the last matchday shows the trophy celebration
+ok 38 - winning the league on the last matchday shows the trophy celebration
+  ---
+  duration_ms: 10476.702615
+  type: 'test'
+  ...
+# Subtest: while the team travels the match choice is hidden; it comes back without a journey
+ok 39 - while the team travels the match choice is hidden; it comes back without a journey
+  ---
+  duration_ms: 6220.281582
+  type: 'test'
+  ...
+# Subtest: the layout checker itself reports overlapping text, unreadable text and horizontal overflow
+ok 40 - the layout checker itself reports overlapping text, unreadable text and horizontal overflow
+  ---
+  duration_ms: 117.366455
+  type: 'test'
+  ...
+# Subtest: touch targets light: the buttons of the 44 px patch are at least 44 x 44 on a phone
+ok 41 - touch targets light: the buttons of the 44 px patch are at least 44 x 44 on a phone
+  ---
+  duration_ms: 27392.377385
+  type: 'test'
+  ...
+# Subtest: touch targets dark: the buttons of the 44 px patch are at least 44 x 44 on a phone
+ok 42 - touch targets dark: the buttons of the 44 px patch are at least 44 x 44 on a phone
+  ---
+  duration_ms: 27198.409825
+  type: 'test'
+  ...
+# Subtest: touch audit light: every visible button of the covered screens and one dialog, the live match, the press conference and the arrived journey are at least 44 x 44 on a phone, except the documented ones
+ok 43 - touch audit light: every visible button of the covered screens and one dialog, the live match, the press conference and the arrived journey are at least 44 x 44 on a phone, except the documented ones
+  ---
+  duration_ms: 64864.926194
+  type: 'test'
+  ...
+# Subtest: touch audit dark: every visible button of the covered screens and one dialog, the live match, the press conference and the arrived journey are at least 44 x 44 on a phone, except the documented ones
+ok 44 - touch audit dark: every visible button of the covered screens and one dialog, the live match, the press conference and the arrived journey are at least 44 x 44 on a phone, except the documented ones
+  ---
+  duration_ms: 65335.993479
+  type: 'test'
+  ...
+# Subtest: touch targets: with a mouse the compact sizes stay, only a coarse pointer gets the large targets
+ok 45 - touch targets: with a mouse the compact sizes stay, only a coarse pointer gets the large targets
+  ---
+  duration_ms: 8106.163752
+  type: 'test'
+  ...
+1..45
+# tests 45
+# suites 0
+# pass 45
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 560370.15643

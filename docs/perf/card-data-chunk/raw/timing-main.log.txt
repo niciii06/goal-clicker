@@ -1,0 +1,40 @@
+
+== /spiele fresh: ready 4947 ms, ScriptDuration 730 ms, TaskDuration 1253 ms (until ready, CPU x4)
+      0 →   215 ms    12 KiB  Document  /spiele
+    168 →   773 ms    56 KiB  Stylesheet  /_next/static/css/zhGQ9Nvp.css
+    171 →   665 ms    34 KiB  Script  /_next/static/chunks/Brba0nTo.js
+    172 →  1788 ms    66 KiB  Script  /_next/static/chunks/DJwgMQOg.js
+    173 →  1552 ms    41 KiB  Script  /_next/static/chunks/wNv75V1U.js
+    173 →  1981 ms   102 KiB  Script  /_next/static/chunks/CQD95n-m.js
+   1856 →  2039 ms     5 KiB  Script  /_next/static/chunks/DnK7s2p_.js
+   2106 →  4420 ms   438 KiB  Script  /_next/static/chunks/DmfUtiG5.js
+
+== /spiele returning: ready 4962 ms, ScriptDuration 795 ms, TaskDuration 1287 ms (until ready, CPU x4)
+      0 →   218 ms    12 KiB  Document  /spiele
+    188 →   790 ms    56 KiB  Stylesheet  /_next/static/css/zhGQ9Nvp.css
+    190 →   683 ms    34 KiB  Script  /_next/static/chunks/Brba0nTo.js
+    190 →  1806 ms    66 KiB  Script  /_next/static/chunks/DJwgMQOg.js
+    190 →  1578 ms    41 KiB  Script  /_next/static/chunks/wNv75V1U.js
+    190 →  1999 ms   102 KiB  Script  /_next/static/chunks/CQD95n-m.js
+   1872 →  2056 ms     5 KiB  Script  /_next/static/chunks/DnK7s2p_.js
+   2124 →  4431 ms   438 KiB  Script  /_next/static/chunks/DmfUtiG5.js
+
+== /kader fresh: ready 4958 ms, ScriptDuration 747 ms, TaskDuration 1249 ms (until ready, CPU x4)
+      0 →   216 ms    12 KiB  Document  /kader
+    186 →   788 ms    56 KiB  Stylesheet  /_next/static/css/zhGQ9Nvp.css
+    187 →   681 ms    34 KiB  Script  /_next/static/chunks/Brba0nTo.js
+    188 →  1804 ms    66 KiB  Script  /_next/static/chunks/DJwgMQOg.js
+    188 →  1575 ms    41 KiB  Script  /_next/static/chunks/wNv75V1U.js
+    188 →  1997 ms   102 KiB  Script  /_next/static/chunks/CQD95n-m.js
+   1877 →  2062 ms     5 KiB  Script  /_next/static/chunks/DnK7s2p_.js
+   2119 →  4429 ms   438 KiB  Script  /_next/static/chunks/DmfUtiG5.js
+
+== /kader returning: ready 4852 ms, ScriptDuration 677 ms, TaskDuration 1219 ms (until ready, CPU x4)
+      0 →   211 ms    12 KiB  Document  /kader
+    180 →   783 ms    56 KiB  Stylesheet  /_next/static/css/zhGQ9Nvp.css
+    181 →   676 ms    34 KiB  Script  /_next/static/chunks/Brba0nTo.js
+    181 →  1791 ms    66 KiB  Script  /_next/static/chunks/DJwgMQOg.js
+    181 →  1577 ms    41 KiB  Script  /_next/static/chunks/wNv75V1U.js
+    181 →  1992 ms   102 KiB  Script  /_next/static/chunks/CQD95n-m.js
+   1853 →  2034 ms     5 KiB  Script  /_next/static/chunks/DnK7s2p_.js
+   2093 →  4408 ms   438 KiB  Script  /_next/static/chunks/DmfUtiG5.js

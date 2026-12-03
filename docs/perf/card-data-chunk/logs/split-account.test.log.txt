@@ -1,0 +1,171 @@
+TAP version 13
+# ▲ Next.js 16.4.2 (Turbopack)
+# ✓ Running next.config.ts took 22ms
+#   Creating an optimized production build ...
+# ✓ Compiled successfully in 219ms
+#   Running TypeScript ...
+# ⚠ Your version of Next.js is affected by a known security vulnerability. This command is continuing after the upgrade reminder.
+# Reference: https://registry.npmjs.org/-/npm/v1/security/advisories/bulk
+#   Finished TypeScript in 4.6s ...
+#   Collecting page data using 3 workers ...
+#   Generating static pages using 3 workers (0/6) ...
+#   Generating static pages using 3 workers (1/6) 
+#   Generating static pages using 3 workers (2/6) 
+#   Generating static pages using 3 workers (4/6) 
+# ✓ Generating static pages using 3 workers (6/6) in 107ms
+#   Finalizing page optimization ...
+# Route (app)
+# ┌ ƒ /
+# ├ ƒ /_not-found
+# ├ ƒ /api/account
+# ├ ƒ /api/auth/[...path]
+# ├ ƒ /api/feedback
+# ├ ƒ /api/leaderboard
+# ├ ƒ /api/login
+# ├ ƒ /api/multiplayer
+# ├ ƒ /api/profile
+# ├ ƒ /api/profile/username
+# ├ ƒ /api/recovery
+# ├ ƒ /api/register
+# ├ ƒ /api/rewards
+# ├ ƒ /api/save
+# ├ ƒ /api/travel
+# ├ ƒ /auth/callback
+# ├ ƒ /auth/signout
+# ├ ○ /manifest.webmanifest
+# ├ ○ /opengraph-image.jpg
+# ├ ○ /robots.txt
+# ├ ○ /sitemap.xml
+# └ ○ /twitter-image.jpg
+# ƒ Proxy (Middleware)
+# ○  (Static)   prerendered as static content
+# ƒ  (Dynamic)  server-rendered on demand
+# Subtest: without a session the login is the first thing, not the game
+ok 1 - without a session the login is the first thing, not the game
+  ---
+  duration_ms: 7969.981846
+  type: 'test'
+  ...
+# Subtest: a new account with username and password starts the game and saves to the cloud
+ok 2 - a new account with username and password starts the game and saves to the cloud
+  ---
+  duration_ms: 4432.813481
+  type: 'test'
+  ...
+# Subtest: a wrong password is refused, the right one opens the same save on a second device
+ok 3 - a wrong password is refused, the right one opens the same save on a second device
+  ---
+  duration_ms: 1867.101527
+  type: 'test'
+  ...
+# Subtest: the sign in screen offers English before signing in; account errors follow the language on a phone
+ok 4 - the sign in screen offers English before signing in; account errors follow the language on a phone
+  ---
+  duration_ms: 1767.105624
+  type: 'test'
+  ...
+# Subtest: when both devices were played, the second one to save takes the newer save without asking
+ok 5 - when both devices were played, the second one to save takes the newer save without asking
+  ---
+  duration_ms: 6992.248139
+  type: 'test'
+  ...
+# Subtest: a device that was not played takes a newer save without asking when it comes back
+ok 6 - a device that was not played takes a newer save without asking when it comes back
+  ---
+  duration_ms: 4088.091654
+  type: 'test'
+  ...
+# Subtest: a used username cannot be registered twice, in any case
+ok 7 - a used username cannot be registered twice, in any case
+  ---
+  duration_ms: 4192.797761
+  type: 'test'
+  ...
+# Subtest: the account menu switches between light and dark, and the choice survives a reload
+ok 8 - the account menu switches between light and dark, and the choice survives a reload
+  ---
+  duration_ms: 1282.297861
+  type: 'test'
+  ...
+# Subtest: the profile settings change display name and password and delete the profile
+ok 9 - the profile settings change display name and password and delete the profile
+  ---
+  duration_ms: 1580.922299
+  type: 'test'
+  ...
+# Subtest: signing out right after clicking still saves those clicks, then forgets the save on this device
+ok 10 - signing out right after clicking still saves those clicks, then forgets the save on this device
+  ---
+  duration_ms: 1452.10499
+  type: 'test'
+  ...
+# Subtest: a guest plays single player only, and signing up takes the guest save into the new account
+ok 11 - a guest plays single player only, and signing up takes the guest save into the new account
+  ---
+  duration_ms: 4622.313999
+  type: 'test'
+  ...
+# Subtest: an original username account is taken over by simply logging in with the old password
+ok 12 - an original username account is taken over by simply logging in with the old password
+  ---
+  duration_ms: 3724.081757
+  type: 'test'
+  ...
+# Subtest: an original Google account is taken over by its Google login, a new Google login gets a new account
+ok 13 - an original Google account is taken over by its Google login, a new Google login gets a new account
+  ---
+  duration_ms: 4456.987509
+  type: 'test'
+  ...
+# Subtest: a revoked session ends the game on the next check, and the reload shows the login
+ok 14 - a revoked session ends the game on the next check, and the reload shows the login
+  ---
+  duration_ms: 661.709494
+  type: 'test'
+  ...
+# Subtest: two accounts play one world at the same time: joining, concurrent clicks and cross account refusal
+ok 15 - two accounts play one world at the same time: joining, concurrent clicks and cross account refusal
+  ---
+  duration_ms: 390.288256
+  type: 'test'
+  ...
+# Subtest: a deleted Google account stays locked: signing in with Google again shows the deletion, not a new account
+ok 16 - a deleted Google account stays locked: signing in with Google again shows the deletion, not a new account
+  ---
+  duration_ms: 1660.663645
+  type: 'test'
+  ...
+# Subtest: a seeded cloud save loads on a fresh device, one game update saves, and a third fresh device shows it; save answers are compressed once
+not ok 17 - a seeded cloud save loads on a fresh device, one game update saves, and a third fresh device shows it; save answers are compressed once
+  ---
+  duration_ms: 12082.55661
+  type: 'test'
+  location: '/tmp/claude-0/-home-user-goal-clicker/8bb97686-a60b-5aca-8557-d66f0e670e9e/scratchpad/wt-flags/tests/browser/account.test.ts:1:28034'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'gzip'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'gzip'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/tmp/claude-0/-home-user-goal-clicker/8bb97686-a60b-5aca-8557-d66f0e670e9e/scratchpad/wt-flags/tests/browser/account.test.ts:559:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    async Test.run (node:internal/test_runner/test:1054:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:744:7)
+  ...
+1..17
+# tests 17
+# suites 0
+# pass 16
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 64645.348638
