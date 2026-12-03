@@ -103,16 +103,12 @@ test("every Icon and current 86+ base card has a fixed appearance", async () => 
 });
 
 test("walkout uses real SVG flags and shortens GOAT Nicu positions", async () => {
-  const [pageSource, boardSource, flagSource] = await Promise.all([
+  const [pageSource, boardSource] = await Promise.all([
     readFile(new URL("../app/game-app.tsx", import.meta.url), "utf8").then(germanSource),
     readFile(new URL("../app/squad-board.tsx", import.meta.url), "utf8").then(germanSource),
-    readFile(new URL("../app/walkout-flags.tsx", import.meta.url), "utf8"),
   ]);
 
-  // The flag SVGs are their own chunk, loaded on demand, so the start of every page does not carry them.
-  assert.match(flagSource, /country-flag-icons\/react\/3x2/);
-  assert.doesNotMatch(pageSource, /from "country-flag-icons/);
-  assert.match(pageSource, /import\("\.\/walkout-flags"\)/);
+  assert.match(pageSource, /country-flag-icons\/react\/3x2/);
   assert.match(pageSource, /<WalkoutCountryFlag code=\{starWalkoutPresentation\.countryCode\}/);
   assert.match(pageSource, /formatStarXIPositions/);
   assert.match(boardSource, /player\.id === 'star-goat-nicu' \? ['"]Alle Positionen['"]/);
@@ -204,7 +200,7 @@ test("Nedu Mann Yesss is a Bosnian legendary ZM and ZDM pack player (potential 1
   assert.match(neduProfile, /face: "round"/);
   assert.match(neduProfile, /height: 1\.03/);
   assert.match(neduProfile, /build: 1\.1/);
-  assert.match(await readFile(new URL("../app/walkout-flags.tsx", import.meta.url), "utf8"), /import \{[^}]*\bBA\b[^}]*\} from "country-flag-icons\/react\/3x2"/);
+  assert.match(pageSource, /import \{[^}]*\bBA\b[^}]*\} from "country-flag-icons\/react\/3x2"/);
 });
 
 test("Di Santo is a Dutch ST (potential 100) whose walkout borrows only the body", async () => {
@@ -235,7 +231,7 @@ test("every nation on a card has a walkout country and a real flag", async () =>
   ]);
   const countryBlock = walkoutSource.match(/const COUNTRY[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? "";
   const countries = new Set([...countryBlock.matchAll(/^  ([A-Z]{2}): \{/gm)].map((match) => match[1]));
-  const flagBlock = (await readFile(new URL("../app/walkout-flags.tsx", import.meta.url), "utf8")).match(/const WALKOUT_COUNTRY_FLAGS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? "";
+  const flagBlock = pageSource.match(/const WALKOUT_COUNTRY_FLAGS[^=]*= \{([\s\S]*?)\n\};/)?.[1] ?? "";
   const flags = new Set([...flagBlock.matchAll(/\b([A-Z]{2})\b(?=[:,])/g)].map((match) => match[1]));
   const womenCodes = [...womenSource.matchAll(/^  \["\d+", "[^"]+", "([A-Z]{2})"\],$/gm)].map((match) => match[1]);
   const iconCodes = [...featureSource.matchAll(/^  \["[^"]+", "[^"]+", \d+, "([A-Z]{2})",/gm)].map((match) => match[1]);

@@ -7,6 +7,7 @@ import type { Journey, TravelFixture } from "./travel-data";
 import type { MatchDraft } from "./match-commands";
 import { RESERVE_SORTS, RESERVE_STATUS_FILTERS, RESERVE_TYPES, filterAndSortReserve, reserveCardType, reserveTypeLabel } from "./game/reserve-filter";
 import { ACHIEVEMENTS, BALANCE_VERSION, COMBO_DECAY_MS, COMBO_HOLD_MS, COMBO_MAX_COUNT, COOP_ROOM_KEY, CROSSBAR_HEIGHTS, DEFAULT_LAYOUT_ORDER, GOAL_CONFETTI, GOLD_CONFETTI, LAYOUT_CARD_IDS, LAYOUT_STORAGE_KEY, LEGACY_PLAYER_ID_KEYS, MATCH_PREDICTIONS, MAX_SEASON_STARS, MINI_GAME_COOLDOWN_SECONDS, MINI_GAME_NAMES, NETWORK_RETRY_UNSAFE_COOP_ACTIONS, PACK_TROLL_INTRO_MS, PENALTY_DIRECTIONS, PLAYER_ID_KEY, PLAYER_NAME_KEY, PURCHASE_MODES, RANKS, RESERVE_PAGE_SIZE, SILVER_CONFETTI, STAR_RARE_REVEAL_DURATION_MS, ALBUM_MILESTONES_STORAGE_KEY, STAR_RATING_FILTERS, TUTORIAL_STORAGE_KEY, VIBRATION_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from "./game/constants";
+import { AL, AR, AT, AU, AZ, BA, BE, BF, BG, BR, CA, CD, CH, CI, CL, CM, CN, CO, CR, CZ, DE, DK, DZ, EC, EG, ES, FI, FR, GB_ENG, GB_NIR, GB_SCT, GB_WLS, GE, GH, GM, GN, GR, GT, HR, HT, HU, IE, IL, IS, IT, JM, JP, KN, KR, MA, ME, ML, MW, MX, NG, NL, NO, NZ, PA, PH, PL, PT, PY, RO, RS, RU, SE, SI, SK, SN, SR, TR, UA, US, UY, VE, XK, ZA, ZM } from "country-flag-icons/react/3x2";
 import { AlbumPanel, CareerArea, CareerPlayerBadge, PostMatchSummary } from "./career-panels";
 import { claimWelcomePack, forfeitWelcomePack, normalizeStarXIState, removeStarXIPlayersFromSquad, startWelcomePack, toggleFavoriteCard, togglePinnedStarter, unlockWelcomePack, welcomePackOpen } from "./feature-data";
 import { CLUB_BADGES, CLUB_COLORS, SEASON_MODE_MATCHES_PER_SEASON, STAR_FORMATIONS, STAR_PACKS, STAR_POSITIONS, STAR_XI_BASE_CARD_COUNT, STAR_XI_BENCH_SIZE, STAR_XI_ICON_CARD_COUNT, STAR_XI_MAX_SUBSTITUTIONS, SPECIAL_CARD_PACK, STAR_XI_SPECIAL_CARD_COUNT, STAR_XI_SQUAD_SIZE, STAR_XI_TOTAL_CARD_COUNT, TOURNAMENTS, activatePendingTransferLoans, addHistory, addStarXIPlayer, advanceCupMatch, applyCupSubstitution, applyPendingMatchChanges, beginCupMatch, beginSeasonCupMatch, canStarXIPlayerFillSlot, completeTournamentRun, getSpecialCardPackOdds, purchaseSpecialCardPack, finishActiveTransferLoans, getCupMatchMinute, getCupPlayerMatchRating, getGoalBoostMultiplier, getOpenTransferSquadVacancies, getRandomEventDelay, getRewardPackOdds, getSeasonModeDivisionLabel, getSeasonModeNextOpponent, getStarFormation, getStarPack, getStarXIEffectiveMatchRating, getStarXIPlayer, getStarXIPositions, getStarXIRating, getStarXISelection, getTournament, getTournamentRewardPack, getBestXIUnavailablePlayerIds, maybeGrantStarterSquad, STARTER_SQUAD_UNLOCK_CLICKS, getUnavailableStarXIPlayerIds, initialGameFeatures, isRewardPack, isTransferDeadlineDay, normalizeGameFeatures, openEarnedPack, openStarPack, pauseGameFeatureTimers, queueMatchChanges, recordSeasonModeMatch, releaseMatchSquad, resolveCupPenalty, getCupPenaltyStep, resolveRandomEvent, resolveTransferInsiderEvent, acceptTransferOffer, declineTransferOffer, expireTransferOffer, transferDeclinedLabel, resolveVarEvent, restoreStarXIAfterMatch, resumeCupMatch, setBestStarXI, setStarXIBenchPlayer, setStarXIFormation, setStarXIStarter, shouldTriggerPackTroll, getPrestigeBlockReason, getHomeCityBlockReason, chooseHomeCity, seasonMatchDuration, sortSeasonTable, tournamentMatchDuration } from "./feature-data";
@@ -98,22 +99,16 @@ import { useLocale } from "./i18n/use-locale";
 
 type FeatureTab = RoutedTab;
 
-// The flag SVGs live in their own chunk: they are only needed once a pack reveals a walkout card. The chunk is
-// requested when the packs tab or a reveal appears and then renders at once; until it is there, or while it cannot
-// load (offline), an empty 3:2 frame with the same label keeps the layout, and the next walkout tries again.
-let walkoutFlags: typeof import("./walkout-flags") | null = null;
-let walkoutFlagsLoad: Promise<void> | null = null;
-function loadWalkoutFlags() {
-  return walkoutFlagsLoad ??= import("./walkout-flags").then((module) => { walkoutFlags = module; }, () => { walkoutFlagsLoad = null; });
-}
+const WALKOUT_COUNTRY_FLAGS: Record<string, typeof FR> = {
+  AL, AR, AT, AU, AZ, BA, BE, BF, BG, BR, CA, CD, CH, CI, CL, CM, CN, CO, CR, CZ, DE, DK, DZ, EC, EG,
+  EN: GB_ENG, ES, FI, FR, GE, GH, GM, GN, GR, GT, HR, HT, HU, IE, IL, IS, IT, JM, JP, KN, KR, MA, ME, ML,
+  MW, MX, NG, NI: GB_NIR, NL, NO, NZ, PA, PH, PL, PT, PY, RO, RS, RU, SC: GB_SCT, SE, SI, SK, SN, SR, TR,
+  UA, US, UY, VE, WA: GB_WLS, XK, ZA, ZM,
+};
 
 function WalkoutCountryFlag({ code, country, compact = false }: { code: string; country: string; compact?: boolean }) {
-  const [, setLoaded] = useState(Boolean(walkoutFlags));
-  useEffect(() => { if (walkoutFlags) return; let active = true; void loadWalkoutFlags().then(() => { if (active && walkoutFlags) setLoaded(true); }); return () => { active = false; }; }, []);
-  const className = compact ? "walkout-country-flag compact" : "walkout-country-flag";
-  const label = t("logic.flagOf", { country });
-  if (walkoutFlags) { const WalkoutFlagSvg = walkoutFlags.default; return <WalkoutFlagSvg code={code} className={className} label={label} />; }
-  return <span className={className} role="img" aria-label={label} style={{ aspectRatio: "3 / 2" }} />;
+  const Flag = WALKOUT_COUNTRY_FLAGS[code] ?? CH;
+  return <Flag className={compact ? "walkout-country-flag compact" : "walkout-country-flag"} role="img" aria-label={t("logic.flagOf", { country })} />;
 }
 
 
@@ -1367,7 +1362,6 @@ export function App() {
   }
 
   function presentStarReveal(reveal: StarPackReveal) {
-    void loadWalkoutFlags();
     if (starRevealTimerRef.current) window.clearTimeout(starRevealTimerRef.current);
     const elapsed = Math.max(0, Date.now() - reveal.openedAt);
     const revealDuration = getStarRevealReadyDelay(reveal);
@@ -1661,9 +1655,6 @@ export function App() {
   const [, setRoutesLoaded] = useState(0);
   const routesWanted = featureTab === "cup";
   const routesCity = displayGame.features.seasonMode.homeCity;
-  useEffect(() => { if (featureTab === "packs") void loadWalkoutFlags(); }, [featureTab]);
-  // Also loaded once the start is long over, so a walkout later without a connection still shows its flag.
-  useEffect(() => { const timer = window.setTimeout(() => { void loadWalkoutFlags(); }, 8000); return () => window.clearTimeout(timer); }, []);
   useEffect(() => { if (!routesWanted) return; let active = true; void loadRouteCache(routesCity).then((loaded) => { if (active && loaded) setRoutesLoaded((count) => count + 1); }); return () => { active = false; }; }, [routesWanted, routesCity]);
   // Without clicks the combo drains one click per step, so a short pause costs a little instead of everything.
   const scheduleComboDecay = useCallback(function scheduleDecay(delay: number) {
