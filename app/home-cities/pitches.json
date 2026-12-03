@@ -960,15 +960,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/992696774",
-       "lat": 47.44455,
-       "lon": 7.4985,
-       "municipality": "Dittingen",
-       "canton": "BL",
+       "name": "Sportanlage Grien, Feld 1",
+       "osm": "way/207392990",
+       "lat": 47.41065,
+       "lon": 7.53866,
+       "municipality": "Breitenbach",
+       "canton": "SO",
        "kind": "pitch"
       },
-      "distanceKm": 16.55
+      "distanceKm": 18.43,
+      "real": {
+       "name": "FC Breitenbach",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?a=sa&lng=1&oid=8&sa=610237&v=523",
+       "quote": "FC Breitenbach 1 (2. Liga, FAEW): Heimspiel 142876 gegen SC Binningen auf Sportanlage Grien, Feld 1. Die FVNWS Anlageübersicht (Anlage 610237, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen) führt Feld 1 als Hauptplatz, Naturrasen, 100 x 64 m, mit 400 Sitzplätzen und 3000 Stehplätzen; Feld 2 und 3 sind Nebenplätze (Naturrasen, 95 x 61 m). Feld 1 ist das Stadionfeld mit Leichtathletikbahn und Tribünen im Osten (OSM way 207392990, Umriss rund 100,5 x 63,6 m, im Orthofoto fallen die Eckpunkte auf die Spiellinien); die Vereinsmitteilung zum Testspiel 2023 spricht vom Stadion Grien mit Zuschauereingang am Langackerweg. Anschrift laut Verein: Sportplatz Grien, Grienackerweg 20, 4226 Breitenbach. Die Liga ist ein datierter Spielbeleg.",
+       "place": "https://www.fcbreitenbach.ch/basler-cup",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/992696774",
+        "lat": 47.44455,
+        "lon": 7.4985
+       }
+      }
      }
     ],
     "4": [
