@@ -124,3 +124,48 @@ Gepaarte Messung nach Release c4ab9c0 → e968f29 mit 2408956 (`raw/deploy-remed
 Für ChatGPT Sites ist keine Vorschau ausserhalb der Produktion dokumentiert (HOSTING.md: die Site baut nur den
 übernommenen Stand von `main`). Für PR #50 gibt es keine Commit Status, Deployments oder Vorschau Kommentare.
 Angelegt wurde keine.
+
+## Re-check on the fresh head d9d9d06 (after #51 and #52), active service worker
+
+Head d9d9d0682619616f9e83a10afd4a8131f80858a5 merges main 9d8cab4 (#51, #52) into the branch. `app/page.tsx` keeps #52's
+`loadGame().catch(() => undefined)` and imports the card data chunk next to it, also with `.catch`. Against main the PR
+still changes only `app/card-data-chunk.ts` and `app/page.tsx`; `public/sw.js`, save code and deployment configuration
+are untouched. CI on the exact head: https://github.com/niciii06/goal-clicker/actions/runs/47127117872 (green).
+
+Local vinext builds (same toolchain as above): `vx-main` e968f29 and `vx-split` (2408956 product) as yesterday's
+release, `vx-n-main` 9d8cab4 and `vx-n-split` d9d9d06 as today's. `scripts/sw-proxy.mjs` in front (gzip, live cache
+headers, build switch); with an active service worker the page's CDP throttling does not reach the worker's own
+requests, so latency 150 ms and 1.6 Mbit/s are applied in the proxy, CPU 4× via CDP. Every measurement runs in its own
+browser context, so old and new caches (service worker, Cache Storage, HTTP cache) never mix between runs or builds.
+No save, no external requests (host resolver rule, 0 in all runs).
+
+```bash
+node scripts/sw-proxy.mjs 8850 8834; node scripts/sw-proxy.mjs 8851 8835   # A main, S candidate
+NEWS_ID=2026-10-29-100er RUNS=6 OUT=raw/d9d9d06/sw-release.json node scripts/sw-release.mjs
+```
+
+| /spiele, 6 alternating pairs | main 9d8cab4 | candidate d9d9d06 |
+|---|---|---|
+| cold, panel ready (ms) | 4945 / 5063 / 5072 / 4947 / 5034 / 4986 | 4958 / 4887 / 4965 / 5035 / 4910 / 5004 |
+| cold, paired Δ | | median −47 ms, faster in 3/6 (neutral) |
+| cold, KiB until ready / total | 784 / 1073 | 795 / 1074 |
+| after release, panel ready (ms) | 3882 / 3846 / 3881 / 3941 / 3852 / 3804 | 3572 / 3554 / 3493 / 3390 / 3484 / 3441 |
+| after release, paired Δ | | median −366 ms, faster in 6/6 (−292 to −551) |
+| after release, KiB downloaded | 552 | 485 |
+
+Files new in this release (gzip): main 5 files 544.7 KiB; candidate 10 files 475.9 KiB, `lkp8HpX-.js` unchanged. Two
+candidate chunks (40.5 and 33.9 KiB) only change their hashed names. Both builds load `j7nKqWQX.js` (~300 KiB) after
+readiness (`scripts/sw-cold-paths.mjs`).
+
+Failure paths with an active service worker, Next builds of main 9d8cab4 (as 27524d7) and d9d9d06, chunk dropped from
+the worker cache, downloads cut by `scripts/deploy-proxy.mjs` (`/__fail?name=X&count=N`), 2 rounds:
+
+| Case | main | candidate |
+|---|---|---|
+| game chunk, one cut | starts, 0 page errors | same |
+| game chunk, every download cut | start error screen, 0; retry starts | same |
+| game chunk, first retry also cut | 0; second retry starts | same |
+| data chunk (candidate only), one cut / every cut / retry cut | | starts / error screen and retry starts / second retry starts; 0 page errors, the error stays in the console |
+
+Not covered: Safari and WebKit (no WebKit engine is installed in this environment), real iPhones and iPads, the
+home-screen app.

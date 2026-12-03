@@ -1,0 +1,41 @@
+{"build":"S","scenario":"single","round":1,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":false,"hydrated":true,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[],"external":0,"consoleErrors":0}
+{"build":"S","scenario":"persistent","round":1,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":true,"hydrated":false,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[{"attempt":1,"stillFailing":false,"recovery":false,"hydrated":true,"controlled":true,"pageErrors":[]}],"external":0,"consoleErrors":2}
+{"build":"S","scenario":"twice","round":1,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":true,"hydrated":false,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[{"attempt":1,"stillFailing":true,"recovery":true,"hydrated":false,"controlled":true,"pageErrors":[]},{"attempt":2,"stillFailing":false,"recovery":false,"hydrated":true,"controlled":true,"pageErrors":[]}],"external":0,"consoleErrors":4}
+{"build":"S","scenario":"single","round":2,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":false,"hydrated":true,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[],"external":0,"consoleErrors":0}
+{"build":"S","scenario":"persistent","round":2,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":true,"hydrated":false,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[{"attempt":1,"stillFailing":false,"recovery":false,"hydrated":true,"controlled":true,"pageErrors":[]}],"external":0,"consoleErrors":2}
+{"build":"S","scenario":"twice","round":2,"setupHydrated":true,"controlled":true,"evicted":1,"failure":{"recovery":true,"hydrated":false,"controlled":true,"chunkRequests":2,"pageErrors":[]},"retries":[{"attempt":1,"stillFailing":true,"recovery":true,"hydrated":false,"controlled":true,"pageErrors":[]},{"attempt":2,"stillFailing":false,"recovery":false,"hydrated":true,"controlled":true,"pageErrors":[]}],"external":0,"consoleErrors":4}
+SUMMARY {
+ "S single": {
+  "runs": 2,
+  "controlled": 2,
+  "recoveryShown": 0,
+  "startedWithoutRecovery": 2,
+  "unhandledAtFailure": 0,
+  "retryRecovered": 0,
+  "unhandledOnRetry": 0,
+  "external": 0,
+  "consoleErrors": 0
+ },
+ "S persistent": {
+  "runs": 2,
+  "controlled": 2,
+  "recoveryShown": 2,
+  "startedWithoutRecovery": 0,
+  "unhandledAtFailure": 0,
+  "retryRecovered": 2,
+  "unhandledOnRetry": 0,
+  "external": 0,
+  "consoleErrors": 4
+ },
+ "S twice": {
+  "runs": 2,
+  "controlled": 2,
+  "recoveryShown": 2,
+  "startedWithoutRecovery": 0,
+  "unhandledAtFailure": 0,
+  "retryRecovered": 2,
+  "unhandledOnRetry": 0,
+  "external": 0,
+  "consoleErrors": 8
+ }
+}
