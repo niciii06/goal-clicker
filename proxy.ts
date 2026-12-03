@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { AUTH_CALLBACK_PATH } from "./app/auth/config";
 import { neonAuth } from "./app/auth/neon-sdk";
-import { canonicalTabPath } from "./app/tab-routes";
+import { canonicalTabPath, tabForPath, TAB_HEADER } from "./app/tab-routes";
 
 let callbackMiddleware: ((request: NextRequest) => Promise<NextResponse>) | null = null;
 let callbackMiddlewareFor: unknown = null;
@@ -15,7 +15,12 @@ export async function proxy(request: NextRequest) {
   // /Kader or /kader/ lead to /kader.
   const canonical = canonicalTabPath(request.nextUrl.pathname);
   if (canonical) { const url = request.nextUrl.clone(); url.pathname = canonical; return NextResponse.redirect(url, 308); }
-  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) return NextResponse.next();
+  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) {
+    // The page reads the requested tab from this header (route shell); a value sent by the client is overwritten.
+    const headers = new Headers(request.headers);
+    headers.set(TAB_HEADER, tabForPath(request.nextUrl.pathname));
+    return NextResponse.next({ request: { headers } });
+  }
   const auth = neonAuth();
   if (!auth) return NextResponse.next();
   if (callbackMiddlewareFor !== auth) {

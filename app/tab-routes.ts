@@ -19,3 +19,11 @@ export function canonicalTabPath(pathname: string): string | null {
   const known = Object.values(TAB_PATHS).find((value) => value === path.toLowerCase());
   return known && known !== path ? known : null;
 }
+
+/** Request header the proxy sets to the tab of the requested address (any value sent by a client is replaced). */
+export const TAB_HEADER = 'x-goal-clicker-tab';
+
+/** The tab named by the header; anything else (missing, unknown, tampered) is Home. */
+export function tabFromHeader(value: string | null | undefined): RoutedTab {
+  return (Object.keys(TAB_PATHS) as RoutedTab[]).find((tab) => tab === value) ?? 'home';
+}
