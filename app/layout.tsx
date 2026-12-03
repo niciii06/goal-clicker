@@ -12,22 +12,21 @@ import "./styles/coop.css";
 import "./qol/qol.css";
 import { PwaRegister } from "./pwa-register";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "./theme";
+import { SITE_DESCRIPTION, SITE_TITLE, sitePageJsonLdText } from "./site-preview";
 
 export const dynamic = 'force-dynamic';
 
-// The public description of the game (Notion SEO ticket): the same sentence the start page shows to visitors.
-const SITE_DESCRIPTION = "Goal Clicker ist ein kostenloses Fussball-Idle-Spiel mit Sammelkarten, Packs, Ligaaufstieg, Karriere und Koop-Multiplayer. Spiele direkt im Browser.";
-
 export const metadata: Metadata = {
-  // Link previews need absolute image URLs; the preview image itself is app/opengraph-image.jpg.
+  // Link previews need absolute image URLs; the preview images are app/opengraph-image.jpg, app/twitter-image.jpg and
+  // the square search image in app/site-preview.ts.
   metadataBase: new URL("https://goalclicker.ch"),
   // Every host and tab address serves this page; search engines are told the one public address (app/site-url.ts).
   alternates: { canonical: "/" },
   robots: { index: true, follow: true },
-  title: "Goal Clicker | Football Idle Club",
+  title: SITE_TITLE,
   description: SITE_DESCRIPTION,
   openGraph: {
-    title: "Goal Clicker | Football Idle Club",
+    title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: "/",
     siteName: "Goal Clicker",
@@ -63,6 +62,8 @@ export default function RootLayout({
     <html lang="de" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        {/* The page and its preferred image for search (schema.org primaryImageOfPage); only text, no image request. */}
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: sitePageJsonLdText() }} />
       </head>
       <body className="antialiased">
         {children}
