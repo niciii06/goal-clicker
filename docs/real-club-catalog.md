@@ -394,6 +394,8 @@ Der Verein fehlte in allen Welten (Duplikatprüfung, auch nicht als «FC Reinach
 
 **Grenzen:** Spiel und Anlagenverzeichnis nur über die Koordination, nicht selbst abgerufen. Die letzten rund 20 m der Anreise sind ein 2 m breiter befestigter Weg ohne erfasste Beschränkung; die Einmündung 21 m davor ist eine 3 m Strasse. Ein sicherer öffentlicher Endpunkt ist damit nur bis zur Einmündung amtlich als Strasse belegt; Befahrbarkeit für Reisebusse nicht belegt.
 
+**Zufahrt laut Gemeinde (ER Vorlage 1081, Erschliessungsplanung, abgerufen):** Die Antwort zur Zihlackerstrasse nennt sie «ab Fiechtenweg» eine Sackgasse, Wanderweg und reinen Zubringer, im Hinblick auf einen **zukünftigen Ausbau der Sportzone Fiechten** festgelegt; wird dieser realisiert, soll die Haupterschliessung über die Zihlackerstrasse und nicht über den Klusweg erfolgen. Das ist eine Planungsabsicht der Gemeinde, kein Nachweis des Ist Zustands. Ein Bauabnahmeplan (as built) liegt nicht vor. Der Streckenendpunkt über den Klusweg bleibt deshalb unbestätigt und wird nicht verschoben; die Zihlackerstrasse wird nicht als belegte heutige Hauptzufahrt behauptet.
+
 ## FC Röschenz (Basel, Liga 12, `bs-4-2`)
 
 **Status: Kandidat mit weitergegebenem Primärbeleg (FVNWS Anlageübersicht); keine Freigabe zum Release.**
