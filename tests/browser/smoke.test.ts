@@ -790,6 +790,72 @@ test('a game chunk that fails to load shows the start error screen without an un
   await page.close();
 });
 
+test('Prestige resets only after an explicit confirmation: Escape, a tap beside the dialog and a reload change nothing; a double tap resets once', async () => {
+  const now = Date.now();
+  const f = richFeatures(now);
+  f.seasonMode = { ...f.seasonMode, division: 15, highestDivision: 15, hallOfFame: true, prestigeCount: 0 };
+  const { page, problems } = await openWithSave(VIEWPORTS[1], JSON.stringify({ ...JSON.parse(save(f, now)), upgrades: { boots: 12, ballboy: 30 } }), 'light', true, true);
+  const stored = async () => JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!) as { goals: number; upgrades: Record<string, number>; features: GameFeatures };
+  const untouched = async (how: string) => {
+    await page.waitForTimeout(2600);
+    const state = await stored();
+    assert.equal(state.features.seasonMode.prestigeCount, 0, `${how}: no Prestige`);
+    assert.equal(state.features.seasonMode.hallOfFame, true, `${how}: still in the Hall of Fame`);
+    assert.ok(state.goals > 1e12, `${how}: goals kept`);
+    assert.deepEqual(state.upgrades, { boots: 12, ballboy: 30 }, `${how}: upgrades kept`);
+  };
+  const start = page.getByRole('button', { name: 'Prestige starten' });
+  const dialog = page.getByRole('dialog', { name: /Prestige 1 starten/ });
+  const open = async () => { await openTab(page, 'Spiele'); await start.waitFor(); await start.tap(); await dialog.waitFor(); };
+
+  await open();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+  await untouched('Escape');
+
+  await open();
+  await page.locator('.account-overlay').tap({ position: { x: 4, y: 4 } });
+  await dialog.waitFor({ state: 'detached' });
+  await untouched('tap beside the dialog');
+
+  // A reload while the dialog is open: the dialog is gone and nothing was reset.
+  await open();
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  assert.equal(await dialog.count(), 0, 'reload closes the dialog');
+  await untouched('reload with the dialog open');
+
+  // A double tap on "Prestige starten" opens one dialog.
+  await openTab(page, 'Spiele');
+  await start.waitFor();
+  await start.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await dialog.waitFor();
+  assert.equal(await page.locator('.prestige-dialog').count(), 1, 'one dialog');
+
+  // Two taps on the confirm button in the same task, before React renders again: the hardest double tap.
+  // Counts every "Prestige gestartet" toast that appears from here on.
+  await page.evaluate(() => {
+    const counter = window as unknown as { __prestigeToasts: number };
+    counter.__prestigeToasts = 0;
+    new MutationObserver((records) => { for (const record of records) for (const node of record.addedNodes) if (node instanceof HTMLElement && node.textContent?.trim() === 'Prestige gestartet') counter.__prestigeToasts++; }).observe(document.body, { childList: true, subtree: true });
+  });
+  await dialog.getByRole('button', { name: 'Prestige 1 starten' }).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await dialog.waitFor({ state: 'detached' });
+  await page.waitForTimeout(2600);
+  const after = await stored();
+  assert.equal(after.features.seasonMode.prestigeCount, 1, 'exactly one Prestige');
+  assert.equal(after.features.history.filter((entry) => /^Prestige \d+ gestartet$/.test(entry.title)).length, 1, 'one history entry');
+  assert.deepEqual(after.upgrades, {});
+  assert.equal(await page.evaluate(() => (window as unknown as { __prestigeToasts: number }).__prestigeToasts), 1, 'one confirmation toast');
+  // Nothing offers a second reset on this screen, and a reload keeps exactly one.
+  assert.equal(await start.count(), 0, 'no further Prestige start');
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(1500);
+  assert.equal((await stored()).features.seasonMode.prestigeCount, 1);
+  assert.deepEqual(problems, []);
+  await page.close();
+});
+
 test('winning the league on the last matchday shows the trophy celebration', async () => {
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
     const now = Date.now();
