@@ -586,8 +586,9 @@ const GITTERLI_PITCH: [number, number][] = [[47.480856, 7.7424778], [47.4804971,
 // FC Aesch (Basel, Liga 13): FVNWS first-team home game 142850 on the Löhrenacker, Feld 1 = Hauptplatz (natural grass, 100 x 64.8 m). The club lists Hauptplatz and Feld A separately; the municipal plan puts the natural pitch B (105 x 68 m) next to
 // the clubhouse FCA and the pitch A (90 x 68 m) east of it, and the orthophoto shows the two pitches side by side (B west, A east). OSM way 203389839 («Feld B», 101 x 68 m) is the only natural pitch of the site of 100 m or more.
 const LOEHRENACKER_B_PITCH: [number, number][] = [[47.4735405, 7.5875153], [47.4733721, 7.5883799], [47.4725029, 7.5880093], [47.4726713, 7.5871447]];
-// FC Reinach (Basel, Liga 14): public index of the official FVNWS Basler Cup draw lists first-team home game 513375 on the Sportanlage Fiechten 1. Platz 1 (artificial turf, 2019) is the northern pitch at the clubhouse (OSM way 1028666615,
-// 70 x 106 m; the labelling by the municipal phase-1 Vorlage 1138/16 is provided evidence, the document itself was not reachable), Platz 2 (2021) is the southern way 1028666616. The orthophoto (swissimage) shows the building with the solar roof directly north of way 1028666615.
+// FC Reinach (Basel, Liga 14): FVNWS Cup fixture 513493 (FC Reinach, 2. FAEW, against FC Pratteln) on the Sportanlage Fiechten 1. The official FVNWS facility index lists live #1 as the 2019 artificial pitch, #2 as the 2021 artificial pitch and
+// #3 as natural grass of 1980. Dated swissimage orthophotos (2019/2020: no pitch yet, 2021/2022: northern pitch finished next to the new clubhouse, southern pitch only as a base) put #1 on the northern OSM way 1028666615 (70 x 106 m); the southern way
+// 1028666616 is #2. The municipal 2016 proposal numbers the initial layout differently (existing grass Platz 1, first artificial field Platz 2) and is used for the 2019 construction geometry and clubhouse only.
 const FIECHTEN_PLATZ1: [number, number][] = [[47.4852967, 7.5860715], [47.4846928, 7.5857875], [47.4844139, 7.5871393], [47.4850175, 7.5874121]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },

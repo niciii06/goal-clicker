@@ -378,19 +378,21 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag schon auf der
 
 ## FC Reinach (Basel, Liga 14, `bs-2-3`)
 
-**Status: unabhängig belegter Kandidat (Beleg teils über die Koordination weitergegeben); keine Freigabe zum Release.**
+**Status: Kandidat mit unabhängig belegter Feldzuordnung; Beleg des Heimspiels und des Anlagenverzeichnisses über die Koordination weitergegeben; keine Freigabe zum Release.**
 
 Der Verein fehlte in allen Welten (Duplikatprüfung, auch nicht als «FC Reinach» oder «Reinach BL»). Der Slot lag schon in Reinach (Sportplatz Einschlag, 8,25 km), der fiktive «Dynamo Waggis» bleibt als Alias auf dem alten Punkt erreichbar (rund 1,4 km vom neuen Platz). Distanz 9,43 km vom Basler Heimpunkt.
 
 | | FC Reinach |
 |---|---|
-| Beleg Heimspiel | Der öffentliche Index der offiziellen FVNWS Auslosung des Basler Cups (matchcenter.fvnws.ch, cp=5223) nennt das Heimspiel 513375 der ersten Mannschaft auf der Sportanlage Fiechten 1. **Das Matchcenter blockiert automatische Abrufe (403, nicht umgangen); Spiel und Platzbezeichnung stammen aus den von der Koordination weitergegebenen Angaben, nicht aus einem eigenen Abruf.** |
-| Platz 1 = Nordfeld | OSM way 1028666615 (Kunstrasen, 70 × 106 m) liegt direkt südlich des Clubhaus Gebäudes mit Solardach; way 1028666616 (gleiche Masse) ist das südliche Feld. Das Orthofoto (swissimage) bestätigt die Lage, ein Platz 1 am Clubhaus passt zu Kunstrasen 2019 (Platz 1) und zweitem Kunstrasen 2021 (Platz 2) laut Sport und Freizeit Strategie der Gemeinde (Suchtreffer, nicht abgerufen). Die Beschriftung des Nordfelds als Platz 1 in der Vorlage 1138/16 («Sport- und Freizeitanlage Fiechten, Baukredit») stammt aus der weitergegebenen Prüfung; erreichbar waren nur die Beschlüsse der 445. und 448. Sitzung des Einwohnerrats (Überweisung der Vorlage, Baukredit für die erste Ausbauetappe), nicht die Vorlage selbst. |
-| Feld | OSM way 1028666615, Mittelpunkt 47.48494, 7.58651. |
-| Anreise | Route endet bei 47.48474, 7.58746 auf dem Klusweg (in OSM als asphaltierter `track` ohne Zugangsbeschränkung, 21 m südlich der Einmündung des Wohnstrassenabschnitts `residential` Klusweg), 80 m vom Mittelpunkt; das Gelände ist an das öffentliche Strassennetz (Zihlackerstrasse, Fiechtenweg) angebunden. Route 12,4 km. Eine neue Route im Cache |
-| Stärke | Der Slot liegt in Liga 14 neben FC Allschwil, SC Binningen und FC Amicitia Riehen. Die Liga der ersten Mannschaft liess sich nicht aus einer erreichbaren Tabelle belegen (FVNWS blockiert); die Zuordnung folgt dem Slot. |
+| Beleg Heimspiel | FVNWS Cup Spiel **513493**, FC Reinach (2. FAEW) gegen FC Pratteln, Fiechten 1 (Korrektur: nicht Spiel 513375). **Das Matchcenter war nicht abrufbar (403 bzw. dev-matchcenter nicht erreichbar, nicht umgangen); Spiel und Anlagenverzeichnis stammen aus den weitergegebenen Angaben.** |
+| Heutige Nummerierung | Das offizielle FVNWS Anlagenverzeichnis ([sa=583094](https://dev-matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=583094&v=502)) führt live Platz 1 als Kunstrasen von 2019, Platz 2 als Kunstrasen von 2021 und Platz 3 als Naturrasen von 1980. |
+| 2019 gegen 2021 | Datierte Orthofotos (swissimage Jahrgänge): 2019 und 2020 zeigen noch kein Feld (Baustelleneinrichtung); 2021 und 2022 zeigen das **Nordfeld fertig (Kunstrasen) neben dem neuen Clubhaus mit Solardach** und das **Südfeld erst als dunklen Unterbau**. Damit ist das Nordfeld das ältere (2019) und das Südfeld das jüngere (2021). Grenze: die Jahrgänge sind Mosaike, das genaue Flugdatum je Jahr wurde nicht geprüft; die Folge (Nord zuerst, Süd danach) ist aber eindeutig. |
+| Gemeindevorlage 2016 | Der Vorschlag der Gemeinde (Vorlage 1138/16) nummeriert das Anfangsprojekt anders (bestehendes Gras «Platz 1», erstes Kunstrasenfeld «Platz 2»). Sie dient hier nur für Geometrie und Clubhaus von 2019, nicht für die heutige Feldnummer; erreichbar waren nur die Beschlüsse der 445. und 448. Sitzung des Einwohnerrats. |
+| Feld | OSM way 1028666615 (Kunstrasen, 70 × 106 m, Mittelpunkt 47.48494, 7.58651); Südfeld way 1028666616 ist Platz 2. |
+| Anreise | Route endet bei 47.48474, 7.58746 auf dem Klusweg (in OSM als asphaltierter `track` ohne Zugangsbeschränkung, 21 m südlich der Einmündung des Wohnstrassenabschnitts `residential` Klusweg), 80 m vom Mittelpunkt. Route 12,4 km. Eine neue Route im Cache |
+| Stärke | Slot in Liga 14 neben FC Allschwil, SC Binningen und FC Amicitia Riehen. Die Liga «2. FAEW» der ersten Mannschaft ist nur als weitergegebene Angabe belegt, eine Tabelle war nicht erreichbar; die Zuordnung folgt dem Slot. |
 
-**Grenzen:** Die Zuordnung «Fiechten 1 = Nordfeld» beruht auf dem weitergegebenen Beleg, dem Orthofoto und der Lage am Clubhaus; die amtliche Vorlage mit der Beschriftung war nicht abrufbar. Die letzten rund 20 m der Anreise sind in OSM als Track kartiert; eine Befahrbarkeit für Reisebusse ist nicht belegt. Die Liga der ersten Mannschaft ist nicht tabellarisch belegt.
+**Grenzen:** Spiel und Anlagenverzeichnis nur über die Koordination, nicht selbst abgerufen. Die letzten rund 20 m der Anreise sind in OSM als Track kartiert; Befahrbarkeit für Reisebusse nicht belegt.
 
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 

@@ -802,8 +802,8 @@
       "distanceKm": 9.43,
       "real": {
        "name": "FC Reinach",
-       "source": "https://matchcenter.fvnws.ch/default.aspx?a=cst&cp=5223&cr=105&lng=1&oid=8&s=2027",
-       "quote": "FC Reinach BL 1, Basler Cup: Heimspiel 513375 auf der Sportanlage Fiechten 1 (öffentlicher Index der offiziellen Auslosung); das Matchcenter blockiert automatische Abrufe (403, nicht umgangen), Spiel und Platzbezeichnung stammen aus den von der Koordination weitergegebenen Angaben. Platz 1 (Kunstrasen, 2019) ist der nördliche Platz am Clubhaus, Platz 2 (2021) der südliche; die Ligazuordnung folgt dem Slot und ist nicht aus einer Tabelle belegt.",
+       "source": "https://dev-matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=583094&v=502",
+       "quote": "FC Reinach 1 (2. FAEW) gegen FC Pratteln, Cup Spiel 513493 auf der Sportanlage Fiechten 1; das offizielle FVNWS Anlagenverzeichnis führt live Platz 1 als Kunstrasen von 2019, Platz 2 als Kunstrasen von 2021 und Platz 3 als Naturrasen von 1980. Das Matchcenter war nicht abrufbar, Spiel und Anlagenverzeichnis stammen aus den von der Koordination weitergegebenen Angaben. Platz 1 ist das nördliche Feld am Clubhaus (Orthofotos swissimage 2019/2020: noch kein Feld, 2021/2022: Nordfeld fertig mit Clubhaus, Südfeld erst als Unterbau); die Ligazuordnung folgt dem Slot.",
        "place": "https://reinach-bl.ch/wAssets/docs/ER-Unterlagen/2017/Beschluesse-der-448.-Sitzung.pdf",
        "replaces": {
         "name": "Sportplatz Einschlag",
