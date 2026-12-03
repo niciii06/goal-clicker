@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 28 fiktiv, 14 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz, FC Laufen, FC Birsfelden, FC Therwil) | 28 |
+| Basel | 0 | 27 fiktiv, 15 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz, FC Laufen, FC Birsfelden, FC Therwil, FC Bubendorf) | 27 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -456,6 +456,20 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot `bs-4-5` bleibt m
 | Anreise | Der Planungsbericht der Gemeinde ([Revision Zonenplanung, Seite 72 des PDF](https://www.therwil.ch/de/03_62025_Revision_ZPS_PLANUNGSBERICHT_Bereinigt_nach_kantVorpruefung_20250730.pdf#page=72)) nennt den **Känelrain** eine Erschliessungsstrasse; er stellt dort allerdings keinen ausdrücklichen Bezug zur Sportanlage her. Die Route endet bei 47.4942296, 7.5569583 auf dem unbeschränkten Teil des Känelrains (OSM way 24420768, `residential`, asphaltiert; swissTLM3D: 3 m Strasse, befestigt, ohne Beschränkung), rund 15 m vor der Einmündung von Stefanstrasse und Stutzweg. Der benachbarte Känelrain (OSM way 48359750) ist dort mit `motorcar=no` und `motorcycle=no` getaggt und wird nicht benutzt; die Route erreicht den Punkt über Vogesenstrasse, Hochfeldweg und way 24420768 (geprüft: keine beschränkte Strecke). Von dort bis zum Feldmittelpunkt (rund 170 m) verbindet nur eine **angenäherte gerade Kartenlinie**, keine Strasse und keine Busanfahrt; die Quelle im Routencache sagt das ausdrücklich. Der Stutzweg (OSM `track`, asphaltiert) führt zur Anlage. Die Route ist 14,6 km lang. |
 
 **Grenzen:** Spiel nur über die Koordination, nicht selbst abgerufen. Der Kantonsbeleg zum Parkieren an der Sportanlage (Sportamt, Strecke Birs und Birsigtal, Seite 4) war nicht abrufbar (404, nicht umgangen) und wird nicht verwendet. Der Weg vom Känelrain zum Feld (Stutzweg) ist amtlich nur als befestigte Strasse ohne Beschränkung belegt, nicht als öffentlich befahrbar. Befahrbarkeit für Reisebusse nicht belegt.
+
+## FC Bubendorf (Basel, Liga 13, `bs-3-4`)
+
+**Status: Kandidat mit weitergegebenem Primärbeleg (FVNWS Heimspiel); keine Freigabe zum Release.**
+
+Der Verein fehlte in allen Welten (Duplikatprüfung auf Namen, Aliasse und Spielorte in allen vier Katalogen). Der Slot `bs-3-4` bleibt mit seiner ID erhalten, der fiktive «Inter Chrischona» bleibt als Alias auf dem alten Punkt (Sportplatz Sappeten, Bubendorf, rund 700 m entfernt) erreichbar. Distanz 14,37 km vom Basler Heimpunkt.
+
+| | FC Bubendorf |
+|---|---|
+| Beleg Heimspiel | Erste Mannschaft, 2. Liga (FAEW), Meisterschaftsspiel **142809** gegen FC Amicitia Riehen auf Brühl, Feld 1 ([FVNWS](https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20005&oid=8&sg=57748&t=32002&tg=4357076&v=490), weitergegeben, das Matchcenter war nicht abrufbar). Die [Vereinsseite](https://fcbubendorf.ch/tvo292w7973914900-8jzg76930/content/adm/index.php?nanz_id=14292&th=teams_new.php&tm=6&tmn=1) (abgerufen) führt die 1. Mannschaft als 2. Liga, nicht als interregional. Der Slot Liga 13 passt zu FC Aesch und FC Liestal. |
+| Feld | Am Brühl kartiert OSM den Kunstrasen way 203524868 (105 × 69 m Umriss) westlich des Clubhauses und way 247628487 (78 × 39 m Umriss, Tartan) östlich davon. **Nur das westliche Feld ist ein Elferfeld**, die Spielfeldlinien im Orthofoto 2024 messen rund **99,2 × 63,5 m** (Eckbögen); das östliche (rund 82 × 45 m) ist zu klein für ein Meisterschaftsspiel der 2. Liga. Damit ist Feld 1 das westliche Kunstrasenfeld. Die Feldnummer selbst steht im nicht abrufbaren Anlagenverzeichnis. Dass beide Plätze 2025 neu mit Kunstrasen belegt wurden (Referenzseite von Realsport, nicht abrufbar, Cloudflare 403, nicht umgangen), ändert die Zuordnung nicht; der Belag steht auch in OSM als Kunstrasen (2010 gebaut). |
+| Anreise | Die [Anfahrtsseite des Clubs](https://www.fcbubendorf.ch/index.php?kat_id=&th=lageplan.php) nennt die **Düblerstrasse** (Adresse Sportanlage Düblerstrasse, 4416 Bubendorf; der Sportplatz liegt rund 150 m nach dem Kreisel auf der rechten Seite). Die Route endet bei 47.457753, 7.736041 auf der Düblerstrasse (OSM `residential`, swissTLM3D: befestigt, ohne Beschränkung), rund 50 m vom Feldmittelpunkt, vor dem Zaun; davor liegt ein Längsparkstreifen (OSM way 247628478). Die Route ist 20,8 km lang; die letzten rund 50 m bis zum Feldmittelpunkt sind nur eine angenäherte gerade Kartenlinie, keine Strasse und keine Busanfahrt. |
+
+**Grenzen:** Spiel nur über die Koordination, nicht selbst abgerufen. Der Parkstreifen ist in OSM als `street_side` kartiert, eine amtliche Aussage zur öffentlichen Parkierung fehlt. Befahrbarkeit für Reisebusse nicht belegt.
 
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 

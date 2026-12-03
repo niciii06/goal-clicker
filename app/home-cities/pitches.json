@@ -924,15 +924,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Sappeten",
-       "osm": "way/249210426",
-       "lat": 47.45307,
-       "lon": 7.74114,
+       "name": "Sportplatz Brühl, Feld 1",
+       "osm": "way/203524868",
+       "lat": 47.4582,
+       "lon": 7.73597,
        "municipality": "Bubendorf",
        "canton": "BL",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 15.06
+      "distanceKm": 14.37,
+      "real": {
+       "name": "FC Bubendorf",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20005&oid=8&sg=57748&t=32002&tg=4357076&v=490",
+       "quote": "FC Bubendorf 1 (2. Liga, FAEW): Meisterschaftsspiel 142809 gegen FC Amicitia Riehen auf Brühl, Feld 1 (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar). Die Vereinsseite nennt die erste Mannschaft 2. Liga (nicht interregional) und die Anreise über die Düblerstrasse, Adresse Sportanlage Düblerstrasse, 4416 Bubendorf. Am Brühl liegen in OSM der Kunstrasen way 203524868 (105 x 69 m Umriss) und östlich des Clubhauses way 247628487 (78 x 39 m Umriss, Tartan); nur der erste ist ein Elfer Feld und damit Feld 1. Im Orthofoto (2024) messen seine Spielfeldlinien rund 99,2 x 63,5 m. Die Liga ist ein datierter Spielbeleg.",
+       "place": "https://www.fcbubendorf.ch/index.php?kat_id=&th=lageplan.php",
+       "replaces": {
+        "name": "Sportplatz Sappeten",
+        "osm": "way/249210426",
+        "lat": 47.45307,
+        "lon": 7.74114
+       }
+      }
      },
      {
       "ground": {
