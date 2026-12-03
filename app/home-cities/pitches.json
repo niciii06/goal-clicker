@@ -974,15 +974,27 @@
      },
      {
       "ground": {
-       "name": "Sportanlage Grien",
-       "osm": "way/1135372726",
-       "lat": 47.41029,
-       "lon": 7.53796,
-       "municipality": "Breitenbach",
-       "canton": "SO",
-       "kind": "sports_centre"
+       "name": "Sportplatz Fluh, Platz 1",
+       "osm": "way/796368536",
+       "lat": 47.41913,
+       "lon": 7.47813,
+       "municipality": "Röschenz",
+       "canton": "BL",
+       "kind": "pitch"
       },
-      "distanceKm": 18.48
+      "distanceKm": 19.74,
+      "real": {
+       "name": "FC Röschenz",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?a=saa&lng=1&oid=8&sa=610232&v=521",
+       "quote": "FC Röschenz 1: Cup Spiel 513498 (gegen FC Lausen 72) und Meisterschaftsspiel 146964 auf Feld 1 der Anlage 610232 (Sportplatz Fluh); auf Feld 2 wird ein Siebnerspiel geführt. Die FVNWS Terminliste (pt, t=63246) weist einem Naturrasen Schönwetteranlass den Sportplatz Fluh 1 zu. Das Matchcenter war nicht abrufbar, die Angaben stammen aus den von der Koordination weitergegebenen Seiten. Fluh 1 ist das einzige regelgrosse Naturrasenfeld im aktuellen Orthofoto (OSM way 796368536, 68 x 105 m, beleuchtet); das Kunstrasenfeld nebenan (way 203658164, 47 x 60 m) ist kein Elferfeld. Die Adresse Vor der Fluh 29 des Belagsbauers ist ein Hof und nicht der Eingang; die Liga der ersten Mannschaft ist nicht tabellarisch belegt, die Zuordnung folgt dem Slot.",
+       "place": "https://www.roeschenz.ch/_doc/2734739",
+       "replaces": {
+        "name": "Sportanlage Grien",
+        "osm": "way/1135372726",
+        "lat": 47.41029,
+        "lon": 7.53796
+       }
+      }
      },
      {
       "ground": {

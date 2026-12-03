@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 32 fiktiv, 10 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach) | 32 |
+| Basel | 0 | 31 fiktiv, 11 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz) | 31 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -394,12 +394,27 @@ Der Verein fehlte in allen Welten (Duplikatprüfung, auch nicht als «FC Reinach
 
 **Grenzen:** Spiel und Anlagenverzeichnis nur über die Koordination, nicht selbst abgerufen. Die letzten rund 20 m der Anreise sind in OSM als Track kartiert; Befahrbarkeit für Reisebusse nicht belegt.
 
+## FC Röschenz (Basel, Liga 12, `bs-4-2`)
+
+**Status: Kandidat mit weitergegebenem Beleg; keine Freigabe zum Release.**
+
+Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot lag an der Sportanlage Grien in Breitenbach (18,48 km), der fiktive «Dynamo Diegter Bach» bleibt als Alias auf diesem alten Punkt erreichbar. Distanz 19,74 km vom Basler Heimpunkt.
+
+| | FC Röschenz |
+|---|---|
+| Beleg Heimspiel | Die FVNWS Anlagenliste (sa=610232) bestätigt das Cup Spiel **513498** (gegen FC Lausen 72) und das Meisterschaftsspiel 146964 der ersten Mannschaft auf Feld 1, auf Feld 2 ein Siebnerspiel. Die FVNWS Terminliste (pt, t=63246) weist einem Naturrasen Schönwetteranlass den Sportplatz Fluh 1 zu. **Das Matchcenter war nicht abrufbar (nicht umgangen); die Angaben stammen aus den weitergegebenen Seiten.** |
+| Feld | OSM way 796368536 (Rasen, beleuchtet, 68 × 105 m, Mittelpunkt 47.41913, 7.47813): das einzige regelgrosse Naturrasenfeld im aktuellen Orthofoto (swissimage). Das Kunstrasenfeld daneben (way 203658164, 47 × 60 m) ist kein Elferfeld und scheidet aus. |
+| Adresse | «Vor der Fluh 29» (Adresse des Belagsbauers) ist in OSM ein Hof (Knoten 4957390062) und **nicht** der Eingang; sie wird nicht verwendet. |
+| Anreise | Das Konzept Verkehrsberuhigung der Gemeinde (Stand 1.9.2020, [PDF](https://www.roeschenz.ch/_doc/2734739)) nennt die Zufahrten zum Schulhaus Fluh mit Aula und Sportanlagen über Sinsen-, Fluh- und Schindelhofstrasse (Sammelstrassen) und den gepflästerten Platz am Zusammentreffen von Fluhstrasse, Sinsenstrasse und Vor der Fluh, über den auch die Parkplätze erschlossen werden; «Vor der Fluh» ist dort eine Erschliessungsstrasse. Die Route endet bei 47.419283, 7.478746 auf der Strasse «Vor der Fluh» (OSM `residential`, ohne Zugangsbeschränkung), 49 m vom Mittelpunkt, rund 190 m südöstlich dieses Platzes. Route 26,9 km. Eine neue Route im Cache |
+| Stärke | Slot in Liga 12 neben FC Pratteln. Die Liga der ersten Mannschaft ist nicht tabellarisch belegt (FVNWS blockiert), die Zuordnung folgt dem Slot. |
+
+**Grenzen:** Spiel und Terminliste nur über die Koordination, nicht selbst abgerufen; die Platznummer «Fluh 1 = Naturrasen» folgt aus der Terminliste und dem Orthofoto. Ein amtlicher Katasterplan der Parkplätze war nicht erreichbar; das Konzept der Gemeinde belegt die öffentliche Erschliessung der Anlage, aber nicht den genauen Parkplatz. Befahrbarkeit für Reisebusse nicht belegt.
+
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
 * **FC Münchenstein (Sportplatz Au, Hauptplatz):** Die Vereinsseite (fcmuenchenstein.ch/verein/sportanlage) nennt für den Sportplatz Au den Hauptplatz mit Kunstrasen (FIFA Quality, 100 × 64 m, gebaut 2023, berechtigt für die 2. Liga interregional); das Orthofoto zeigt dort drei Plätze, den dunkelgrünen Kunstrasen im Westen und zwei Rasenplätze. In OSM ist der neue Kunstrasen nicht richtig kartiert: way 62166398 (Rasen, 62 × 101 m) ist der mittlere Rasenplatz, way 610052376 (`sand`, 36 × 85 m) passt nicht zum Hauptplatz. Ohne korrektes OSM Polygon (die Katalogquelle ist immer ein OSM Objekt) und ohne Heimspielnachweis der ersten Mannschaft (FVNWS blockiert) nicht übernommen. Der Slot «Sportplatz Au» (way 29312043) wird weiter von einem fiktiven Club genutzt.
 * **FC Affoltern a/A (Im Moos, Platz 2):** Die Anlage Moos hat in OSM sechs Fussballfelder (Rasen und ein Kunstrasen 64 × 100 m); wie «Platz 2» des FVRZ zugeordnet ist, geht aus keiner erreichbaren Quelle hervor (FVRZ blockiert, die Vereinsseite lädt ihre Inhalte per JavaScript). Mehrfeldanlage, nicht übernommen.
 * **FC Birsfelden (Sternenfeld):** Die Vereinsseite liefert keine statische Angabe zu Heimplatz oder Belag (JavaScript), die Gemeindeunterlagen nennen nur Kunstrasen und Naturrasenfelder insgesamt. Nicht übernommen. (FC Reinach BL ist inzwischen übernommen, siehe oben.)
-* **FC Röschenz (Sportplatz Fluh 1, Cup Spiel 513498 gegen FC Lausen 72, Anlage 610232):** Beide Seiten mit der Platzangabe sind nicht abrufbar (FVNWS Matchcenter blockiert, realsport.ch hinter einer Browserprüfung, nicht umgangen). Im Orthofoto (swissimage) liegen an der Fluh zwei Felder nebeneinander: ein Naturrasen Vollfeld (OSM way 796368536, 68 × 105 m) und ein kleineres Kunstrasenfeld (way 203658164, 47 × 60 m, kein Elfer Feld). Die genannte Adresse «Vor der Fluh 29» ist in OSM ein Bauernhof rund 400 m südöstlich (Knoten 4957390062), nicht die Sportanlage. Welches Feld «Fluh 1» ist und welches die erneuerte Kunstrasenfläche, lässt sich aus erreichbaren Quellen nicht entscheiden. Nicht übernommen.
 * **FC Laufen (Im Nau 1, Cup Spiel 513502):** In OSM gibt es keine Strasse «Im Nau» und keinen Adresspunkt dazu (nur Naustrasse und Nauweg); im Nau liegen das Schwimmbad und mehrere Fussballflächen (unter anderem way 162564902, 383738406, 1357175678), ohne dass Platznummer, Belag oder Platzmasse belegt wären. Nicht übernommen.
 * **FC Zwingen (Eichhölzli, Platz 1):** In OSM gibt es zwei Fussballfelder in Zwingen. way 687342149 (101 × 60 m) liegt an der Eichhölzlistrasse, way 627211678 (Rasen, 100 × 59 m) am Dorfrand im Norden. Wie Platz 1 und Platz 2 des Eichhölzli den Feldern zugeordnet sind, geht aus keiner erreichbaren Quelle hervor (FVNWS blockiert).
 * **FC Grand-Saconnex (Blanché, Hauptplatz A, Kunstrasen):** Zwei gleich grosse Elfer Felder (OSM way 111557200 und 111557210, letzteres als `grass` getaggt). Der AGFC Stadionkatalog nennt genau einen Elfer Kunstrasen («T11.B»), das Orthofoto legt das östliche Feld nahe (gleichmässig, kein Mähmuster), steht aber im Widerspruch zum OSM Tag. Ohne amtlichen Belagsnachweis nicht übernommen.

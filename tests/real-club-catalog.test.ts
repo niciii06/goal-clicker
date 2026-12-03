@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 5, 13: 4, 14: 2 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 4, 13: 4, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -590,6 +590,10 @@ const LOEHRENACKER_B_PITCH: [number, number][] = [[47.4735405, 7.5875153], [47.4
 // #3 as natural grass of 1980. Dated swissimage orthophotos (2019/2020: no pitch yet, 2021/2022: northern pitch finished next to the new clubhouse, southern pitch only as a base) put #1 on the northern OSM way 1028666615 (70 x 106 m); the southern way
 // 1028666616 is #2. The municipal 2016 proposal numbers the initial layout differently (existing grass Platz 1, first artificial field Platz 2) and is used for the 2019 construction geometry and clubhouse only.
 const FIECHTEN_PLATZ1: [number, number][] = [[47.4852967, 7.5860715], [47.4846928, 7.5857875], [47.4844139, 7.5871393], [47.4850175, 7.5874121]];
+// FC Röschenz (Basel, Liga 12): FVNWS facility 610232 lists the first-team Cup match 513498 and league match 146964 on field 1 (a seven-a-side match on field 2), and the FVNWS date list assigns a natural-grass event to Sportplatz Fluh 1.
+// Fluh 1 is the only regulation-size natural pitch in the current orthophoto (OSM way 796368536, 68 x 105 m, lit); the artificial pitch next to it (way 203658164) measures 47 x 60 m. The builder address Vor der Fluh 29 is a farm, not the entrance.
+// The municipal traffic concept of 1 September 2020 serves the school Fluh with its Aula and sports grounds from the paved square where Fluhstrasse, Sinsenstrasse and Vor der Fluh meet (public collector and access streets).
+const FLUH_PLATZ1: [number, number][] = [[47.419692, 7.478087], [47.4189305, 7.4789053], [47.4185704, 7.4781734], [47.4193319, 7.477355]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -604,6 +608,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-3-2", name: "FC Liestal", league: 13, oldName: "SC Birsig", polygon: GITTERLI_PITCH, length: [102, 105], width: [72, 75], end: [47.479926, 7.741378], endMetres: 120 },
   { city: "basel", id: "bs-3-1", name: "FC Aesch", league: 13, oldName: "FC Gundeli Gnome", polygon: LOEHRENACKER_B_PITCH, length: [99, 103], width: [66, 70], end: [47.473559, 7.588005], endMetres: 100 },
   { city: "basel", id: "bs-2-3", name: "FC Reinach", league: 14, oldName: "Dynamo Waggis", polygon: FIECHTEN_PLATZ1, length: [104, 108], width: [69, 72], end: [47.48474, 7.58746], endMetres: 100 },
+  { city: "basel", id: "bs-4-2", name: "FC Röschenz", league: 12, oldName: "Dynamo Diegter Bach", polygon: FLUH_PLATZ1, length: [103, 107], width: [66, 70], end: [47.419283, 7.478746], endMetres: 100 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 
