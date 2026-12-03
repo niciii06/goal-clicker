@@ -11,7 +11,9 @@ import { GameErrorBoundary } from "./game/error-boundary";
 
 const loadGame = () => import("./game-app").then((module) => ({ default: module.App }));
 const GameApp = lazy(loadGame);
-if (typeof window !== "undefined") void loadGame();
+// Early start of the download. A failed download reaches the start error screen through GameApp (React.lazy calls
+// loadGame itself), so this early request does not report it a second time as an unhandled rejection.
+if (typeof window !== "undefined") void loadGame().catch(() => undefined);
 
 /** Shown only while the game chunk is still loading: the brand of the account screen, without any text of its own. */
 function GameLoading() {

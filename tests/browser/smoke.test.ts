@@ -761,6 +761,35 @@ test('Prestige opens from the Hall of Fame despite an incomplete squad, cancels 
   }
 });
 
+test('a game chunk that fails to load shows the start error screen without an unhandled rejection; "Nochmals laden" starts the game', async () => {
+  // Service worker blocked so every chunk request passes page.route. The game chunk is the one with this text of app/game-app.tsx.
+  const page = await browser.newPage({ viewport: VIEWPORTS[1], locale: 'de-CH', serviceWorkers: 'block' });
+  await page.addInitScript('globalThis.__name = (fn) => fn;');
+  const pageErrors: string[] = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  let failing = true, aborted = 0;
+  await page.route('**/_next/static/chunks/**', async (route) => {
+    const response = await route.fetch();
+    const body = await response.body();
+    if (failing && body.includes('Der Turnierlauf endet nach Runde')) { aborted++; await route.abort('failed'); return; }
+    await route.fulfill({ response, body });
+  });
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await page.getByRole('heading', { name: 'Das Spiel konnte nicht gestartet werden.' }).waitFor({ timeout: 30000 });
+  await page.waitForTimeout(500);
+  assert.ok(aborted > 0, 'the game chunk was requested and failed');
+  // The failure is shown once, on the start error screen; it is not left over as an unhandled rejection.
+  assert.deepEqual(pageErrors, []);
+  failing = false;
+  await page.getByRole('button', { name: 'Nochmals laden' }).click();
+  await page.locator('.app-shell').waitFor({ timeout: 30000 });
+  assert.equal(await page.getByRole('heading', { name: 'Das Spiel konnte nicht gestartet werden.' }).count(), 0);
+  assert.deepEqual(pageErrors, []);
+  // Requests still in flight must not reach the handler after the page is closed.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.close();
+});
+
 test('Prestige resets only after an explicit confirmation: Escape, a tap beside the dialog and a reload change nothing; a double tap resets once', async () => {
   const now = Date.now();
   const f = richFeatures(now);
