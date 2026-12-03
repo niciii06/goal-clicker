@@ -1,0 +1,18 @@
+{"run":1,"build":"A","scenario":"cold","ready":4973,"kibAtReady":783,"kibTotal":1072,"requests":20,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":1,"build":"S","scenario":"cold","ready":4885,"kibAtReady":778,"kibTotal":1073,"requests":22,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":1,"build":"A","scenario":"return","ready":4158,"kibAtReady":630,"kibTotal":630,"requests":9,"notModified":0,"controlled":true,"warm":{"controlled":true,"cached":16},"errors":[],"external":0}
+{"run":1,"build":"S","scenario":"return","ready":3110,"kibAtReady":405,"kibTotal":405,"requests":5,"notModified":1,"controlled":true,"warm":{"controlled":true,"cached":18},"errors":[],"external":0}
+{"run":2,"build":"S","scenario":"cold","ready":4980,"kibAtReady":784,"kibTotal":1073,"requests":22,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":2,"build":"A","scenario":"cold","ready":5062,"kibAtReady":793,"kibTotal":1072,"requests":20,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":2,"build":"S","scenario":"return","ready":3132,"kibAtReady":405,"kibTotal":405,"requests":5,"notModified":1,"controlled":true,"warm":{"controlled":true,"cached":18},"errors":[],"external":0}
+{"run":2,"build":"A","scenario":"return","ready":4213,"kibAtReady":630,"kibTotal":630,"requests":9,"notModified":0,"controlled":true,"warm":{"controlled":true,"cached":16},"errors":[],"external":0}
+{"run":3,"build":"A","scenario":"cold","ready":4919,"kibAtReady":777,"kibTotal":1072,"requests":20,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":3,"build":"S","scenario":"cold","ready":4916,"kibAtReady":806,"kibTotal":1073,"requests":22,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":3,"build":"A","scenario":"return","ready":4161,"kibAtReady":630,"kibTotal":630,"requests":9,"notModified":0,"controlled":true,"warm":{"controlled":true,"cached":16},"errors":[],"external":0}
+{"run":3,"build":"S","scenario":"return","ready":3006,"kibAtReady":405,"kibTotal":405,"requests":5,"notModified":1,"controlled":true,"warm":{"controlled":true,"cached":18},"errors":[],"external":0}
+{"run":4,"build":"S","scenario":"cold","ready":4940,"kibAtReady":784,"kibTotal":1073,"requests":22,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":4,"build":"A","scenario":"cold","ready":5001,"kibAtReady":783,"kibTotal":1072,"requests":20,"notModified":2,"controlled":true,"warm":null,"errors":[],"external":0}
+{"run":4,"build":"S","scenario":"return","ready":3199,"kibAtReady":405,"kibTotal":405,"requests":5,"notModified":1,"controlled":true,"warm":{"controlled":true,"cached":18},"errors":[],"external":0}
+{"run":4,"build":"A","scenario":"return","ready":4270,"kibAtReady":630,"kibTotal":630,"requests":9,"notModified":0,"controlled":true,"warm":{"controlled":true,"cached":16},"errors":[],"external":0}
+SUMMARY cold: ready A 4973/5062/4919/5001 | S 4885/4980/4916/4940 | paired Δ(S−A) -88/-82/-3/-61 (median -71.5, S faster in 4/4) | KiB at ready A 783 S 784 | total A 1072 S 1073 | errors 0 | external 0
+SUMMARY return: ready A 4158/4213/4161/4270 | S 3110/3132/3006/3199 | paired Δ(S−A) -1048/-1081/-1155/-1071 (median -1076, S faster in 4/4) | KiB at ready A 630 S 405 | total A 630 S 405 | errors 0 | external 0

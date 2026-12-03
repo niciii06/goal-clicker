@@ -169,3 +169,40 @@ the worker cache, downloads cut by `scripts/deploy-proxy.mjs` (`/__fail?name=X&c
 
 Not covered: Safari and WebKit (no WebKit engine is installed in this environment), real iPhones and iPads, the
 home-screen app.
+
+## Nachtrag 3.12.2026: weitere Release Paare mit aktivem Service Worker
+
+`scripts/sw-release.mjs` (Ports per `A_PREV`, `A_CUR`, `S_PREV`, `S_CUR`), `scripts/sw-proxy.mjs`, 4 abwechselnde
+Paare je Serie, jede Messung in einem eigenen Browserkontext, kein Spielstand, keine externen Anfragen, 0 Seitenfehler.
+Der Split ist in Wegwerf Builds auf beide historischen Endpunkte angewendet (sauber anwendbar). Rohdaten:
+`raw/pairs-2026-12-03/`, Dateinamen und neu zu ladende Bytes pro Build: `chunk-survival.txt` (`scripts/survive.py`).
+
+| Release | Rückkehr, Δ Kandidat − main | KiB bis bereit (main / Kandidat) | Kalt, Δ Median |
+|---|---|---|---|
+| 11b9dfd → c4ab9c0 | −1048 / −1081 / −1155 / −1071 ms, 4 von 4 | 630 / 405 | −72 ms, 4 von 4 |
+| c4ab9c0 → e968f29 | −1039 / −1015 / −1134 / −1162 ms, 4 von 4 | 632 / 406 | +17 ms, 2 von 4 |
+| e968f29 → 9d8cab4 (Messung von heute früh, 6 Paare) | Median −366 ms, 6 von 6 | 552 / 485 | −47 ms, 3 von 6 |
+
+In allen drei Paaren behält der Datenchunk `lkp8HpX-.js` (147 KiB gzip) seinen Namen. Neu sind beim Kandidaten nur der
+Spielchunk (rund 291 KiB) und kleine Hüllenchunks; bei main der ganze Spielchunk mit den Daten (438 KiB).
+
+### Gegenbeispiele mit geänderten Spielerdaten (synthetisch)
+
+Die Spielerdaten wurden seit dem ersten Commit nie geändert, es gibt also kein echtes Release dafür. Deshalb ein
+Wegwerf Build mit einer geänderten Wertung (`synthetic-data-change.diff`, eine Zeile in `fc27-ratings.ts`):
+
+| Release | Rückkehr, Δ Kandidat − main | KiB bis bereit (main / Kandidat) | Kalt, Δ Median |
+|---|---|---|---|
+| e968f29 → 9d8cab4 mit Datenänderung | **+283 / +225 / +239 / +308 ms, 0 von 4** | 552 / 633 | +14 ms, 2 von 4 |
+| 9d8cab4 → 9d8cab4 mit Datenänderung (nur Daten) | −99 / −55 / −158 / −1 ms, 4 von 4 | 552 / 553 | −92 ms, 4 von 4 |
+
+Ändern sich die Daten, bekommen Daten- und Spielchunk des Kandidaten neue Namen, der Vorteil fällt weg. Ein reines
+Datenrelease ist gleich teuer wie main. Im ersten Gegenbeispiel kommen beim Kandidaten zusätzlich zwei Hüllenchunks
+(`wNv75V1U.js` 40,5 KiB, `Brba0nTo.js` 33,9 KiB) mit neuen Namen dazu, die main behält; daher rund 81 KiB und 0,26 s mehr.
+Solche Umbenennungen kleiner gemeinsamer Chunks hängen vom Release ab und treffen mal main, mal den Kandidaten.
+
+### Vorschau auf ChatGPT Sites
+
+HOSTING.md, README.md und docs/ beschreiben keine getrennte Sites Vorschau: Sites übernimmt nur `main` auf Anweisung
+des Besitzers, Netlify Deploy Previews sind historisch, der Neon Branch `migration-staging` betrifft nur die Datenbank.
+Ein Nachweis des Chunkings auf Sites ohne die Live Seite braucht also eine vom Besitzer eingerichtete zweite Site.

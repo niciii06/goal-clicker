@@ -1,0 +1,250 @@
+[
+ {
+  "run": 1,
+  "build": "A",
+  "scenario": "cold",
+  "ready": 5027,
+  "kibAtReady": 778,
+  "kibTotal": 1073,
+  "requests": 20,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 1,
+  "build": "S",
+  "scenario": "cold",
+  "ready": 5015,
+  "kibAtReady": 795,
+  "kibTotal": 1074,
+  "requests": 22,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 1,
+  "build": "A",
+  "scenario": "return",
+  "ready": 3802,
+  "kibAtReady": 552,
+  "kibTotal": 552,
+  "requests": 4,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 16
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 1,
+  "build": "S",
+  "scenario": "return",
+  "ready": 4085,
+  "kibAtReady": 633,
+  "kibTotal": 633,
+  "requests": 11,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 18
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 2,
+  "build": "S",
+  "scenario": "cold",
+  "ready": 4927,
+  "kibAtReady": 785,
+  "kibTotal": 1074,
+  "requests": 22,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 2,
+  "build": "A",
+  "scenario": "cold",
+  "ready": 5046,
+  "kibAtReady": 778,
+  "kibTotal": 1073,
+  "requests": 20,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 2,
+  "build": "S",
+  "scenario": "return",
+  "ready": 4115,
+  "kibAtReady": 633,
+  "kibTotal": 633,
+  "requests": 12,
+  "notModified": 1,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 18
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 2,
+  "build": "A",
+  "scenario": "return",
+  "ready": 3890,
+  "kibAtReady": 552,
+  "kibTotal": 552,
+  "requests": 4,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 16
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 3,
+  "build": "A",
+  "scenario": "cold",
+  "ready": 4932,
+  "kibAtReady": 778,
+  "kibTotal": 1073,
+  "requests": 20,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 3,
+  "build": "S",
+  "scenario": "cold",
+  "ready": 4972,
+  "kibAtReady": 785,
+  "kibTotal": 1074,
+  "requests": 22,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 3,
+  "build": "A",
+  "scenario": "return",
+  "ready": 3837,
+  "kibAtReady": 552,
+  "kibTotal": 552,
+  "requests": 4,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 16
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 3,
+  "build": "S",
+  "scenario": "return",
+  "ready": 4076,
+  "kibAtReady": 633,
+  "kibTotal": 633,
+  "requests": 11,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 18
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 4,
+  "build": "S",
+  "scenario": "cold",
+  "ready": 4959,
+  "kibAtReady": 795,
+  "kibTotal": 1074,
+  "requests": 22,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 4,
+  "build": "A",
+  "scenario": "cold",
+  "ready": 4899,
+  "kibAtReady": 778,
+  "kibTotal": 1073,
+  "requests": 20,
+  "notModified": 2,
+  "controlled": true,
+  "warm": null,
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 4,
+  "build": "S",
+  "scenario": "return",
+  "ready": 4096,
+  "kibAtReady": 633,
+  "kibTotal": 633,
+  "requests": 12,
+  "notModified": 1,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 18
+  },
+  "errors": [],
+  "external": 0
+ },
+ {
+  "run": 4,
+  "build": "A",
+  "scenario": "return",
+  "ready": 3788,
+  "kibAtReady": 552,
+  "kibTotal": 552,
+  "requests": 4,
+  "notModified": 0,
+  "controlled": true,
+  "warm": {
+   "controlled": true,
+   "cached": 16
+  },
+  "errors": [],
+  "external": 0
+ }
+]

@@ -10,7 +10,7 @@ import { chromium } from '/home/user/goal-clicker/node_modules/playwright-core/i
 
 const RUNS = Number(process.env.RUNS ?? 6);
 const NEWS = process.env.NEWS_ID;
-const V = { A: { front: 'http://127.0.0.1:8850', prev: 8830, cur: 8834 }, S: { front: 'http://127.0.0.1:8851', prev: 8831, cur: 8835 } };
+const V = { A: { front: 'http://127.0.0.1:8850', prev: Number(process.env.A_PREV ?? 8830), cur: Number(process.env.A_CUR ?? 8834) }, S: { front: 'http://127.0.0.1:8851', prev: Number(process.env.S_PREV ?? 8831), cur: Number(process.env.S_CUR ?? 8835) } };
 const PANEL = '.app-shell.section-cup .cup-panel';
 const get = (url) => fetch(url).then((r) => r.text());
 
