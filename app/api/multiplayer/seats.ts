@@ -116,11 +116,12 @@ export function seatInactive(room: AnyRoomRow, role: CoopRole, now: number, stat
   return lastActive > 0 && now - lastActive >= SEAT_INACTIVE_MS;
 }
 
-type SeatColumns = { playerId: string | null; name: string | null; lastSeenAt: string | null; goals: number; clicks: number };
+// last_seen_at is NOT NULL with the default '' in every seat column; an empty seat holds '', never null.
+type SeatColumns = { playerId: string | null; name: string | null; lastSeenAt: string; goals: number; clicks: number };
 
 function seatValues(room: AnyRoomRow, role: CoopRole): SeatColumns {
   const seat = getRoomPlayer(room, role);
-  return { playerId: seat.playerId ?? null, name: seat.name ?? null, lastSeenAt: seat.lastSeenAt ?? null, goals: seat.goals, clicks: seat.clicks };
+  return { playerId: seat.playerId ?? null, name: seat.name ?? null, lastSeenAt: seat.lastSeenAt ?? "", goals: seat.goals, clicks: seat.clicks };
 }
 
 function seatUpdate(role: CoopRole, seat: SeatColumns): CoopRoomUpdate {
@@ -133,7 +134,7 @@ function seatUpdate(role: CoopRole, seat: SeatColumns): CoopRoomUpdate {
   } as CoopRoomUpdate;
 }
 
-const EMPTY_SEAT: SeatColumns = { playerId: null, name: null, lastSeenAt: null, goals: 0, clicks: 0 };
+const EMPTY_SEAT: SeatColumns = { playerId: null, name: null, lastSeenAt: "", goals: 0, clicks: 0 };
 
 /** The member who takes over the host seat: the one active most recently (never the host itself). */
 export function hostSuccessor(room: AnyRoomRow, state = readClickState(room), except?: CoopRole) {
