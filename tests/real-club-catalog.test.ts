@@ -604,7 +604,7 @@ const NAU_PITCH: [number, number][] = [[47.4220603, 7.5076207], [47.4220203, 7.5
 const STERNENFELD_A: [number, number][] = [[47.5537339, 7.6311988], [47.5537041, 7.6320978], [47.5528015, 7.6320289], [47.552835, 7.6311299]];
 // FC Therwil (Basel, Liga 12): FVNWS home match 143053 (3. Liga, group 1) on Känelboden, field 1. The page of FFC Therwil on the shared facility lists Känelboden as a natural grass pitch of 100 x 64 m and a separate artificial pitch of 90 x 48 m.
 // OSM way 113208555 (grass, 106 x 73 m outline including the run-off) is the natural pitch, way 113202580 (artificial turf, checked 2026-10-05) the other. The playing lines in the 2023 orthophoto measure about 99.7 x 63.2 m, matching 100 x 64 m.
-// The municipal zoning report names the Känelrain an access street (Erschliessungsstrasse); it ends at the junction with Stefanstrasse and Stutzweg (swissTLM3D 3 m road, hard surface, no restriction) about 180 m from the pitch. The route ends there, before any parking aisle; the Stutzweg leads on to the facility.
+// The municipal zoning report names the Känelrain an access street (Erschliessungsstrasse). The route ends on the unrestricted part (OSM way 24420768, swissTLM3D 3 m road, hard surface, no restriction) about 15 m before the junction with Stefanstrasse and Stutzweg, where the neighbouring Känelrain way 48359750 is tagged motorcar=no and motorcycle=no, and it reaches the point over Vogesenstrasse, Hochfeldweg and way 24420768 without a restricted way. The last segment of about 170 m to the pitch is an approximate straight map connector, not a road and not bus access.
 const KAENELBODEN_PITCH: [number, number][] = [[47.4934669, 7.5553284], [47.4926332, 7.5545935], [47.492307, 7.5554196], [47.4931225, 7.5561599]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
@@ -623,7 +623,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-4-2", name: "FC Röschenz", league: 12, oldName: "Dynamo Diegter Bach", polygon: FLUH_PLATZ1, length: [103, 107], width: [66, 70], end: [47.419283, 7.478746], endMetres: 100 },
   { city: "basel", id: "bs-4-1", name: "FC Laufen", league: 12, oldName: "Atletico Ergolz", polygon: NAU_PITCH, length: [110, 118], width: [66, 72], end: [47.421186, 7.507102], endMetres: 100 },
   { city: "basel", id: "bs-4-4", name: "FC Birsfelden", league: 12, oldName: "Racing Blauen", polygon: STERNENFELD_A, length: [98, 103], width: [66, 70], end: [47.5541, 7.63076], endMetres: 150 },
-  { city: "basel", id: "bs-4-5", name: "FC Therwil", league: 12, oldName: "Olympia Gempen Geissen", polygon: KAENELBODEN_PITCH, length: [104, 110], width: [70, 75], end: [47.4943, 7.55679], endMetres: 220 },
+  { city: "basel", id: "bs-4-5", name: "FC Therwil", league: 12, oldName: "Olympia Gempen Geissen", polygon: KAENELBODEN_PITCH, length: [104, 110], width: [70, 75], end: [47.4942296, 7.5569583], endMetres: 220 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 
