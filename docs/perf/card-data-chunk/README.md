@@ -188,7 +188,7 @@ Spielchunk (rund 291 KiB) und kleine Hüllenchunks; bei main der ganze Spielchun
 
 ### Gegenbeispiele mit geänderten Spielerdaten (synthetisch)
 
-Die Spielerdaten wurden seit dem ersten Commit nie geändert, es gibt also kein echtes Release dafür. Deshalb ein
+In allen geprüften historischen Releases seit dem ersten Commit waren die Spielerdaten unverändert, es gibt also kein echtes Release dafür (künftige Datenänderungen sind möglich). Deshalb ein
 Wegwerf Build mit einer geänderten Wertung (`synthetic-data-change.diff`, eine Zeile in `fc27-ratings.ts`):
 
 | Release | Rückkehr, Δ Kandidat − main | KiB bis bereit (main / Kandidat) | Kalt, Δ Median |
