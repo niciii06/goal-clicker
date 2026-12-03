@@ -44,7 +44,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 3, 13: 4, 14: 2 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 12: 2, 13: 4, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -598,6 +598,10 @@ const FLUH_PLATZ1: [number, number][] = [[47.419692, 7.478087], [47.4189305, 7.4
 // The City of Laufen confirms the main field next to the outdoor pool and the ice rink and public parking on the Schliffweg. OSM way 162564902 (leisure=pitch, soccer) is the only pitch at that spot; its mapped outline (about 114 x 70 m) includes the run-off around the playing lines (about 103 x 65 m).
 // The route ends on the Schliffweg south of the pitch (swissTLM3D 4 m road, hard surface, no restriction), not on the clubhouse car park aisle (OSM service way 1355641252) north of it, which is not proven public.
 const NAU_PITCH: [number, number][] = [[47.4220603, 7.5076207], [47.4220203, 7.5072981], [47.4219308, 7.5065776], [47.421876, 7.5061367], [47.4212572, 7.5063047], [47.4214417, 7.5077887]];
+// FC Birsfelden (Basel, Liga 12): FVNWS home match 147017 against FC Amicitia Riehen (3. Liga, group 2) at Sternenfeld, field A. The municipal regulation (par. 31 para. 3 lit. a) names A the natural grass main field and B the artificial one; par. 21 forbids motor vehicles inside the grounds.
+// The municipality links the location 47.5532873, 7.6315950, inside the central natural grass OSM way 546831309 (68 x 100 m). The playing lines in the 2015, 2021 and 2023 orthophotos measure about 99.7 x 67.5 m, matching the mapped outline.
+// The route ends on the public Rebackerstrasse (OSM way 143768880, residential, zone 30, parking lanes, swissTLM3D hard surface without restriction) outside the grounds, not on the paved Sportplatz lot or inside the area.
+const STERNENFELD_A: [number, number][] = [[47.5537339, 7.6311988], [47.5537041, 7.6320978], [47.5528015, 7.6320289], [47.552835, 7.6311299]];
 const REGIONAL_REPLACED = [
   { city: "zurich", id: "zh-3-6", name: "FC Seefeld ZH", league: 13, oldName: "Sporting Seebach Frösche", polygon: LENGG_PITCH, length: [105, 115], width: [66, 75], end: [47.348989, 8.570622], endMetres: 60 },
   { city: "basel", id: "bs-7-1", name: "FC Black Stars", league: 9, oldName: "Inter Gondel Reigoldswil", polygon: BUSCHWEILER_PITCH, length: [100, 112], width: [64, 74], end: [47.559355, 7.563063], endMetres: 60 },
@@ -614,6 +618,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-2-3", name: "FC Reinach", league: 14, oldName: "Dynamo Waggis", polygon: FIECHTEN_PLATZ1, length: [104, 108], width: [69, 72], end: [47.48474, 7.58746], endMetres: 100 },
   { city: "basel", id: "bs-4-2", name: "FC Röschenz", league: 12, oldName: "Dynamo Diegter Bach", polygon: FLUH_PLATZ1, length: [103, 107], width: [66, 70], end: [47.419283, 7.478746], endMetres: 100 },
   { city: "basel", id: "bs-4-1", name: "FC Laufen", league: 12, oldName: "Atletico Ergolz", polygon: NAU_PITCH, length: [110, 118], width: [66, 72], end: [47.421186, 7.507102], endMetres: 100 },
+  { city: "basel", id: "bs-4-4", name: "FC Birsfelden", league: 12, oldName: "Racing Blauen", polygon: STERNENFELD_A, length: [98, 103], width: [66, 70], end: [47.5541, 7.63076], endMetres: 150 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 

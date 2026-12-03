@@ -1027,15 +1027,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Seichel",
-       "osm": "way/283141521",
-       "lat": 47.39387,
-       "lon": 7.63152,
-       "municipality": "Nunningen",
-       "canton": "SO",
+       "name": "Sportplatz Sternenfeld, Feld A",
+       "osm": "way/546831309",
+       "lat": 47.55326,
+       "lon": 7.63154,
+       "municipality": "Birsfelden",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 19.02
+      "distanceKm": 1.32,
+      "real": {
+       "name": "FC Birsfelden",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?ln=&lng=1&oid=8&tg=4361294&v=0",
+       "quote": "FC Birsfelden (3. Liga, Gruppe 2): Meisterschaftsspiel 147017 gegen FC Amicitia Riehen auf Sternenfeld, Feld A (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar, die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle). Das Benutzungsreglement der Gemeinde (§31 Abs. 3 lit. a) nennt Feld A das Naturrasen Hauptspielfeld und Feld B das Kunstrasenfeld; §21 verbietet Motorfahrzeuge im Areal. Die Gemeinde verlinkt den Standort 47.5532873, 7.6315950 innerhalb des zentralen Naturrasenfeldes OSM way 546831309. Die Spielfeldlinien (Orthofotos 2015, 2021, 2023) messen rund 100 x 68 m und decken sich mit dem kartierten Umriss.",
+       "place": "https://lex.birsfelden.ch/api/de/versions/190/pdf_file#page=8",
+       "replaces": {
+        "name": "Sportplatz Seichel",
+        "osm": "way/283141521",
+        "lat": 47.39387,
+        "lon": 7.63152
+       }
+      }
      },
      {
       "ground": {
