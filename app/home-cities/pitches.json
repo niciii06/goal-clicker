@@ -1051,15 +1051,27 @@
      },
      {
       "ground": {
-       "name": "Sportanlage Buenacher",
-       "osm": "relation/4472843",
-       "lat": 47.56343,
-       "lon": 7.89598,
-       "municipality": "Wallbach",
-       "canton": "AG",
+       "name": "Sportanlage Känelboden, Hauptfeld",
+       "osm": "way/113208555",
+       "lat": 47.49288,
+       "lon": 7.55537,
+       "municipality": "Therwil",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 20.1
+      "distanceKm": 9.7,
+      "real": {
+       "name": "FC Therwil",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&oid=8&tg=4357320&v=412",
+       "quote": "FC Therwil 1 (3. Liga, Gruppe 1): Meisterschaftsspiel 143053 auf Känelboden, Feld 1 (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar, die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle). Die Seite des FFC Therwil (Sportanlage und Clubhaus) führt am Känelboden einen Naturrasen von 100 x 64 m und ein davon getrenntes Kunstrasenfeld von 90 x 48 m. In OSM ist der Naturrasen way 113208555, das Kunstrasenfeld way 113202580. Im Orthofoto (2023) messen die Spielfeldlinien des Naturrasens rund 99,7 x 63,2 m, der kartierte Umriss (rund 108 x 73 m) enthält den Auslauf.",
+       "place": "https://ffctherwil.ch/fussball/sportanlage-clubhaus.html",
+       "replaces": {
+        "name": "Sportanlage Buenacher",
+        "osm": "relation/4472843",
+        "lat": 47.56343,
+        "lon": 7.89598
+       }
+      }
      },
      {
       "ground": {

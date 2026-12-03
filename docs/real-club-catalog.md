@@ -36,7 +36,7 @@ Pro Welt 89 Clubs, 15 Ligen. Fiktiv und zu ersetzen:
 |---|---|---|---|
 | Bern | 0 | 0 fiktiv, 42 echt (Heimberg, Stettlen 08, Oberdiessbach, Grosshöchstetten-Schlosswil, Goldstern, Orpund Safnern, Ittigen ersetzt, siehe unten) | 0 |
 | Zürich | 0 | 37 fiktiv, 5 echt (FC Oerlikon/Polizei ZH, FC Seefeld ZH, FC Wiedikon ZH, FC Urdorf, FC Richterswil) | 37 |
-| Basel | 0 | 29 fiktiv, 13 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz, FC Laufen, FC Birsfelden) | 29 |
+| Basel | 0 | 28 fiktiv, 14 echt (FC Amicitia Riehen, FC Pratteln, SC Dornach, FC Black Stars, SV Muttenz, FC Allschwil, SC Binningen, FC Liestal, FC Aesch, FC Reinach, FC Röschenz, FC Laufen, FC Birsfelden, FC Therwil) | 28 |
 | Genève | 0 | 37 fiktiv, 5 echt (Signal FC Bernex-Confignon, Meyrin FC, Lancy FC, FC Vernier, FC Veyrier Sports) | 37 |
 
 **Gemeinsame Plätze (wirken in allen vier Welten, deshalb zuerst):** ~~`extra-4-fc-alpenfestung`~~ (ersetzt durch Yverdon Sport FC), ~~`extra-5-fc-gotthard-murmeltiere`~~ (ersetzt durch FC Wil 1900), ~~`extra-6-fc-l-man-mouettes`~~ (ersetzt durch FC Rapperswil-Jona), ~~`extra-7-fc-z-risee-b-tler`~~ (ersetzt durch FC Locarno). Ihre Spielorte sind geliehene geprüfte Plätze anderer Clubs der Liga.
@@ -442,6 +442,20 @@ Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot `bs-4-4` bleibt m
 | Stärke | Der Slot in Liga 12 passt zu den übrigen 3. Liga Vereinen (FC Laufen, FC Röschenz, FC Pratteln). Der Gegner FC Amicitia Riehen steht im Katalog in Liga 14; das ist ein offener Punkt der älteren Einträge und wird hier nicht geändert. |
 
 **Grenzen:** Spiel nur über die Koordination, nicht selbst abgerufen. Dass der Sportplatz Parkplatz öffentlich nutzbar ist, ist nicht amtlich belegt; belegt ist nur die öffentliche Strasse. Befahrbarkeit für Reisebusse nicht belegt.
+
+## FC Therwil (Basel, Liga 12, `bs-4-5`)
+
+**Status: Kandidat mit weitergegebenem Primärbeleg (FVNWS Heimspiel); keine Freigabe zum Release.**
+
+Der Verein fehlte in allen Welten (Duplikatprüfung). Der Slot `bs-4-5` bleibt mit seiner ID erhalten, der fiktive «Olympia Gempen Geissen» bleibt als Alias auf dem alten Punkt (Sportanlage Buenacher, Wallbach) erreichbar. Distanz 9,70 km vom Basler Heimpunkt.
+
+| | FC Therwil |
+|---|---|
+| Beleg Heimspiel | Erste Mannschaft, 3. Liga Gruppe 1, Meisterschaftsspiel **143053** auf Känelboden, Feld 1 ([FVNWS](https://matchcenter.fvnws.ch/default.aspx?lng=1&oid=8&tg=4357320&v=412)). **Das Matchcenter war nicht abrufbar (nicht umgangen); die Angaben stammen aus der weitergegebenen Seite.** Die Liga ist ein datierter Spielbeleg, keine Aussage zur aktuellen Tabelle. |
+| Feld | Die Seite des Frauenclubs [FFC Therwil](https://ffctherwil.ch/fussball/sportanlage-clubhaus.html) (gemeinsame Anlage, abgerufen) führt am Känelboden einen **Naturrasen von 100 × 64 m** und ein davon getrenntes **Kunstrasenfeld von 90 × 48 m**; weitere Plätze (Känelmatt I und II, Mühleboden) liegen anderswo. In OSM ist der Naturrasen way 113208555 (Rasen, beleuchtet, Umriss rund 108 × 73 m), das Kunstrasenfeld way 113202580 (95 × 53 m Umriss). Im Orthofoto 2023 messen die Spielfeldlinien des Naturrasens (Eckbögen) rund **99,7 × 63,2 m** und stimmen mit den 100 × 64 m überein; der Umriss enthält den Auslauf. Dass Feld 1 der Naturrasen ist, folgt aus der Vereinsangabe, die Feldnummer selbst steht im nicht abrufbaren Anlagenverzeichnis. |
+| Anreise | Der Planungsbericht der Gemeinde ([Revision Zonenplanung, Seite 72 des PDF](https://www.therwil.ch/de/03_62025_Revision_ZPS_PLANUNGSBERICHT_Bereinigt_nach_kantVorpruefung_20250730.pdf#page=72)) nennt den **Känelrain** eine Erschliessungsstrasse; er stellt dort allerdings keinen ausdrücklichen Bezug zur Sportanlage her. Die Route endet bei 47.4943, 7.55679 am Ende des Känelrains (OSM `residential`, asphaltiert; swissTLM3D: 3 m Strasse, befestigt, ohne Beschränkung) an der Einmündung von Stefanstrasse und Stutzweg, rund 180 m vom Feldmittelpunkt, vor jeder Parkplatzgasse. Der Stutzweg (OSM `track`, asphaltiert) führt von dort zur Anlage. Die Route ist 14,8 km lang. |
+
+**Grenzen:** Spiel nur über die Koordination, nicht selbst abgerufen. Der Kantonsbeleg zum Parkieren an der Sportanlage (Sportamt, Strecke Birs und Birsigtal, Seite 4) war nicht abrufbar (404, nicht umgangen) und wird nicht verwendet. Der letzte Abschnitt vom Känelrain bis zum Feld (Stutzweg) ist amtlich nur als befestigte Strasse ohne Beschränkung belegt, nicht als öffentlich befahrbar. Befahrbarkeit für Reisebusse nicht belegt.
 
 ### Geprüft und nicht übernommen (Stand 3. Dezember 2026)
 
