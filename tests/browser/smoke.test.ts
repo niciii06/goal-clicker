@@ -1317,3 +1317,55 @@ for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['de'
     await page.close();
   });
 }
+
+// The purchase amount (x1 / x10 / x100 / MAX) is a named group of ordinary buttons with aria-pressed, exactly one pressed, saved as a setting and without buying anything.
+for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['de', 'en'] as const) for (const input of ['keyboard', 'touch'] as const) {
+  test(`purchase amount ${colorScheme} ${locale} ${input}: exactly one aria-pressed button, prices and quantities follow it without buying, the choice survives a reload`, async () => {
+    const now = Date.now();
+    const touch = input === 'touch';
+    const { page, problems } = await openWithSave(touch ? { width: 390, height: 844 } : { width: 1280, height: 900 }, save(richFeatures(now), now), colorScheme, true, touch);
+    await page.evaluate(([value, key]) => { localStorage.setItem('goalClickerLocaleV1', value); localStorage.removeItem(key); }, [locale, 'goal-clicker-purchase-mode']);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    const modes = ['1', '10', '100', 'max'];
+    const labels = ['x1', 'x10', 'x100', 'MAX'];
+    const groupName = locale === 'de' ? 'Kaufmenge' : 'Purchase amount';
+    const open = () => page.getByRole('group', { name: groupName, exact: true });
+    assert.equal(await open().count(), 1, 'one named amount group');
+    const buttons = () => open().getByRole('button');
+    assert.deepEqual(await buttons().allInnerTexts(), labels, 'the four amounts in order');
+    assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.getAttribute('type'))), ['button', 'button', 'button', 'button'], 'ordinary buttons');
+    const expectOne = async (index: number, label: string) => {
+      assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.getAttribute('aria-pressed'))), [0, 1, 2, 3].map((i) => (i === index ? 'true' : 'false')), `${label}: exactly one pressed, the others explicitly false`);
+      assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.classList.contains('active'))), [0, 1, 2, 3].map((i) => i === index), `${label}: the pressed button is the visibly active one`);
+      assert.equal(await open().getByRole('button', { pressed: true }).count(), 1, `${label}: the accessibility tree reports one pressed button`);
+      assert.equal(await open().getByRole('button', { name: labels[index], exact: true, pressed: true }).count(), 1, `${label}: it is ${labels[index]}`);
+      assert.equal(await page.evaluate(() => localStorage.getItem('goal-clicker-purchase-mode')), label === 'start' ? null : modes[index], `${label}: the saved setting (nothing is stored before the first choice)`);
+    };
+    const upgrades = () => page.evaluate((key) => JSON.stringify(JSON.parse(localStorage.getItem(key)!).upgrades), SAVE_KEY);
+    const row = () => page.locator('.shop-card .upgrade-item.affordable:not(.season-locked)').first().locator('.buy-button');
+    const readRow = async () => ({ text: (await row().innerText()).replace(/\s+/g, ' ').trim(), label: await row().locator('small').innerText() });
+    const press = async (index: number) => {
+      const button = buttons().nth(index);
+      if (touch) { await button.scrollIntoViewIfNeeded(); const box = (await button.boundingBox())!; assert.ok(box.width >= 44 && box.height >= 44, `touch target ${labels[index]} is ${box.width} x ${box.height}`); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); } else { await button.focus(); await page.keyboard.press(index % 2 === 0 ? 'Enter' : ' '); }
+      await page.waitForTimeout(250);
+    };
+    const upgradesBefore = await upgrades();
+    await expectOne(0, 'start');
+    const seen = [await readRow()];
+    for (const index of [1, 2, 3]) { await press(index); await expectOne(index, labels[index]); seen.push(await readRow()); }
+    assert.ok(seen[1].label.includes('x10') && seen[2].label.includes('x100') && seen[3].label.startsWith('MAX'), `the buy button names the amount: ${JSON.stringify(seen)}`);
+    assert.notEqual(seen[0].text, seen[1].text, 'the price or quantity changes between x1 and x10');
+    assert.equal(new Set(seen.map((entry) => entry.text)).size, 4, 'each amount shows its own price and quantity');
+    assert.equal(await upgrades(), upgradesBefore, 'choosing an amount buys nothing');
+    await press(1);
+    await expectOne(1, 'x10 again');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    await expectOne(1, 'after a reload');
+    assert.deepEqual(await readRow(), seen[1], 'the row shows x10 again after the reload');
+    assert.equal(await upgrades(), upgradesBefore, 'still nothing bought');
+    assert.deepEqual(problems, [], 'no page errors');
+    await page.close();
+  });
+}
