@@ -79,3 +79,47 @@ for (const [label, width, height, touch] of [['desktop 1280', 1280, 900, false],
     await context.close();
   });
 }
+
+/** The match paused by an own player's injury: the state app/feature-data.ts leaves (matchPaused, status editing, lastInjury). */
+function injuryPause() {
+  const f = match(true, 600, 30000), id = f.starXI.lineupIds[5]!, player = STAR_XI_PLAYERS.find((p) => p.id === id)!;
+  const injury = { id: 'focus-test-injury', playerId: id, player: player.name, team: 'home', reason: 'Zerrung', matches: 1, minute: Math.max(1, Math.ceil(f.cup.simulation!.time / 60)), createdAt: f.cup.lastTickAt, homeScore: f.cup.homeScore, awayScore: f.cup.awayScore };
+  f.cup.lastInjury = injury as GameFeatures['cup']['lastInjury']; f.cup.injuryEvents = [...(f.cup.injuryEvents ?? []), injury as NonNullable<GameFeatures['cup']['lastInjury']>];
+  return f;
+}
+const firstEditorAction = (page: Page) => page.evaluate(() => { const first = document.querySelector('.gc-squad-substitutions button'); return Boolean(first) && document.activeElement === first; });
+
+// An injury opens the editor by itself. Using "Wechsel" while it is open (Tab and Enter, or a tap) must bring the focus back
+// to the editor's first action, and Escape or Schliessen must then hand it to "Wechsel" (CI run 47243012267).
+for (const [label, width, height, touch] of [['desktop 1280', 1280, 900, false], ['phone 390', 390, 844, true]] as const) {
+  for (const way of ['Escape', 'Schliessen'] as const) {
+    test(`injury editor already open: Wechsel focuses its first action, ${way} gives the focus back to Wechsel (${label})`, async () => {
+      const { context, page } = await open(width, height, injuryPause());
+      const editor = page.getByRole('region', { name: 'Verletzung: Wechsel' });
+      await editor.waitFor();
+      const trigger = page.getByRole('button', { name: 'Wechsel', exact: true });
+      if (touch) await trigger.tap();
+      else {
+        // Reach "Wechsel" with the keyboard in the natural order (it comes before the editor), then press Enter.
+        for (let i = 0; i < 12 && (await focusInfo(page)).name !== 'Wechsel'; i++) await page.keyboard.press('Shift+Tab');
+        const reached = await focusInfo(page);
+        assert.ok(reached.name === 'Wechsel' && reached.tag === 'button' && !reached.inEditor, `${label}/${way}: Shift+Tab reaches Wechsel (${JSON.stringify(reached)})`);
+        await page.keyboard.press('Enter');
+      }
+      await page.waitForFunction(() => Boolean(document.activeElement?.closest('.gc-squad-substitutions')), undefined, { timeout: 3000 }).catch(() => undefined);
+      const inside = await focusInfo(page);
+      assert.equal(inside.inEditor, true, `${label}/${way}: Wechsel puts the focus into the open editor (${JSON.stringify(inside)})`);
+      assert.equal(await firstEditorAction(page), true, `${label}/${way}: the focus is on the editor's first action (${JSON.stringify(inside)})`);
+      assert.equal(await page.locator('.gc-squad-substitutions').count(), 1, `${label}/${way}: still the one editor`);
+      assert.equal(await editor.count(), 1, `${label}/${way}: still the injury editor`);
+      if (way === 'Escape') await page.keyboard.press('Escape');
+      else if (touch) await page.getByRole('button', { name: 'Schliessen' }).tap();
+      else { await page.getByRole('button', { name: 'Schliessen' }).focus(); await page.keyboard.press('Enter'); }
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator('.gc-squad-substitutions').count(), 0, `${label}/${way}: the editor is closed`);
+      const back = await focusInfo(page);
+      assert.ok(back.tag === 'button' && back.name === 'Wechsel' && !back.inEditor, `${label}/${way}: the focus is back on Wechsel (${JSON.stringify(back)})`);
+      await context.close();
+    });
+  }
+}
