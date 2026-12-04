@@ -1263,6 +1263,16 @@ button { font: inherit; }
   .top-actions .icon-button { width: 40px; height: 40px; }
   .header-goals { order: 3; width: 100%; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); }
 }
+/* Short touch landscape phones and small tablets (541 to 860 px): the centred balance chip lay on top of the brand and of the sign in / account button, so a tap hit the chip.
+   Here the chip takes its own centred row below the brand and the actions (the same arrangement as on narrow phones) instead of floating over them. */
+@media (min-width: 541px) and (max-width: 860px) {
+  .topbar { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
+  .header-goals { position: static; order: 3; flex: 0 0 100%; width: max-content; max-width: 100%; margin-inline: auto; justify-content: center; transform: none; }
+}
+@media (min-width: 541px) and (max-width: 860px) and (max-height: 480px) {
+  .topbar { gap: var(--space-1) var(--space-3); }
+  .header-goals { padding-block: var(--space-1); }
+}
 /* Segmented controls (iOS style): game mode, sub sections and shop filters. */
 .mode-switch, .feature-tabs > div, .shop-tabs { display: flex; gap: 2px; padding: 2px; border: 0; border-radius: 10px; background: var(--fill); box-shadow: none; }
 .feature-tabs { margin: 0 0 var(--space-3); border-bottom: 0; }
