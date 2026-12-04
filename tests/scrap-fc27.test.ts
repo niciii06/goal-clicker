@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import source from '../app/fc27-india-source.json';
 import { FC27_INDIA_PROFILES, SCRAP_RATING_GROUPS, drawScrapPlayer } from '../app/scrap-pack.ts';
-import { SCRAP_PLAYERS, STAR_PACKS, STAR_XI_PLAYERS, STAR_FORMATIONS, addStarXIPlayer, initialGameFeatures, normalizeGameFeatures, openStarPack, canStarXIPlayerPlayPosition, setBestStarXI, getStarXISelection, beginSeasonCupMatch, advanceCupMatch, getStarXIRating } from '../app/feature-data.ts';
+import { SCRAP_PACK_PLAYERS, SCRAP_PLAYERS, STAR_PACKS, STAR_XI_PLAYERS, STAR_FORMATIONS, addStarXIPlayer, initialGameFeatures, normalizeGameFeatures, openStarPack, canStarXIPlayerPlayPosition, setBestStarXI, getStarXISelection, beginSeasonCupMatch, advanceCupMatch, getStarXIRating } from '../app/feature-data.ts';
 import { emptyPlayerStats, getCareerCard, getPlayerMilestones, getAlbumGroups, normalizeCareerState } from '../app/career-data.ts';
 function random(seed=71) { return () => ((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296); }
 test('complete official source: all IDs, original ratings, names, positions, attributes and unique catalogue entries',()=>{
@@ -54,6 +54,18 @@ test('every player is reachable at deterministic group/player quantiles; empty g
  assert.ok(Math.abs(low-10000*0.35/0.5)<200);
  assert.equal(drawScrapPlayer([{rating:65}],()=>0).rating,65);
  assert.throws(()=>drawScrapPlayer([],()=>0));assert.throws(()=>drawScrapPlayer([{rating:70}],()=>0));assert.throws(()=>drawScrapPlayer([{rating:50}],()=>0));
+});
+test('scrap cards keep the profile order, their ids and are the same objects in the card list and the pack',()=>{
+ assert.deepEqual(SCRAP_PLAYERS.map(p=>p.sourceId),FC27_INDIA_PROFILES.map(p=>p.sourceId));
+ // No earlier card shares a scrap source id: every scrap card keeps its own id, price and accent (saves store these ids).
+ for(const card of SCRAP_PLAYERS){
+  assert.equal(card.id,`scrap-ea-${card.sourceId}`);
+  assert.equal(card.price,Math.round(5000*1.28**(card.rating-70)));assert.equal(card.accent,'#8b8177');
+ }
+ const tail=STAR_XI_PLAYERS.slice(-SCRAP_PLAYERS.length);
+ assert.ok(SCRAP_PLAYERS.every((card,i)=>tail[i]===card),'the card list ends with the scrap card objects themselves');
+ assert.equal(new Set(STAR_XI_PLAYERS.map(p=>p.id)).size,STAR_XI_PLAYERS.length);
+ assert.ok(SCRAP_PACK_PLAYERS.length>0&&SCRAP_PACK_PLAYERS.every(card=>SCRAP_PLAYERS.includes(card)));
 });
 test('all new cards survive saves, play original positions, receive milestones/upgrades and count in collections',()=>{
  for(const card of SCRAP_PLAYERS){
