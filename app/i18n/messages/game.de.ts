@@ -1833,6 +1833,7 @@ export const gameDe = {
   "shop.buyAmount": "Kaufmenge",
   "shop.buyAmountCaps": "KAUFMENGE",
   "shop.buyCount": "x{count} kaufen",
+  "shop.filter": "Shop Filter",
   "shop.growsEachSeason": "Saison für Saison wächst dein Club",
   "shop.levels": "AUSBAUSTUFEN",
   "shop.liveUpgrades": "Live Match · Upgrades bleiben kaufbar",

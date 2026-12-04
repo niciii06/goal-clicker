@@ -1832,6 +1832,7 @@ export const gameEn = {
   "shop.buyAmount": "Purchase amount",
   "shop.buyAmountCaps": "PURCHASE AMOUNT",
   "shop.buyCount": "Buy x{count}",
+  "shop.filter": "Shop filter",
   "shop.growsEachSeason": "Your club grows season by season",
   "shop.levels": "UPGRADE LEVELS",
   "shop.liveUpgrades": "Live match · upgrades can still be bought",
