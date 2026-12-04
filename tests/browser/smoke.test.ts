@@ -7,13 +7,15 @@ import { existsSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
-import { SEASON_MODE_MATCHES_PER_SEASON, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
+import { SEASON_MODE_MATCHES_PER_SEASON, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
 import type { GameFeatures } from '../../app/feature-data.ts';
 import { getPlayerMilestones, prepareCareerMatch } from '../../app/career-data.ts';
 import { ALBUM_MILESTONES_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
 import { createJourney, fixtureFor } from '../../app/travel-data.ts';
 import { TUTORIAL_INTRO_PAGES } from '../../app/tutorial.ts';
 import { WHATS_NEW } from '../../app/whats-new.ts';
+import { UPGRADES } from '../../app/game/upgrades.ts';
+import { getShopReachedLeague, getUpgradeUnlockLeague, isLeagueContentUnlocked } from '../../app/season-progression.ts';
 
 const PORT = Number(process.env.SMOKE_PORT ?? 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -905,6 +907,15 @@ test('Prestige opens from the Hall of Fame despite an incomplete squad, cancels 
     assert.ok(specials.every((id) => ownedSpecials.includes(id)));
     assert.deepEqual([...after.features.starXI.ownedIds].sort(), [...ownedSpecials, keep].sort());
     assert.match(await page.locator('.header-goals').innerText(), /Prestige 1 ·\s*\+10 % Tore/);
+    // Club Office: exactly the same upgrades open and locked as in a fresh game in Liga 15.
+    const freshLeague = getShopReachedLeague(0, normalizeGameFeatures(initialGameFeatures(now)).seasonMode);
+    const freshLocked = UPGRADES.filter((upgrade) => !isLeagueContentUnlocked(getUpgradeUnlockLeague(upgrade.id), freshLeague)).map((upgrade) => upgrade.name).sort();
+    assert.ok(freshLocked.length > 0 && freshLocked.length < UPGRADES.length, 'a fresh game has open and locked upgrades');
+    assert.ok(await openTab(page, 'Home'));
+    const office = page.locator('.shop-card');
+    await office.getByRole('tab', { name: 'Alle', exact: true }).click();
+    assert.equal(await office.locator('.upgrade-item').count(), UPGRADES.length, `${viewport.name}: every Club Office upgrade listed`);
+    assert.deepEqual((await office.locator('.upgrade-item.season-locked .upgrade-copy strong').allInnerTexts()).sort(), freshLocked, `${viewport.name}: Club Office locked like a fresh game in Liga 15`);
     // A card that left the squad is still in the album, marked as not in the squad.
     const removedName = STAR_XI_PLAYERS.find((player) => player.id === removed)!.name;
     await openTab(page, 'Packs & Album');
