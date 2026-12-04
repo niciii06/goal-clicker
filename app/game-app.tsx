@@ -72,7 +72,7 @@ import { exportCurrentSave, SaveFileControls } from "./save-file-controls";
 import { MATCH_RAN_WHILE_AWAY, matchRanWhileAway, missedMatchCaughtUp, summarizeMissedMatch } from "./match-missed";
 import { claimWeeklyGoal, ensureWeeklyGoals, notePackOpened, weeklyGoalsNeedUpdate } from "./weekly-goals";
 import { WeeklyGoalsPanel } from "./weekly-goals-panel";
-import { appBadgeCount, claimableAlbumGroups, getOpenActions, returnSummary, sectionBadges, statusTitle } from "./qol/status";
+import { appBadgeCount, claimableAlbumGroupsOf, getOpenActions, returnSummary, sectionBadges, statusTitle } from "./qol/status";
 import type { OpenAction } from "./qol/status";
 import { NextStepsStrip } from "./qol/next-steps";
 import { SavingsGoalBar, UpgradeHints } from "./qol/shop-hints";
@@ -957,7 +957,10 @@ export function App() {
   const isMiniGameOnCooldown = (id: MiniGameId) => displayGame.miniGameCooldowns[id] > countdownNow;
   const miniGameCooldownLabel = (id: MiniGameId, availableLabel: string) => isMiniGameOnCooldown(id) ? t("logic.readyIn", { time: formatCountdown(displayGame.miniGameCooldowns[id], countdownNow) }) : availableLabel;
   // Open actions (app/qol/status.ts): tab title, navigation dots, "Nächste Schritte", app badge and local notices.
-  const albumClaimableCount = useMemo(() => claimableAlbumGroups(displayGame.features).length, [displayGame.features]);
+  // Only the collection, the claimed rewards and the owned cards count; a match tick replaces features but not these lists.
+  const { collectedIds: albumCollectedIds, claimedAlbumRewards: albumClaimedRewards } = displayGame.features.career;
+  const albumOwnedIds = displayGame.features.starXI.ownedIds;
+  const albumClaimableCount = useMemo(() => claimableAlbumGroupsOf(albumCollectedIds, albumClaimedRewards, albumOwnedIds).length, [albumCollectedIds, albumClaimedRewards, albumOwnedIds]);
   const openActions = useMemo(() => hydrated ? getOpenActions({ features: displayGame.features, now: countdownNow, coop: isCoopLive, minigameWins: displayGame.minigameWins, miniGameCooldowns: displayGame.miniGameCooldowns, travelNow: getTravelTime(), albumClaimable: albumClaimableCount }) : [], [hydrated, displayGame.features, countdownNow, isCoopLive, displayGame.minigameWins, displayGame.miniGameCooldowns, albumClaimableCount]);
   const navBadges = sectionBadges(openActions);
   const pageTitle = statusTitle(localizeText(TAB_TITLES[featureTab]), displayGame.features, countdownNow, openActions);
