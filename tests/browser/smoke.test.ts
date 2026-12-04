@@ -1128,6 +1128,48 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
+// The "Prestige bereit" pill in the header was 110 x 22.5 px. On a touch phone its tap area is 44 px high (a transparent
+// border around the unchanged pill), light and dark, German and English, on the narrowest phone (320 px) and a normal one,
+// without overlap, without leaving the screen and without growing the header; with a mouse it stays the compact pill.
+const PRESTIGE_READY = (now: number) => { const f = richFeatures(now); f.seasonMode = { ...f.seasonMode, division: 15, highestDivision: 15, hallOfFame: true, prestigeCount: 0 }; return f; };
+const PILL = `(() => {
+  const e = document.querySelector('.header-prestige-ready'); if (!e) return null;
+  const r = e.getBoundingClientRect(), s = getComputedStyle(e), box = document.querySelector('.header-goals').getBoundingClientRect();
+  const topbar = document.querySelector('header.topbar');
+  const others = [...topbar.querySelectorAll('button, a[href], input, select')].filter((o) => o !== e && !e.contains(o)).filter((o) => { const q = o.getBoundingClientRect(); return q.width > 0 && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1; }).map((o) => o.tagName.toLowerCase() + '.' + (o.getAttribute('class') || ''));
+  const visual = { h: r.height - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth), w: r.width - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) };
+  return { w: r.width, h: r.height, left: r.left, right: r.right, visualH: visual.h, visualW: visual.w, goalsH: box.height, goalsTop: box.top, overflow: document.documentElement.scrollWidth - innerWidth, others, text: e.textContent.trim(), width: innerWidth };
+})()`;
+test('touch targets: the Prestige ready pill has a 44 px tap area on a phone and keeps its compact look', async () => {
+  const failures: string[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) for (const width of [320, 390]) for (const locale of ['de', 'en']) {
+    const now = Date.now();
+    const { page, problems } = await openWithSave({ width, height: 844 }, save(PRESTIGE_READY(now), now), colorScheme, true, true);
+    await page.evaluate((value) => localStorage.setItem('goalClickerLocaleV1', value), locale);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.header-prestige-ready').waitFor({ timeout: 10000 });
+    const label = `${width} px ${locale} ${colorScheme}`;
+    const pill = (await page.evaluate(PILL)) as { w: number; h: number; left: number; right: number; visualH: number; visualW: number; goalsH: number; overflow: number; others: string[]; text: string; width: number };
+    if (pill.w < 44 || pill.h < 44) failures.push(`${label}: tap area ${pill.w} x ${pill.h}`);
+    if (pill.left < 0 || pill.right > pill.width) failures.push(`${label}: pill leaves the screen (${pill.left} to ${pill.right})`);
+    if (pill.visualH > 30) failures.push(`${label}: the visible pill grew to ${pill.visualH} px`);
+    if (pill.overflow > 0) failures.push(`${label}: sideways scrolling ${pill.overflow} px`);
+    if (pill.others.length) failures.push(`${label}: overlaps ${pill.others.join(', ')}`);
+    if (!/Prestige/.test(pill.text)) failures.push(`${label}: unexpected text "${pill.text}"`);
+    assert.deepEqual(problems.filter((problem) => !problem.includes('/api/travel')), []);
+    await page.close();
+  }
+  assert.deepEqual(failures, []);
+  // With a mouse nothing changes: the compact pill, no transparent border.
+  const now = Date.now();
+  const { page } = await openWithSave({ width: 1280, height: 900 }, save(PRESTIGE_READY(now), now));
+  await page.locator('.header-prestige-ready').waitFor({ timeout: 10000 });
+  assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), false);
+  const compact = (await page.evaluate(PILL)) as { h: number; visualH: number };
+  assert.ok(compact.h < 30 && compact.h === compact.visualH, `the pill keeps its compact height with a mouse (${compact.h} px)`);
+  await page.close();
+});
+
 // Automatic audit of every visible button on the covered screens (and one dialog) on a touch phone. A new or changed button
 // that is smaller than 44 x 44 fails here unless it is listed below with a reason. The list is the only place to excuse a button.
 const BUTTON_SELECTOR = 'button, summary, [role="button"], [role="tab"], [role="switch"]';
