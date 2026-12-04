@@ -1465,6 +1465,8 @@ button { font: inherit; }
   .top-actions .icon-button { width: 44px; height: 44px; }
   .layout-order-controls button { min-width: 44px; min-height: 44px; }
   .mini-game-close { width: 44px; height: 44px; }
+  /* Schliessen in the account and guest sign in dialogs: a 44 px box with the same centre and the same 32 px round fill as before (top 10 + 16, right 12 + 16); the box itself is a rounded square so the whole 44 px is hit. */
+  .account-dialog-close { top: 4px; right: 6px; width: var(--tap); height: var(--tap); border-radius: 8px; background: radial-gradient(circle at center, var(--surface-soft) 15.5px, transparent 16px); }
 }
 /* Screen reader only status region for announcements. */
 .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
