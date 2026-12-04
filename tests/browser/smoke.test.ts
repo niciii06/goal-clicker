@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
-import { SEASON_MODE_MATCHES_PER_SEASON, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
+import { SEASON_MODE_MATCHES_PER_SEASON, SPECIAL_CARD_PACK, STAR_PACKS, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
 import type { GameFeatures } from '../../app/feature-data.ts';
 import { getPlayerMilestones, prepareCareerMatch } from '../../app/career-data.ts';
 import { ALBUM_MILESTONES_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
@@ -15,7 +15,11 @@ import { createJourney, fixtureFor } from '../../app/travel-data.ts';
 import { TUTORIAL_INTRO_PAGES } from '../../app/tutorial.ts';
 import { WHATS_NEW } from '../../app/whats-new.ts';
 import { UPGRADES } from '../../app/game/upgrades.ts';
-import { getShopReachedLeague, getUpgradeUnlockLeague, isLeagueContentUnlocked } from '../../app/season-progression.ts';
+import { getPackUnlockLeague, getShopReachedLeague, getUpgradeUnlockLeague, isLeagueContentUnlocked } from '../../app/season-progression.ts';
+import { applyGamePrestige } from '../../app/game/prestige.ts';
+import { buildSaveFile } from '../../app/game/save-export.ts';
+import { SYNCED_SAVE_KEYS } from '../../app/cloud-save-rules.ts';
+import type { CloudSaveKeys } from '../../app/cloud-save-rules.ts';
 
 const PORT = Number(process.env.SMOKE_PORT ?? 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -1024,6 +1028,103 @@ test('Prestige resets only after an explicit confirmation: Escape, a tap beside 
   assert.equal((await stored()).features.seasonMode.prestigeCount, 1);
   assert.deepEqual(problems, []);
   await page.close();
+});
+
+// Notion P0 Prestige, decision B: a save that prestiged before runHighestDivision existed keeps its unlocks until its
+// next Prestige. The rule is covered in tests/prestige-unlocks.test.ts; this covers the real way such a save arrives
+// in a browser: "Spielstand aus Datei laden" (file input, confirmation, one automatic reload, load and autosave).
+test('save file import: an older Prestige save keeps its unlocks and +10 %, a save after a Prestige relocks with +20 %; one reload each, album and history stay', async () => {
+  const now = Date.now();
+  const f = richFeatures(now);
+  f.career.collectedIds = STAR_XI_PLAYERS.slice(0, 300).map((player) => player.id);
+  f.career.claimedAlbumRewards = ['base'];
+  f.earnedPacks = [{ id: 'kept-reward', packId: 'reward-1', earnedAt: now - 5000 }] as GameFeatures['earnedPacks'];
+  f.chronicle = { ...f.chronicle, seasons: [{ id: 'old-season', season: 3, prestige: 1, division: 3, place: 3, points: 15, wins: 4, draws: 3, losses: 3, goalsFor: 12, goalsAgainst: 10, outcome: 'stayed', topScorer: null, bestPlayerId: null, at: now - 9000 }] } as GameFeatures['chronicle'];
+  // Older Prestige save: prestiged once, now in tier 3 (Liga 13) with Liga 1 as its best, without runHighestDivision; it bought late Club Office upgrades.
+  const lateUpgrade = UPGRADES.find((upgrade) => getUpgradeUnlockLeague(upgrade.id) <= 3)!.id;
+  const legacyFeatures = structuredClone(f) as GameFeatures;
+  legacyFeatures.seasonMode = { ...legacyFeatures.seasonMode, prestigeCount: 1, division: 3, highestDivision: 15, hallOfFame: false, matchday: 4 };
+  delete legacyFeatures.seasonMode.runHighestDivision;
+  type SaveState = Record<string, unknown> & { upgrades: Record<string, number>; features: GameFeatures };
+  const legacy: SaveState = { ...JSON.parse(save(legacyFeatures, now)), upgrades: { boots: 4, ballboy: 2, [lateUpgrade]: 1 } };
+  // The same club right after its next Prestige (the real reset of app/game/prestige.ts): tracked from Liga 15.
+  const hof = { ...legacy, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, stars: 10, seasons: 14, features: normalizeGameFeatures({ ...structuredClone(legacyFeatures), seasonMode: { ...legacyFeatures.seasonMode, division: 15, hallOfFame: true, matchday: 0 } }) };
+  const reset = applyGamePrestige(hof, hof.features.starXI.lineupIds.find(Boolean)!, now, 'smoke-import');
+  assert.equal(reset.error, '');
+  const tracked: SaveState = { ...reset.game, lastSaved: now };
+  assert.equal(tracked.features.seasonMode.runHighestDivision, 1);
+  assert.equal(tracked.features.seasonMode.prestigeCount, 2);
+
+  const freshLeague = getShopReachedLeague(0, normalizeGameFeatures(initialGameFeatures(now)).seasonMode);
+  const freshLocked = UPGRADES.filter((upgrade) => !isLeagueContentUnlocked(getUpgradeUnlockLeague(upgrade.id), freshLeague)).map((upgrade) => upgrade.name).sort();
+  assert.ok(freshLocked.length > 0);
+  const freshLockedPacks = [...STAR_PACKS.map((pack) => pack.id), SPECIAL_CARD_PACK.id].filter((id) => !isLeagueContentUnlocked(getPackUnlockLeague(id), freshLeague)).length;
+  assert.ok(freshLockedPacks > 0);
+  async function shop(page: Page) {
+    const header = (await page.locator('.header-goals').innerText()).replace(/\s+/g, ' ');
+    assert.ok(await openTab(page, 'Home'));
+    const office = page.locator('.shop-card');
+    const all = office.getByRole('button', { name: 'Alle', exact: true });
+    if (await all.getAttribute('aria-pressed') !== 'true') await all.click();
+    const locked = (await office.locator('.upgrade-item.season-locked .upgrade-copy strong').allInnerTexts()).sort();
+    assert.ok(await openTab(page, 'Packs & Album'));
+    return { header, locked, lockedPacks: await page.locator('.star-pack-card.season-locked').count() };
+  }
+  async function importSave(from: SaveState, file: SaveState) {
+    const { page, problems } = await openWithSave(VIEWPORTS[0], JSON.stringify(from));
+    const stored = async () => JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!) as SaveState;
+    const before = await shop(page);
+    // Full document loads from here on; same-document navigation between tabs does not count.
+    let loads = 0;
+    page.on('load', () => { loads += 1; });
+    // Like a real export: the game plus the synced keys of this browser (What's new seen, tutorial, album milestones).
+    const keys = await page.evaluate((names) => Object.fromEntries(names.map((name) => [name, localStorage.getItem(name)]).filter(([, value]) => value !== null)), SYNCED_SAVE_KEYS.filter((key) => key !== SAVE_KEY));
+    const text = JSON.stringify(buildSaveFile({ ...keys, [SAVE_KEY]: JSON.stringify(file) } as CloudSaveKeys));
+    assert.ok(await openTab(page, 'Club & Mehr'));
+    await page.locator('.save-file-controls input[type=file]').setInputFiles({ name: 'goal-clicker-spielstand.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    const dialog = page.getByRole('alertdialog', { name: 'Spielstand aus Datei laden?' });
+    await dialog.waitFor();
+    // The current game is saved as a file first.
+    const backupFile = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Spielstand ersetzen' }).click();
+    await backupFile;
+    await page.waitForLoadState('networkidle');
+    // Several autosaves (every 2.2 s) run on the imported game; none of them may reload the page again.
+    await page.waitForTimeout(7000);
+    assert.equal(loads, 1, 'exactly one automatic reload after the import');
+    assert.equal(await page.locator('[role=dialog], [role=alertdialog]').count(), 0, 'no dialog after the import');
+    const after = await shop(page);
+    const state = await stored();
+    assert.equal(loads, 1, 'still one reload');
+    // Album and history come from the file unchanged.
+    assert.deepEqual(state.features.career.collectedIds, file.features.career.collectedIds);
+    assert.deepEqual(state.features.career.claimedAlbumRewards, ['base']);
+    assert.deepEqual(state.features.chronicle.seasons.map((season) => season.id), ['old-season']);
+    assert.deepEqual(state.features.earnedPacks.map((pack) => pack.id), ['kept-reward']);
+    assert.equal(state.features.starXI.fragments, file.features.starXI.fragments);
+    assert.deepEqual(problems, []);
+    await page.close();
+    return { before, after, state };
+  }
+
+  // An older Prestige save over a game right after a Prestige: untracked, every unlock and its upgrade levels stay, +10 %.
+  const old = await importSave(tracked, legacy);
+  assert.match(old.before.header, /Prestige 2 · \+20 % Tore/);
+  assert.match(old.after.header, /Prestige 1 · \+10 % Tore/);
+  assert.equal('runHighestDivision' in old.state.features.seasonMode, false, 'still untracked after the autosaves');
+  assert.equal(old.state.features.seasonMode.prestigeCount, 1);
+  assert.deepEqual(old.state.upgrades, legacy.upgrades);
+  assert.deepEqual(old.after.locked, [], 'every Club Office upgrade stays open');
+  assert.equal(old.after.lockedPacks, 0, 'every pack stays open');
+
+  // The save after the Prestige over the older one: tracked from Liga 15, locked like a new game, +20 %.
+  const next = await importSave(legacy, tracked);
+  assert.match(next.before.header, /Prestige 1 · \+10 % Tore/);
+  assert.match(next.after.header, /Prestige 2 · \+20 % Tore/);
+  assert.equal(next.state.features.seasonMode.runHighestDivision, 1);
+  assert.deepEqual(next.state.upgrades, {});
+  assert.deepEqual(next.after.locked, freshLocked, 'Club Office locked like a new game in Liga 15');
+  assert.equal(next.after.lockedPacks, freshLockedPacks, 'buyable packs locked like a new game in Liga 15');
 });
 
 test('winning the league on the last matchday shows the trophy celebration', async () => {
