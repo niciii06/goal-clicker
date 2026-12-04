@@ -613,8 +613,11 @@ function addedPlayer(id: string, sourceId: string, name: string): StarXIPlayer {
 }
 
 // Reuse existing source IDs; retired fictional cards are removed by save normalization.
+// One pass instead of a search per scrap card; the first card with a source ID wins, as with find().
+const EXISTING_BY_SOURCE_ID = new Map<string | undefined, StarXIPlayer>();
+for (const p of EXISTING_STAR_XI_PLAYERS) if (!EXISTING_BY_SOURCE_ID.has(p.sourceId)) EXISTING_BY_SOURCE_ID.set(p.sourceId, p);
 export const SCRAP_PLAYERS: StarXIPlayer[] = FC27_INDIA_PROFILES.map(profile => {
-  const existing = EXISTING_STAR_XI_PLAYERS.find(p => p.sourceId === profile.sourceId);
+  const existing = EXISTING_BY_SOURCE_ID.get(profile.sourceId);
   return { ...existing, id:existing?.id ?? `scrap-ea-${profile.sourceId}`, sourceId:profile.sourceId, countryCode:'IN', name:profile.name, position:profile.positions[0], positions:[...profile.positions], rating:profile.rating, price:existing?.price ?? Math.round(5000 * 1.28 ** (profile.rating - 70)), accent:existing?.accent ?? '#8b8177', cardType:'base', originalAttributes:profile.attributes };
 });
 /** The scrap cards the Schrott-Pack still holds; weaker ones stay with the clubs that own them. */
