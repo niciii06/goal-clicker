@@ -46,10 +46,11 @@ const created: string[] = [];
 const pools: postgres.Sql[] = [];
 let admin: postgres.Sql;
 
-function urlFor(name: string) { const u = new URL(rawUrl!); u.pathname = `/${name}`; return u.toString(); }
-function sqlFor(name: string) { const s = postgres(urlFor(name), { max: 4, onnotice: () => {} }); pools.push(s); return s; }
-function appDb(name: string) {
-  const s = postgres(urlFor(name), { prepare: false, fetch_types: false, max: 4, onnotice: () => {} });
+/** `role`: log in as another role of the same local server (trust authentication there, no password). */
+function urlFor(name: string, role?: string) { const u = new URL(rawUrl!); u.pathname = `/${name}`; if (role) { u.username = role; u.password = ''; } return u.toString(); }
+function sqlFor(name: string, role?: string) { const s = postgres(urlFor(name, role), { max: 4, onnotice: () => {} }); pools.push(s); return s; }
+function appDb(name: string, role?: string) {
+  const s = postgres(urlFor(name, role), { prepare: false, fetch_types: false, max: 4, onnotice: () => {} });
   pools.push(s);
   return new GoalClickerDatabase(() => drizzle(s, { schema }));
 }
@@ -264,6 +265,97 @@ test('baseline: recording 0000 to 0007 as applied makes db:migrate a no-op, and 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---- Feedback reports: 0010 and 0011 under the runtime role -------------------------------------------------
+// The app runs as goal_clicker_app (HOSTING.md, scripts/migration/runtime-role.sql). These tests log in as that role on
+// the disposable server, created here by runtime-role.sql without a password; no hosted role or credential is used.
+
+const RUNTIME_ROLE = 'goal_clicker_app';
+const validReport = { kind: 'bug', title: 'Probe', description: 'Synthetischer Probeeintrag', accountId: null, playerId: 'probe-player-1', locale: 'de', screenshotType: null, screenshotBase64: null };
+/** Fails with "permission denied" (42501), the answer for a right the role does not have. */
+async function denied(query: Promise<unknown>, what: string) {
+  await assert.rejects(query, (error: Error & { code?: string }) => error.code === '42501', `${what} is refused`);
+}
+
+test('feedback: after 0010 and 0011 the runtime role can insert a report and do nothing else with it', { skip }, async () => {
+  const name = await createDatabase('feedback');
+  const sql = sqlFor(name);
+  await migrate(drizzle(sql), { migrationsFolder: 'drizzle' });
+  psqlFile(name, 'scripts/migration/runtime-role.sql');
+  psqlFile(name, 'drizzle/0010_feedback_reports.sql');
+  const with0010 = await fingerprint(sql);
+  psqlFile(name, 'drizzle/0011_feedback_reports_runtime_insert.sql');
+  const with0011 = await fingerprint(sql);
+  psqlFile(name, 'drizzle/0011_feedback_reports_runtime_insert.sql');
+  assert.deepEqual(await fingerprint(sql), with0011, '0011 is idempotent');
+  // Exactly one new right: INSERT and its policy for the runtime role, nothing for anyone else.
+  assert.deepEqual(with0011.filter((x) => !with0010.includes(x)).sort(), [`acl public.feedback_reports ${RUNTIME_ROLE} INSERT`, 'pol feedback_reports goal_clicker_app_insert']);
+  assert.deepEqual(with0010.filter((x) => !with0011.includes(x)), []);
+  const [policy] = await sql`select cmd, roles::text as roles from pg_policies where tablename = 'feedback_reports'`;
+  assert.deepEqual({ cmd: policy.cmd, roles: policy.roles }, { cmd: 'INSERT', roles: `{${RUNTIME_ROLE}}` });
+
+  // The app's own code, logged in as the runtime role: ready, one valid report stored with the id it answered.
+  const app = appDb(name, RUNTIME_ROLE);
+  assert.equal(await app.feedbackReady(), true, 'the runtime role sees the table, so the form may be offered');
+  const id = await app.insertFeedback(validReport);
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  const stored = await sql`select kind, title, description, player_id, locale, account_id, notified_at from feedback_reports`;
+  assert.equal(stored.length, 1);
+  assert.deepEqual({ ...stored[0] }, { kind: 'bug', title: 'Probe', description: 'Synthetischer Probeeintrag', player_id: 'probe-player-1', locale: 'de', account_id: null, notified_at: null });
+  const [{ same }] = await sql`select count(*)::int as same from feedback_reports where id = ${id}::uuid`;
+  assert.equal(same, 1, 'the answered id is the stored id');
+
+  // Invalid input is refused by the table itself (check constraints), and nothing is stored.
+  await assert.rejects(app.insertFeedback({ ...validReport, kind: 'spam' }));
+  await assert.rejects(app.insertFeedback({ ...validReport, title: 'x' }));
+  await assert.rejects(app.insertFeedback({ ...validReport, screenshotType: 'image/svg+xml', screenshotBase64: 'PHN2Zz4=' }));
+  assert.equal((await sql`select count(*)::int as n from feedback_reports`)[0].n, 1);
+
+  // Reading, changing and deleting reports stay with the owner.
+  const role = sqlFor(name, RUNTIME_ROLE);
+  await denied(role`select id from feedback_reports`, 'reading reports');
+  await denied(role`select count(*) from feedback_reports`, 'counting reports');
+  await denied(role`update feedback_reports set title = 'Geändert'`, 'changing reports');
+  await denied(role`delete from feedback_reports`, 'deleting reports');
+  await denied(role`insert into feedback_reports (kind, title, description) values ('bug', 'Probe', 'Synthetischer Probeeintrag') returning id`, 'reading back with RETURNING');
+  await denied(role`truncate feedback_reports`, 'emptying the table');
+  assert.equal((await sql`select count(*)::int as n from feedback_reports where title = 'Probe'`)[0].n, 1, 'the report is unchanged');
+
+  // Rollback from the header: back to the schema of 0010, the stored report stays; applying again gives 0011 again.
+  psqlText(name, 'DROP POLICY IF EXISTS goal_clicker_app_insert ON feedback_reports; REVOKE INSERT ON feedback_reports FROM goal_clicker_app;');
+  assert.deepEqual(await fingerprint(sql), with0010, 'rollback of 0011 is exact');
+  assert.equal((await sql`select count(*)::int as n from feedback_reports`)[0].n, 1, 'rollback keeps the reports');
+  assert.equal(await appDb(name, RUNTIME_ROLE).feedbackReady(), false, 'after the rollback the form is off again');
+  psqlFile(name, 'drizzle/0011_feedback_reports_runtime_insert.sql');
+  assert.deepEqual(await fingerprint(sql), with0011);
+});
+
+test('feedback: 0010 alone keeps the form off for the runtime role; 0011 is safe before 0010 and on a prior setup', { skip }, async () => {
+  const name = await createDatabase('feedbackorder');
+  const sql = sqlFor(name);
+  await migrate(drizzle(sql), { migrationsFolder: 'drizzle' });
+  psqlFile(name, 'scripts/migration/runtime-role.sql');
+  // 0011 before 0010: a notice, no error, no change.
+  const before = await fingerprint(sql);
+  psqlFile(name, 'drizzle/0011_feedback_reports_runtime_insert.sql');
+  assert.deepEqual(await fingerprint(sql), before, '0011 without the table changes nothing');
+
+  // A prior setup with 0010 only (the state this change repairs): no rights, so the form stays off and inserts fail.
+  psqlFile(name, 'drizzle/0010_feedback_reports.sql');
+  assert.equal(await appDb(name, RUNTIME_ROLE).feedbackReady(), false, 'the table is invisible to the runtime role');
+  await denied(sqlFor(name, RUNTIME_ROLE)`insert into feedback_reports (id, kind, title, description) values (gen_random_uuid(), 'bug', 'Probe', 'Synthetischer Probeeintrag')`, 'inserting without 0011');
+  // The owner's own report from before stays untouched by 0011.
+  await sql`insert into feedback_reports (kind, title, description) values ('feature', 'Vorher', 'Synthetischer Eintrag vor 0011')`;
+  const rowsBefore = await sql`select id, kind, title, description, created_at from feedback_reports order by id`;
+
+  psqlFile(name, 'drizzle/0011_feedback_reports_runtime_insert.sql');
+  const app = appDb(name, RUNTIME_ROLE);
+  assert.equal(await app.feedbackReady(), true);
+  await app.insertFeedback(validReport);
+  const rowsAfter = await sql`select id, kind, title, description, created_at from feedback_reports where title = 'Vorher' order by id`;
+  assert.deepEqual(rowsAfter.map((r) => ({ ...r })), rowsBefore.map((r) => ({ ...r })), 'existing reports keep every value');
+  assert.equal((await sql`select count(*)::int as n from feedback_reports`)[0].n, 2);
 });
 
 // ---- Restore and devices ------------------------------------------------------------------------------------
