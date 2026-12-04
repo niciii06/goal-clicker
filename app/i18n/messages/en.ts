@@ -139,6 +139,8 @@ export const en = {
   "gate.deleteFailed": "The profile could not be deleted.",
   "gate.guestMoves": "Your guest save moves into your account. If your account already has a save, you choose after signing in which one continues.",
   "gate.checking": "Checking sign in …",
+  "gate.checkingSlow": "This is taking longer than usual. We keep trying.",
+  "gate.loadingGame": "Loading the game …",
   "gate.newVersion": "New version available",
   "gate.reload": "Reload",
   "gate.storageFull": "Storage full",
