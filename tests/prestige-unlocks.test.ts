@@ -11,7 +11,7 @@ import { MULTIPLAYER_PROTOCOL_VERSION } from '../app/multiplayer-protocol.ts';
 import { installLightRoomMocks } from './helpers/light-room-mock.ts';
 import {
   SEASON_MODE_DIVISION_COUNT, SEASON_MODE_MATCHES_PER_SEASON, SPECIAL_CARD_PACK, STAR_FORMATIONS, STAR_PACKS, STAR_XI_PLAYERS, getPrestigeGoalMultiplier,
-  initialGameFeatures, normalizeGameFeatures, recordSeasonModeMatch, setBestStarXI,
+  initialGameFeatures, normalizeGameFeatures, openEarnedPack, recordSeasonModeMatch, setBestStarXI,
 } from '../app/feature-data.ts';
 import type { GameFeatures } from '../app/feature-data.ts';
 import { applyGamePrestige } from '../app/game/prestige.ts';
@@ -90,6 +90,22 @@ test('right after the first Prestige the shop is the one of a new game: Liga 15,
   assert.equal(after.features.starXI.fragments, 12_345);
   assert.ok(after.features.starXI.ownedIds.length > 0);
   assert.equal(after.features.seasonMode.runHighestDivision, 1);
+});
+
+test('a reward pack earned before the Prestige opens once in the Liga 15 run, a second claim is refused, the shop stays locked', () => {
+  const after = prestige(hallOfFameGame());
+  const fresh = shop(freshGame());
+  assert.deepEqual(shop(after), fresh, 'shop purchases locked like a new game');
+  const owned = after.features.starXI.ownedIds.length, fragments = after.features.starXI.fragments;
+  // Earned packs are not shop purchases: the league of the run does not lock them.
+  const reveal = openEarnedPack(after.features, 'kept-reward', NOW, () => 0.3);
+  assert.ok(reveal, 'the kept reward pack opens');
+  assert.ok(after.features.starXI.ownedIds.length === owned + 1 || after.features.starXI.fragments > fragments, 'its card or duplicate compensation arrives');
+  assert.equal(openEarnedPack(after.features, 'kept-reward', NOW + 1, () => 0.3), null, 'a second claim is refused');
+  // Saved and loaded again it stays claimed, and the shop is still the one of a new game.
+  const reloaded = normalizeGameFeatures(roundTrip(after.features));
+  assert.equal(openEarnedPack(reloaded, 'kept-reward', NOW + 2, () => 0.3), null, 'still refused after a reload');
+  assert.deepEqual(shop({ ...after, features: reloaded }), fresh);
 });
 
 test('promotion unlocks again on the same league limits as a new game; a later relegation takes nothing back', () => {
@@ -225,6 +241,19 @@ test('co-op: host and guest get the same locks from the server after a Prestige,
   assert.equal(await post(GUEST, 'buy', { upgradeId: topUpgrade, count: 1 }), 409);
   world(hallOfFameGame());
   assert.equal(await post(GUEST, 'buy', { upgradeId: topUpgrade, count: 1 }), 200);
+});
+
+test('co-op: a reward pack earned before the Prestige opens once for the world in Liga 15, the other seat cannot claim it again', async () => {
+  const after = prestige(hallOfFameGame());
+  world(after);
+  assert.equal(await post(GUEST, 'star-pack', { packId: topPack }), 409, 'shop pack locked in the new run');
+  assert.equal(await post(HOST, 'reward-pack', { rewardId: 'kept-reward' }), 200, 'host opens the kept reward pack');
+  const opened = JSON.parse(row.sharedFeaturesJson).earnedPacks.find((pack: { id: string }) => pack.id === 'kept-reward');
+  assert.ok(opened?.opening, 'the world records the opening');
+  assert.equal(await post(GUEST, 'reward-pack', { rewardId: 'kept-reward' }), 409, 'a second claim by the guest is refused');
+  assert.equal(await post(HOST, 'reward-pack', { rewardId: 'kept-reward' }), 409, 'a second claim by the host is refused');
+  assert.equal(await post(GUEST, 'buy', { upgradeId: topUpgrade, count: 1 }), 409, 'Club Office still locked');
+  assert.equal(await post(GUEST, 'star-pack', { packId: topPack }), 409, 'shop pack still locked');
 });
 
 test('co-op: an older Prestige world keeps its unlocks for host and guest until its next Prestige, then both are relocked', async () => {
