@@ -162,7 +162,8 @@
   .coop-world-tools { grid-template-columns: 1fr; }
   .coop-tool-input { align-items: stretch; flex-direction: column; }
 }
-.app-shell:not(.section-home) .coop-world-tools{display:none}
+/* The full world management sits on Home only while the world waits; in Club & Mehr it is the place for it (Notion: Koop Weltverwaltung). */
+.app-shell:not(.section-home):not(.section-club) .coop-world-tools{display:none}
 .account-form .mode-primary, .account-form .mode-secondary { min-height: 44px; font-size: var(--text-footnote); }
 .account-field .mode-input { min-height: 44px; font-size: 16px; }
 .account-field .account-password, .profile-row .account-password { position: relative; display: block; color: inherit; font-size: inherit; font-weight: inherit; }
