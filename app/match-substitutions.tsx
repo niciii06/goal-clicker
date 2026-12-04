@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { matchChangeError, getCupMatchMinute, getCupPlayerMatchRating, getStarFormation, getStarXIPlayer, STAR_XI_BENCH_SIZE, STAR_XI_MAX_SUBSTITUTIONS } from './feature-data';
 import type { GameFeatures, MatchChange } from './feature-data';
 import { matchBenchPreview } from './match-commands';
@@ -32,12 +33,24 @@ export function matchMoveError(validate:(lineup:string[])=>string,currentError:s
  const reason=validate(next);return !reason||reason===currentError?'':reason;
 }
 
-type EditorProps={features:GameFeatures;title:string;intro:string;disabled:boolean;initialSlot?:number|null;cancelLabel?:string;validate:(lineup:string[])=>string;confirmBlocked?:boolean;confirmLabel:(changes:number)=>string;onConfirm:(lineup:string[])=>void;onCancel:()=>void};
+type EditorProps={features:GameFeatures;title:string;intro:string;disabled:boolean;initialSlot?:number|null;cancelLabel?:string;validate:(lineup:string[])=>string;confirmBlocked?:boolean;confirmLabel:(changes:number)=>string;onConfirm:(lineup:string[])=>void;onCancel:()=>void;invoker?:RefObject<HTMLElement|null>;focusRequest?:number};
 
-/** The squad board from the t("subs.squad") tab, in a match: same cards, drag and drop and milestone ratings. */
-export function MatchSquadEditor({features:f,title,intro,disabled,initialSlot=null,cancelLabel,validate,confirmBlocked=false,confirmLabel,onConfirm,onCancel}:EditorProps) {
- const panel=useRef<HTMLDivElement>(null),applying=useRef(false);
- useEffect(()=>{const previous=document.activeElement as HTMLElement|null;panel.current?.scrollIntoView({block:'start'});panel.current?.querySelector<HTMLButtonElement>('button')?.focus();return()=>{previous?.focus();};},[]);
+function focusFirstAction(panel:HTMLElement|null) {
+ panel?.scrollIntoView({block:'start'});panel?.querySelector<HTMLButtonElement>('button')?.focus();
+}
+
+/**
+ * The squad board from the t("subs.squad") tab, in a match: same cards, drag and drop and milestone ratings.
+ * Opening puts the focus on the first action; closing hands it back to `invoker` (the button that was used to open it) or
+ * else to whatever had it before. Each new `focusRequest` while the editor is open (that button used again, for example
+ * after an injury opened the editor by itself) brings the focus back to the first action; nothing else moves it.
+ */
+export function MatchSquadEditor({features:f,title,intro,disabled,initialSlot=null,cancelLabel,validate,confirmBlocked=false,confirmLabel,onConfirm,onCancel,invoker,focusRequest=0}:EditorProps) {
+ const panel=useRef<HTMLDivElement>(null),applying=useRef(false),restore=useRef<HTMLElement|null>(null),handledRequest=useRef(focusRequest);
+ // Once per opening: a later invoker comes in through focusRequest below.
+ // eslint-disable-next-line react-hooks/exhaustive-deps
+ useEffect(()=>{const target=restore;target.current=invoker?.current??document.activeElement as HTMLElement|null;focusFirstAction(panel.current);return()=>{target.current?.focus();};},[]);
+ useEffect(()=>{if(focusRequest===handledRequest.current)return;handledRequest.current=focusRequest;restore.current=invoker?.current??restore.current;focusFirstAction(panel.current);},[focusRequest,invoker]);
  const [lineup,setLineup]=useState(()=>[...f.starXI.lineupIds]),[past,setPast]=useState<string[][]>([]);
  const [selectedSlot,setSelectedSlot]=useState<number|null>(initialSlot),[selectedBench,setSelectedBench]=useState<number|null>(null),[message,setMessage]=useState('');
  const formation=getStarFormation(f.starXI.formationId),positions=f.starXI.formationPositions,bench=matchBenchPreview(f,lineup);

@@ -155,7 +155,7 @@ test('without a session the login is the first thing, not the game', { skip }, a
   const served = await (await fetch(BASE)).text();
   assert.match(served, /<h1 class="account-boot-title">Goal Clicker<\/h1>/);
   assert.ok(served.includes(pitch), 'the description is in the served HTML');
-  assert.match(served, /<meta name="description" content="Goal Clicker ist ein kostenloses/);
+  assert.match(served, /<meta name="description" content="Vom Schweizer Quartier bis in die Weltliga:/);
   assert.equal(await page.getByRole('heading', { level: 1, name: 'Goal Clicker' }).count(), 1);
   assert.equal(await page.getByText(pitch, { exact: true }).isVisible(), true);
 });

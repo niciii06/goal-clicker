@@ -2,6 +2,7 @@
 import { useMatchPresentation } from './use-match-presentation';
 import { clubIsOnLeft, readInteractiveFrame } from './interactive-frame-data';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import type { GameFeatures } from './feature-data';
 import { getCupRegularDurationMs, getStarXIPlayer } from './feature-data';
 import { MatchPitchCanvas } from './match-pitch-canvas';
@@ -25,8 +26,11 @@ export type InteractivePanelProps={features:GameFeatures;now:number;clubName:str
 export function InteractiveMatchPanel({features,now,clubName,clubColor,disabled,onEdit,onBatch,onResume}:InteractivePanelProps){
  const [view,setViewState]=useState<'pitch'|'ticker'|'stats'>(()=>{const saved=readPref(INTERACTIVE_VIEW_KEY);return saved==='ticker'||saved==='stats'?saved:'pitch';}),[editing,setEditing]=useState(features.cup.simulation?.status==='editing');
  const setView=(next:'pitch'|'ticker'|'stats')=>{setViewState(next);writePref(INTERACTIVE_VIEW_KEY,next);};
- // An own player's injury opens the substitutions by itself, once per injury (app/match-injury.ts).
- const injury=useInjuryAutoOpen(features,()=>setEditing(true),()=>setEditing(false));
+ // An own player's injury opens the substitutions by itself, once per injury (app/match-injury.ts). That opening leaves the
+ // focus where the editor puts it; only a press on "Wechsel" makes that button the place the focus returns to, and a press
+ // while the editor is already open brings the focus back into it (focusRequest).
+ const subsButton=useRef<HTMLButtonElement>(null),[subsRequest,setSubsRequest]=useState(0),[openedBySubs,setOpenedBySubs]=useState(false);
+ const injury=useInjuryAutoOpen(features,()=>{setOpenedBySubs(false);setEditing(true);},()=>setEditing(false));
  const reducedMotion=useReducedMotion();
  const c=features.cup,s=c.simulation!,away=c.fixture?.away;
  const {wall,minute}=useMatchPresentation(c,now),events=getViewerEvents(c);
@@ -48,20 +52,20 @@ export function InteractiveMatchPanel({features,now,clubName,clubColor,disabled,
  useLayoutEffect(()=>{const el=tickerRef.current;if(!el){tickerHeight.current=0;return;}const grown=el.scrollHeight-tickerHeight.current;if(tickerHeight.current&&grown>0&&el.scrollTop>4)el.scrollTop+=grown;tickerHeight.current=el.scrollHeight;},[tickerEvents.length,view]);
  return <section className="gc-match-viewer gc-interactive-match" aria-label={t("live.simulation")}>
   <div className="gc-viewer-scoreboard"><div><small>{t("live.homeCaps")}</small><strong title={away?c.opponent:clubName}>{away?c.opponent:clubName}</strong>{scorerZone(away?'away':'home',away?c.opponent:clubName)}</div><div className="gc-viewer-score"><span>{away?c.awayScore:c.homeScore} : {away?c.homeScore:c.awayScore}</span><small>{status} · {minute}′</small></div><div><small>{t("live.awayCaps")}</small><strong title={away?clubName:c.opponent}>{away?clubName:c.opponent}</strong>{scorerZone(away?'home':'away',away?clubName:c.opponent)}</div></div>
-  {c.phase!=='penalties'&&view==='pitch'&&<div className="gc-viewer-pitch-shell">{halftime.visible&&<HalftimeOverlay features={features} clubName={clubName} leaving={halftime.leaving} disabled={disabled} onSubstitutions={()=>{setEditing(true);onEdit?.();}} onResume={()=>{setEditing(false);onResume?.();}}/>}<MatchPitchCanvas features={features} now={now} playbackWall={wall} colours={{club:clubColor||'#17875f',opponent:clubColor==='#ffc857'?'#3e75dd':'#ffc857'}} camera="full" reducedMotion={reducedMotion} onSelect={()=>{}} onFps={()=>{}}/><div className="gc-viewer-legend">{legendTeams.map(team=><span key={team.key} className={team===legendTeams[0]?'gc-legend-left':'gc-legend-right'} title={team.name}><i style={{background:team.colour}} aria-hidden="true"/>{team.name}</span>)}<span className="gc-stadium-label">{stadiumLabel(matchStadium(features))}</span></div></div>}
+  {c.phase!=='penalties'&&view==='pitch'&&<div className="gc-viewer-pitch-shell">{halftime.visible&&<HalftimeOverlay features={features} clubName={clubName} leaving={halftime.leaving} disabled={disabled} onSubstitutions={()=>{setOpenedBySubs(false);setEditing(true);onEdit?.();}} onResume={()=>{setEditing(false);onResume?.();}}/>}<MatchPitchCanvas features={features} now={now} playbackWall={wall} colours={{club:clubColor||'#17875f',opponent:clubColor==='#ffc857'?'#3e75dd':'#ffc857'}} camera="full" reducedMotion={reducedMotion} onSelect={()=>{}} onFps={()=>{}}/><div className="gc-viewer-legend">{legendTeams.map(team=><span key={team.key} className={team===legendTeams[0]?'gc-legend-left':'gc-legend-right'} title={team.name}><i style={{background:team.colour}} aria-hidden="true"/>{team.name}</span>)}<span className="gc-stadium-label">{stadiumLabel(matchStadium(features))}</span></div></div>}
   {view==='ticker'&&<><div className="gc-ticker-status" aria-hidden="true">{status} · {minute}′</div><div ref={tickerRef} className="gc-viewer-events gc-interactive-ticker" role="log" aria-label={t("live.ticker")}>{events.length?tickerEvents.map(e=><div key={e.id}><time>{e.minute}′</time><span>{eventText(eventLabel(e))} · {e.player}{e.assistId?` (${getStarXIPlayer(e.assistId)?.name??c.simulation?.committed.players.find(p=>p.id===e.assistId)?.name??''})`:''}{e.kind==='shot'?` · ${e.outcome==='save'?'Gehalten':e.outcome==='blocked'?'Geblockt':'Vorbei'}`:''}</span></div>):<p>{t("live.kickoff")}</p>}</div></>}
   {view==='stats'&&<MatchStatistics features={features} clubName={clubName}/>}
   {events.at(-1)&&now-events.at(-1)!.at<3500&&<div className="gc-viewer-caption" role="status"><time>{events.at(-1)!.minute}′</time><strong>{eventText(eventLabel(events.at(-1)!))} · {events.at(-1)!.player}</strong></div>}
   {c.matchPaused&&!(s.status==='halftime'&&view==='pitch'&&c.phase!=='penalties')&&<div className="gc-interactive-pause" role="status"><strong>{s.status==='halftime'?pauseTitle:t("live.paused")}</strong><button type="button" disabled={disabled} onClick={()=>{setEditing(false);onResume?.();}}>{t("live.continue")}</button></div>}
-  <div className="gc-interactive-controls"><button type="button" disabled={disabled||c.phase==='penalties'} onClick={()=>{setEditing(true);onEdit?.();}}>{t("live.subs")}</button><button type="button" aria-pressed={view==='pitch'} onClick={()=>setView('pitch')}>2D</button><button type="button" aria-pressed={view==='ticker'} onClick={()=>setView('ticker')}>{t("live.ticker")}</button><button type="button" aria-pressed={view==='stats'} onClick={()=>setView('stats')}>{t("live.stats")}</button></div>
-  {editing&&(c.matchPaused?<BatchEditor key={s.committed.sequence} features={features} injury={injury} disabled={Boolean(disabled)} onConfirm={d=>{onBatch?.(d);setEditing(false);}} onCancel={()=>{setEditing(false);onResume?.();}}/>:<p role="status">{t("live.finishingMove")}</p>)}
+  <div className="gc-interactive-controls"><button ref={subsButton} type="button" disabled={disabled||c.phase==='penalties'} onClick={()=>{setOpenedBySubs(true);setSubsRequest(n=>n+1);setEditing(true);onEdit?.();}}>{t("live.subs")}</button><button type="button" aria-pressed={view==='pitch'} onClick={()=>setView('pitch')}>2D</button><button type="button" aria-pressed={view==='ticker'} onClick={()=>setView('ticker')}>{t("live.ticker")}</button><button type="button" aria-pressed={view==='stats'} onClick={()=>setView('stats')}>{t("live.stats")}</button></div>
+  {editing&&(c.matchPaused?<BatchEditor key={s.committed.sequence} features={features} injury={injury} disabled={Boolean(disabled)} invoker={openedBySubs?subsButton:undefined} focusRequest={subsRequest} onConfirm={d=>{onBatch?.(d);setEditing(false);}} onCancel={()=>{setEditing(false);onResume?.();}}/>:<p role="status">{t("live.finishingMove")}</p>)}
  </section>;
 }
-function BatchEditor({features:f,injury,disabled,onConfirm,onCancel}:{features:GameFeatures;injury:PendingInjury|null;disabled:boolean;onConfirm:(d:MatchDraft)=>void;onCancel:()=>void}){
+function BatchEditor({features:f,injury,disabled,invoker,focusRequest,onConfirm,onCancel}:{features:GameFeatures;injury:PendingInjury|null;disabled:boolean;invoker?:RefObject<HTMLElement|null>;focusRequest:number;onConfirm:(d:MatchDraft)=>void;onCancel:()=>void}){
  const formation=f.starXI.formationId;
  // After an injury the injured player's place is already chosen; closing plays on without a substitution.
  const intro=injury?t("live.injuryIntro",{player:injury.player,place:injury.slot+1,position:f.starXI.formationPositions[injury.slot]??''}):t("live.editIntro");
- return <MatchSquadEditor features={f} title={injury?t("live.injuryTitle"):t("live.editLineup")} intro={intro} initialSlot={injury?.slot??null} cancelLabel={injury?t("live.playOnWithoutSub"):t("subs.cancel")} disabled={disabled} validate={lineup=>validateMatchDraft(f,{lineup,formation})} confirmLabel={()=>t("live.confirmAll")} onConfirm={lineup=>onConfirm({lineup,formation})} onCancel={onCancel}/>;
+ return <MatchSquadEditor features={f} title={injury?t("live.injuryTitle"):t("live.editLineup")} intro={intro} initialSlot={injury?.slot??null} cancelLabel={injury?t("live.playOnWithoutSub"):t("subs.cancel")} disabled={disabled} invoker={invoker} focusRequest={focusRequest} validate={lineup=>validateMatchDraft(f,{lineup,formation})} confirmLabel={()=>t("live.confirmAll")} onConfirm={lineup=>onConfirm({lineup,formation})} onCancel={onCancel}/>;
 }
 
 /** Keeps an element mounted for its exit animation after `visible` turns false. */
