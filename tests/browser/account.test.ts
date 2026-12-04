@@ -376,6 +376,89 @@ test('a guest plays single player only, and signing up takes the guest save into
   assert.deepEqual(problems, []);
 });
 
+// ---- Touch targets of the sign in screen, the guest header and the Koop waiting room ---------------------------------
+// HIG: controls are at least 44 pt. With a coarse pointer the account tabs, the guest "Sign in" button and the Koop
+// waiting room's world name field and save button are at least 44 CSS px, light and dark, German and English, on the
+// narrowest phone (320 px) and a normal one (390 px), without overlap or sideways scrolling.
+const FIT = `((selector, scope) => {
+  const targets = [...document.querySelectorAll(selector)].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  const root = scope ? document.querySelector(scope) : document;
+  const interactive = [...(root ?? document).querySelectorAll('button, a[href], input, select, textarea, [role=tab]')].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+  return targets.map((e) => {
+    const r = e.getBoundingClientRect();
+    const overlaps = interactive.filter((o) => o !== e && !e.contains(o) && !o.contains(e)).filter((o) => { const q = o.getBoundingClientRect(); return Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1; }).map((o) => o.tagName.toLowerCase() + '.' + (o.getAttribute('class') || ''));
+    return { w: Math.round(r.width * 10) / 10, h: Math.round(r.height * 10) / 10, left: Math.round(r.left), right: Math.round(r.right), overlaps, overflow: document.documentElement.scrollWidth - innerWidth };
+  });
+})`;
+type Fit = { w: number; h: number; left: number; right: number; overlaps: string[]; overflow: number };
+async function expectFit(page: Page, selector: string, count: number, label: string, scope?: string) {
+  const fits = (await page.evaluate(`${FIT}(${JSON.stringify(selector)}, ${JSON.stringify(scope ?? '')})`)) as Fit[];
+  assert.equal(fits.length, count, `${label}: ${selector} matches ${fits.length} elements, expected ${count}`);
+  const width = await page.evaluate(() => innerWidth);
+  for (const fit of fits) {
+    assert.ok(fit.w >= 44 && fit.h >= 44, `${label}: ${selector} is ${fit.w} x ${fit.h}`);
+    assert.ok(fit.left >= 0 && fit.right <= width, `${label}: ${selector} leaves the screen (${fit.left} to ${fit.right} of ${width})`);
+    assert.deepEqual(fit.overlaps, [], `${label}: ${selector} overlaps`);
+    assert.ok(fit.overflow <= 0, `${label}: sideways scrolling by ${fit.overflow} px`);
+  }
+}
+async function touchPhone(width: number, locale: 'de' | 'en', colorScheme: 'light' | 'dark') {
+  const context = await browser.newContext({ viewport: { width, height: 844 }, locale: locale === 'en' ? 'en-GB' : 'de-CH', colorScheme, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  await page.addInitScript('globalThis.__name = (fn) => fn;');
+  await page.addInitScript(`try { localStorage.setItem('goalClickerLocaleV1', '${locale}'); } catch {}`);
+  page.on('pageerror', (error) => problems.push(`touch ${width} ${locale} ${colorScheme}: ${error.message}`));
+  return { page, context };
+}
+const TOUCH_COMBOS = [320, 390].flatMap((width) => (['de', 'en'] as const).flatMap((locale) => (['light', 'dark'] as const).map((colorScheme) => ({ width, locale, colorScheme }))));
+
+test('touch targets: the account tabs and the guest Sign in button are at least 44 px on a phone, light and dark, German and English', { skip }, async () => {
+  const { translate } = await import('../../app/i18n/translate.ts');
+  for (const { width, locale, colorScheme } of TOUCH_COMBOS) {
+    const label = `${width} px ${locale} ${colorScheme}`;
+    const { page, context } = await touchPhone(width, locale, colorScheme);
+    await page.goto(BASE, { waitUntil: 'networkidle' });
+    assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), true, `${label}: coarse pointer`);
+    await expectFit(page, '.account-tabs button', 2, `${label} sign in screen`, '.account-tabs');
+    await page.getByRole('button', { name: translate(locale, 'gate.guest') }).click();
+    await page.locator('.account-signin-button').waitFor();
+    await expectFit(page, '.account-signin-button', 1, `${label} guest header`, 'header.topbar');
+    await context.close();
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('touch targets: the Koop waiting room world name has a name and, with its save button, is at least 44 px on a phone', { skip }, async () => {
+  const { translate } = await import('../../app/i18n/translate.ts');
+  // One account, made in German; the languages and phones below only change what the device shows.
+  const owner = await device('touch-owner');
+  await register(owner, 'TouchHost', 'Touch Host', 'sicheres-passwort-9');
+  const state = await owner.context().storageState();
+  await owner.context().close();
+  for (const { width, locale, colorScheme } of TOUCH_COMBOS.filter((combo, index) => index % 2 === 0 || combo.width === 320)) {
+    const label = `${width} px ${locale} ${colorScheme}`;
+    const context = await browser.newContext({ storageState: state, viewport: { width, height: 844 }, locale: locale === 'en' ? 'en-GB' : 'de-CH', colorScheme, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    await page.addInitScript('globalThis.__name = (fn) => fn;');
+    await page.addInitScript(`try { localStorage.setItem('goalClickerLocaleV1', '${locale}'); } catch {}`);
+    page.on('pageerror', (error) => problems.push(`coop ${label}: ${error.message}`));
+    await page.goto(BASE, { waitUntil: 'networkidle' });
+    await page.locator('button.ball-button').waitFor();
+    await page.getByRole('button', { name: translate(locale, 'game.coopMultiplayer'), exact: false }).first().click();
+    await page.getByLabel(translate(locale, 'coop.newWorldName')).fill(`Touch ${width}`);
+    await page.getByRole('button', { name: translate(locale, 'coop.createWorld') }).click();
+    await page.locator('.coop-world-tools.waiting .coop-tool-input').waitFor({ timeout: 20000 });
+    // The field has its localized name (the same text as in the world panel), not only the visible caption.
+    assert.equal(await page.locator('.coop-world-tools.waiting .mode-input').getAttribute('aria-label'), translate(locale, 'logic.worldName'), `${label}: world name field label`);
+    assert.equal(await page.getByLabel(translate(locale, 'logic.worldName')).count(), 1, `${label}: the field is found by its name`);
+    await expectFit(page, '.coop-world-tools.waiting .mode-input', 1, `${label} world name field`, '.coop-world-tools.waiting');
+    await expectFit(page, '.coop-world-tools.waiting .coop-tool-input button', 1, `${label} save button`, '.coop-world-tools.waiting');
+    await context.close();
+  }
+  await admin`truncate coop_rooms`;
+  assert.deepEqual(problems, []);
+});
+
 // ---- The original accounts from Supabase, Google, sessions and multiplayer -------------------------------------
 
 /** Plants an original account the way the copied database holds it: profile, cloud save, player link, old login. */
