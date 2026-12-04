@@ -913,7 +913,7 @@ test('Prestige opens from the Hall of Fame despite an incomplete squad, cancels 
     assert.ok(freshLocked.length > 0 && freshLocked.length < UPGRADES.length, 'a fresh game has open and locked upgrades');
     assert.ok(await openTab(page, 'Home'));
     const office = page.locator('.shop-card');
-    await office.getByRole('tab', { name: 'Alle', exact: true }).click();
+    await office.getByRole('button', { name: 'Alle', exact: true, pressed: true }).click();
     assert.equal(await office.locator('.upgrade-item').count(), UPGRADES.length, `${viewport.name}: every Club Office upgrade listed`);
     assert.deepEqual((await office.locator('.upgrade-item.season-locked .upgrade-copy strong').allInnerTexts()).sort(), freshLocked, `${viewport.name}: Club Office locked like a fresh game in Liga 15`);
     // A card that left the squad is still in the album, marked as not in the squad.
@@ -1260,3 +1260,60 @@ test('touch targets: with a mouse the compact sizes stay, only a coarse pointer 
   assert.ok(actions.length > 0 && actions.every(([, h]) => h === 36), `the kickoff action buttons keep their compact 36 px with a mouse (${JSON.stringify(actions)})`);
   await kickoff.page.close();
 });
+
+// The Shop filter (All / Clicks / Automatic) is one filtered list, not tabs with panels: a named group of ordinary buttons with aria-pressed.
+for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['de', 'en'] as const) for (const input of ['keyboard', 'touch'] as const) {
+  test(`shop filter ${colorScheme} ${locale} ${input}: a named group of buttons with exactly one aria-pressed that follows the visible state and the list`, async () => {
+    const now = Date.now();
+    const touch = input === 'touch';
+    const { page, problems } = await openWithSave(touch ? { width: 390, height: 844 } : { width: 1280, height: 900 }, save(richFeatures(now), now), colorScheme, true, touch);
+    await page.evaluate((value) => localStorage.setItem('goalClickerLocaleV1', value), locale);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    const names = locale === 'de' ? ['Alle', 'Klicks', 'Automatisch'] : ['All', 'Clicks', 'Automatic'];
+    const groupName = locale === 'de' ? 'Shop Filter' : 'Shop filter';
+    const group = page.getByRole('group', { name: groupName, exact: true });
+    assert.equal(await group.count(), 1, 'one named filter group');
+    assert.equal(await page.locator('.shop-card [role="tab"], .shop-card [role="tablist"], .shop-card [role="tabpanel"]').count(), 0, 'no tab roles in the shop');
+    const buttons = group.getByRole('button');
+    assert.deepEqual(await buttons.allInnerTexts(), names, 'the three filters in order');
+    const rows = async () => page.locator('.shop-card .upgrade-item').count();
+    const state = async () => ({
+      pressed: await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-pressed'))),
+      active: await buttons.evaluateAll((els) => els.map((el) => el.classList.contains('active'))),
+      current: await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-selected') ?? el.getAttribute('aria-current'))),
+    });
+    const expectOne = async (index: number, label: string) => {
+      const s = await state();
+      assert.deepEqual(s.pressed, [0, 1, 2].map((i) => (i === index ? 'true' : 'false')), `${label}: exactly one pressed button, every other one explicitly false`);
+      assert.deepEqual(s.active, [0, 1, 2].map((i) => i === index), `${label}: the pressed button is the visibly active one`);
+      assert.deepEqual(s.current, [null, null, null], `${label}: no aria-selected or aria-current`);
+      assert.equal(await group.getByRole('button', { pressed: true }).count(), 1, `${label}: the accessibility tree reports one pressed button`);
+      assert.equal(await group.getByRole('button', { name: names[index], exact: true, pressed: true }).count(), 1, `${label}: it is ${names[index]}`);
+    };
+    await expectOne(0, 'start');
+    const all = await rows();
+    assert.ok(all > 3, 'the unfiltered list has rows');
+    const counts = new Map<number, number>();
+    const press = async (index: number) => {
+      const button = buttons.nth(index);
+      if (touch) { await button.scrollIntoViewIfNeeded(); const box = (await button.boundingBox())!; assert.ok(box.width >= 44 && box.height >= 44, `touch target ${names[index]} is ${box.width} x ${box.height}`); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); } else { await button.focus(); await page.keyboard.press(index === 1 ? 'Enter' : ' '); }
+      await page.waitForTimeout(250);
+    };
+    for (const index of [1, 2, 0]) {
+      await press(index);
+      await expectOne(index, names[index]);
+      counts.set(index, await rows());
+      if (!touch) assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''), names[index], 'focus stays on the pressed button');
+    }
+    const clicks = counts.get(1)!, auto = counts.get(2)!;
+    assert.ok(clicks > 0 && auto > 0 && clicks < all && auto < all, 'each filter narrows the list');
+    assert.equal(all, UPGRADES.length, 'All lists every upgrade');
+    assert.equal(clicks, UPGRADES.filter((upgrade) => upgrade.kind === 'click').length, 'Clicks lists exactly the click upgrades');
+    assert.equal(auto, UPGRADES.filter((upgrade) => upgrade.kind === 'auto').length, 'Automatic lists exactly the automatic upgrades');
+    assert.equal(counts.get(0), all, 'All restores the full list');
+    if (!touch) { await buttons.nth(0).focus(); await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), names[1], 'ordinary buttons: Tab moves to the next filter'); }
+    assert.deepEqual(problems, [], 'no page errors');
+    await page.close();
+  });
+}
