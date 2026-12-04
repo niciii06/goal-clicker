@@ -1164,7 +1164,8 @@ button { font: inherit; }
 .account-dialog-signout { width: 100%; margin-top: 14px; }
 .theme-picker { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
 .theme-picker > span { color: var(--soft); font-size: var(--fs-sm); font-weight: 700; }
-.theme-picker > div { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-soft); }
+/* The segmented control wraps instead of overflowing the dialog when text is enlarged (iOS Textgrösse, Android Schriftgrösse). */
+.theme-picker > div { display: flex; flex-wrap: wrap; max-width: 100%; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-soft); }
 .theme-picker button { min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--radius-pill); color: var(--soft); cursor: pointer; background: transparent; font-size: var(--fs-sm); font-weight: 700; }
 .theme-picker button.active { color: var(--on-accent); background: var(--accent); }
 .install-app { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
