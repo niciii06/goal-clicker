@@ -3694,8 +3694,8 @@ export function App() {
         <p>{coopSession ? t("coop.leaveRoom", { roomName: coopSession.room.roomName }) : t("coop.leaveMultiplayer")}</p>
       </ConfirmDialog>}
       <nav className="mode-switch" aria-label={t("game.gameMode")}>
-        <button className={appMode === "single" ? "active" : ""} onClick={() => { if (appMode === "coop") setConfirmSingle(true); }}>{t("game.singleplayer")}</button>
-        <button className={appMode === "coop" ? "active" : ""} disabled={tutorial.status === "active" && appMode === "single"} title={tutorial.status === "active" ? t("game.afterTutorial") : undefined} onClick={() => guest ? setGuestCoopPrompt(true) : setAppMode("coop")}>{t("game.coopMultiplayer")}{guest ? " 🔒" : ""}</button>
+        <button type="button" className={appMode === "single" ? "active" : ""} aria-pressed={appMode === "single"} onClick={() => { if (appMode === "coop") setConfirmSingle(true); }}>{t("game.singleplayer")}</button>
+        <button type="button" className={appMode === "coop" ? "active" : ""} aria-pressed={appMode === "coop"} disabled={tutorial.status === "active" && appMode === "single"} title={tutorial.status === "active" ? t("game.afterTutorial") : undefined} onClick={() => guest ? setGuestCoopPrompt(true) : setAppMode("coop")}>{t("game.coopMultiplayer")}{guest ? " 🔒" : ""}</button>
       </nav>
       <AccountLink playerId={playerId} onPlayerId={adoptAccountPlayerId} onMessage={accountMessage} />
 
