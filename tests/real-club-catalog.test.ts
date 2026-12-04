@@ -45,7 +45,7 @@ test("the world league has six real clubs with official names in all four home c
 const BACKLOG: Record<string, Record<number, number>> = {
   bern: {},
   zurich: { 8: 6, 9: 6, 10: 5, 11: 5, 12: 6, 13: 4, 14: 5 },
-  basel: { 8: 5, 9: 4, 10: 6, 11: 5, 13: 2, 14: 2 },
+  basel: { 8: 5, 9: 4, 10: 6, 11: 6, 13: 1, 14: 2 },
   geneve: { 8: 6, 9: 5, 10: 6, 11: 5, 12: 5, 13: 6, 14: 4 },
 };
 test("fictional clubs outside Liga 15 are only the documented backlog, and the world league is not part of it", () => {
@@ -637,7 +637,7 @@ const REGIONAL_REPLACED = [
   { city: "basel", id: "bs-3-4", name: "FC Bubendorf", league: 13, oldName: "Inter Chrischona", polygon: BRUEHL_FELD1, length: [103, 108], width: [67, 71], end: [47.457753, 7.736041], endMetres: 100 },
   { city: "basel", id: "bs-3-6", name: "FC Breitenbach", league: 13, oldName: "Sporting Belchen", polygon: GRIEN_FELD1, length: [99.5, 101.5], width: [63, 64.5], end: [47.409297, 7.538744], endMetres: 160 },
   { city: "basel", id: "bs-4-6", name: "FC Gelterkinden", league: 12, oldName: "FC Hülften", polygon: WOLFSTIEGE_FELD1, length: [103, 106], width: [66.5, 68.5], end: [47.45897, 7.864947], endMetres: 500 },
-  { city: "basel", id: "bs-5-1", name: "FC Lausen 72", league: 11, oldName: "SC Kleinbasler Kämpfer", polygon: BIFANG_HAUPTFELD, length: [100, 102], width: [63.5, 65], end: [47.47444, 7.760069], endMetres: 250 },
+  { city: "basel", id: "bs-3-3", name: "FC Lausen 72", league: 13, oldName: "SV Wiese Wellen", polygon: BIFANG_HAUPTFELD, length: [100, 102], width: [63.5, 65], end: [47.47444, 7.760069], endMetres: 250 },
   { city: "geneve", id: "ge-2-1", name: "Lancy FC", league: 14, oldName: "Athletic Cornavin Express", polygon: MARIGNAC_PITCH, length: [99, 104], width: [63, 67], end: [46.17769, 6.123535], endMetres: 170 },
 ] as const;
 

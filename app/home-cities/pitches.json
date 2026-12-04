@@ -912,15 +912,27 @@
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/58723459",
-       "lat": 47.5284,
-       "lon": 7.81215,
-       "municipality": "Magden",
-       "canton": "AG",
+       "name": "Sportplatz Bifang, Hauptfeld",
+       "osm": "way/107543125",
+       "lat": 47.4741,
+       "lon": 7.76254,
+       "municipality": "Lausen",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 14.4
+      "distanceKm": 14.28,
+      "real": {
+       "name": "FC Lausen 72",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20017&oid=8&sg=57772&t=32235&tg=4357239&v=509",
+       "quote": "FC Lausen 72 (erste Mannschaft, 3. Liga, Gruppe 1): Spiel 142972 gegen FC Gelterkinden auf Bifang, Feld 1 (Gruppenbestätigung im FVNWS Matchcenter, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen). Der Verein nennt auf fclausen.ch/sportplaetze den 2023 sanierten Naturrasen Bifang mit 101 x 64 m (Stutz und Schelligacker 90 x 58 m). Der gemappte Platz (OSM way 107543125, Rasen, Flutlicht) misst im Umriss 101,0 x 64,1 m und stimmt damit auf den Meter; die gemalten Eckbögen im swisstopo Orthofoto 2024 liegen höchstens rund 1,5 m neben den Eckpunkten. Die Seite schule-lausen.ch führt den Sportplatz Bifang an der Grammontstrasse bei der Turnhalle; der Platz hinter der Turnhalle ist das Kinderfeld (44,5 x 33 m), das Hauptfeld liegt rund 150 m östlich, die Zuordnung beruht auf dem Massabgleich und der Angabe des Vereins. Die Kartenroute endet nur als Kartenübergang an der öffentlichen Grammontstrasse (Hartbelag, ohne Fahrbeschränkung) vor der Zufahrt zum Parkplatz und zur Turnhalle, keine Parkplatz oder Busangabe; AC Rossoneri ist in den abgerufenen Quellen nicht als Nutzer des Hauptfelds belegt und wird nicht übernommen.",
+       "place": "https://fclausen.ch/sportplaetze/",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/58723459",
+        "lat": 47.5284,
+        "lon": 7.81215
+       }
+      }
      },
      {
       "ground": {
@@ -1125,27 +1137,15 @@
     "5": [
      {
       "ground": {
-       "name": "Sportplatz Bifang, Hauptfeld",
-       "osm": "way/107543125",
-       "lat": 47.4741,
-       "lon": 7.76254,
-       "municipality": "Lausen",
+       "name": "Sportplatz",
+       "osm": "way/27199062",
+       "lat": 47.42148,
+       "lon": 7.81024,
+       "municipality": "Diegten",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 14.28,
-      "real": {
-       "name": "FC Lausen 72",
-       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20017&oid=8&sg=57772&t=32235&tg=4357239&v=509",
-       "quote": "FC Lausen 72 (erste Mannschaft, 3. Liga, Gruppe 1): Spiel 142972 gegen FC Gelterkinden auf Bifang, Feld 1 (Gruppenbestätigung im FVNWS Matchcenter, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen). Der Verein nennt auf fclausen.ch/sportplaetze den 2023 sanierten Naturrasen Bifang mit 101 x 64 m (Stutz und Schelligacker 90 x 58 m). Der gemappte Platz (OSM way 107543125, Rasen, Flutlicht) misst im Umriss 101,0 x 64,1 m und stimmt damit auf den Meter; die gemalten Eckbögen im swisstopo Orthofoto 2024 liegen höchstens rund 1,5 m neben den Eckpunkten. Die Seite schule-lausen.ch führt den Sportplatz Bifang an der Grammontstrasse bei der Turnhalle; der Platz hinter der Turnhalle ist das Kinderfeld (44,5 x 33 m), das Hauptfeld liegt rund 150 m östlich, die Zuordnung beruht auf dem Massabgleich und der Angabe des Vereins. Die Kartenroute endet nur als Kartenübergang an der öffentlichen Grammontstrasse (Hartbelag, ohne Fahrbeschränkung) vor der Zufahrt zum Parkplatz und zur Turnhalle, keine Parkplatz oder Busangabe; AC Rossoneri ist in den abgerufenen Quellen nicht als Nutzer des Hauptfelds belegt und wird nicht übernommen.",
-       "place": "https://fclausen.ch/sportplaetze/",
-       "replaces": {
-        "name": "Sportplatz",
-        "osm": "way/27199062",
-        "lat": 47.42148,
-        "lon": 7.81024
-       }
-      }
+      "distanceKm": 21.02
      },
      {
       "ground": {
