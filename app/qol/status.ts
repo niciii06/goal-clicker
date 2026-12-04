@@ -32,8 +32,13 @@ export type StatusInput = {
 
 /** Album groups that are complete but not claimed yet (the same rule as claimAlbumRewards). */
 export function claimableAlbumGroups(features: GameFeatures) {
-  const collectedIds = [...new Set([...features.career.collectedIds, ...features.starXI.ownedIds])];
-  return getAlbumGroups({ ...features.career, collectedIds }).filter((group) => !group.claimed && group.collected >= group.total);
+  return claimableAlbumGroupsOf(features.career.collectedIds, features.career.claimedAlbumRewards, features.starXI.ownedIds);
+}
+
+/** The same from the only three lists it reads, so a caller can recompute it only when one of them changes. */
+export function claimableAlbumGroupsOf(collected: readonly string[], claimedAlbumRewards: readonly string[], ownedIds: readonly string[]) {
+  const collectedIds = [...new Set([...collected, ...ownedIds])];
+  return getAlbumGroups({ collectedIds, claimedAlbumRewards: [...claimedAlbumRewards] }).filter((group) => !group.claimed && group.collected >= group.total);
 }
 
 /** A mini game whose cooldown ran out after it was played: ready again. A never played one is not a signal. */

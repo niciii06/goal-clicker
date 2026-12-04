@@ -391,7 +391,7 @@ const ALBUM_GROUP_ALIASES: Record<string, readonly string[]> = { legendary: ['cu
  */
 export type AlbumGroup = { id: string; label: string; total: number; collected: number; reward: number; rewardSeconds: number; claimed: boolean };
 export const ALBUM_REWARD_SECONDS = { base: 1800, scrap: 300, icons: 900, legendary: 900, nation: 120 } as const;
-export function getAlbumGroups(career: CareerState): AlbumGroup[] {
+export function getAlbumGroups(career: Pick<CareerState, "collectedIds" | "claimedAlbumRewards">): AlbumGroup[] {
   const owned = new Set(career.collectedIds), claimed = new Set(career.claimedAlbumRewards);
   const definitions = [
     { id:'base',label:'Alle Basiskarten',players:STAR_XI_ACTIVE_PLAYERS.filter(p=>!p.id.startsWith('scrap-')&&!p.isCustom&&p.cardType!=='icon'&&p.cardType!=='legendary'),reward:10000,rewardSeconds:ALBUM_REWARD_SECONDS.base },
