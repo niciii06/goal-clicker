@@ -95,14 +95,17 @@ Nach `alter-prestige-spielstand.json`:
 
 * [ ] Tore insgesamt, Saisons und Sterne: «Club» › «Spielstand aus Datei laden», eine der Testdateien wählen und beim Fenster nur die Zeile «Aktueller Spielstand:» lesen. Sie zeigt mindestens «9'000'000'000'000 Tore insgesamt» (durch passives Einkommen meist etwas mehr), «14 Saisons» und «10 Sterne». Dann **«Abbrechen»**, nicht ersetzen.
 * [ ] Fragmente: «Packs & Album» › «Sammelalbum» zeigt «12'345 FRAGMENTE».
-* [ ] Sammelalbum: weiterhin «122 / … Karten». Eine frühere Karte suchen, sie zeigt «Gesammelt · Nicht im Kader». Die gewählte Karte, GOAT Nicu und Mätthu sind im Kader.
+* [ ] Kader: genau 3 Karten bleiben im Kader, nämlich die gewählte normale Karte (Name von oben) und die beiden Spezialkarten GOAT Nicu und Mätthu. Der Verlaufseintrag «Prestige 1 gestartet» nennt «3 Karten bleiben im Kader (mit …)» mit dem Namen der gewählten Karte.
+* [ ] Sammelalbum: Das Album bleibt vollständig, nicht nur die 3 Kaderkarten. Es zeigt weiterhin «122 / … Karten». Eine frühere Karte, die nicht im Kader ist, zeigt «Gesammelt · Nicht im Kader».
 * [ ] Verlauf: «Club» › «Verlauf» zeigt «Testeintrag Safari Abnahme» und darüber neu «Prestige 1 gestartet».
 
 ## D. Gegenprobe (nur wenn C beim zweiten Neuladen fehlschlägt)
 
-* [ ] Isolation neu einrichten (siehe oben), `hall-of-fame-prestige-bereit.json` laden, **ohne** Prestige «Spiele» antippen, zweimal neu laden. Schlägt das auch fehl, hängt der Befund nicht am Prestige.
+Jede Gegenprobe beginnt mit sauber neu eingerichteter Isolation und einer frisch geladenen Testdatei. Lässt sich nicht sicher bestätigen, dass die Sitzung frisch ist (erster Bildschirm «TUTORIAL · 1 / 5» und im Ladefenster «Aktueller Spielstand: 0 Tore insgesamt, 0 Saisons, 0 Sterne»), hier **aufhören** und das so festhalten. Nie mit einem Stand aus einem früheren Schritt weitermachen.
+
+* [ ] Isolation neu einrichten (siehe oben), `hall-of-fame-prestige-bereit.json` laden, **ohne** Prestige «Spiele» antippen, zweimal neu laden. Schlägt auch das fehl, ist Prestige nicht nötig, um das Symptom auszulösen. Eine Ursache ist damit nicht belegt.
 * [ ] Isolation neu einrichten, Testdatei laden, die Adresse mit `/spiele` am Ende direkt eingeben, Prestige wie in C, zweimal neu laden.
-* [ ] Nach jedem Fehler Goal Clicker in einem neuen Tab öffnen, nachdem der alte geschlossen ist (wieder nur ein Test Tab): Der Spielstand muss dem erwarteten Stand entsprechen (nach C: Prestige 1, Liga 15).
+* [ ] Nach jedem Fehler Goal Clicker in einem neuen Tab öffnen, nachdem der alte geschlossen ist (wieder nur ein Test Tab): Der Spielstand muss dem erwarteten Stand entsprechen (nach C: Prestige 1, Liga 15). Das prüft nur den gespeicherten Stand; dieser Tab ist keine saubere Ausgangslage für eine weitere Gegenprobe.
 
 ## Ergebnis festhalten
 
