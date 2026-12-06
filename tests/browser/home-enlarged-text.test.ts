@@ -16,6 +16,16 @@ import { startMockNeonAuth } from './mock-neon-auth.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? '';
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
+// This file migrates and truncates the account tables: it only runs against a local server and a database whose name says it is disposable. Checked before anything connects.
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+export function unsafeDatabaseReason(url: string): string | null {
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return 'TEST_DATABASE_URL is not a URL'; }
+  if (!LOCAL_HOSTS.has(parsed.hostname)) return `refused: TEST_DATABASE_URL host "${parsed.hostname}" is not local`;
+  const name = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+  if (!/(test|scratch|tmp|temp|rehearsal|disposable)/i.test(name)) return `refused: database "${name}" is not named like a disposable test database (test, scratch, tmp, rehearsal)`;
+  return null;
+}
 const AUTH_PORT = 54393, PORT = Number(process.env.HOME_ENLARGED_PORT ?? 8795), BASE = `http://127.0.0.1:${PORT}`;
 const env = {
   ...process.env, NEXT_DIST_DIR: '.next-account', NEON_AUTH_BASE_URL: `http://127.0.0.1:${AUTH_PORT}/neondb/auth`,
@@ -26,6 +36,8 @@ const problems: string[] = [];
 
 before(async () => {
   if (!databaseUrl) return;
+  const unsafe = unsafeDatabaseReason(databaseUrl);
+  if (unsafe) throw new Error(unsafe);
   admin = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   await migrate(drizzle(admin), { migrationsFolder: 'drizzle' });
   await admin`truncate coop_rooms, solo_travel, player_accounts, profiles, cloud_saves, auth_identities, legacy_identities, account_recovery, recovery_codes, rate_limits`;
@@ -125,27 +137,34 @@ async function assertControls(page: Page, label: string) {
       assert.ok(name.length > 0, `${label}: ${selector} keeps its name`);
     }
   }
-  // A real tap on the second shop tab selects it. In a short landscape with 150 % text or more the sticky top bar and the fixed tab bar leave less than 44 px of free content band, so no scroll position
-  // can leave a 44 px control uncovered. That is a separate finding (sticky header height, not overflow); it is reported and not asserted here.
-  const band = await page.evaluate(() => document.querySelector('nav.section-navigation')!.getBoundingClientRect().top - document.querySelector('.topbar')!.getBoundingClientRect().bottom);
-  if (band < 44) { console.log(`NOTE ${label}: free content band between sticky top bar and tab bar is ${Math.round(band)} px, shop tab tap skipped`); return; }
+  // A real tap on the second shop tab selects it: the tab is brought to a visible, uncovered spot first and the tap goes to exactly that coordinate.
   const tab = page.locator('.shop-tabs .tab-button').nth(1);
-  // Sticky bars (balance chip at the top, tab bar at the bottom) may cover the tab at one scroll position; some position has to leave its centre free.
+  const wasActive = /active/.test((await tab.getAttribute('class')) ?? '');
+  assert.equal(wasActive, false, `${label}: the second shop tab starts unselected`);
   const point = await tab.evaluate((element) => {
-    // Put the tab centre in the middle of the free band between the sticky top bar and the fixed tab bar, then check what is really at that coordinate.
-    element.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const bandTop = document.querySelector('.topbar')!.getBoundingClientRect().bottom, bandBottom = document.querySelector('nav.section-navigation')!.getBoundingClientRect().top;
-    const before = element.getBoundingClientRect();
-    window.scrollBy({ top: before.y + before.height / 2 - (bandTop + bandBottom) / 2, behavior: 'instant' });
-    const rect = element.getBoundingClientRect(); const vv = window.visualViewport!;
-    const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    return hit && (hit === element || element.contains(hit)) && x >= 0 && x <= vv.width && y >= 0 && y <= vv.height ? { x, y } : null;
+    const vv = window.visualViewport!;
+    for (const block of ['center', 'end', 'start'] as const) {
+      element.scrollIntoView({ block, behavior: 'instant' });
+      const rect = element.getBoundingClientRect();
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (hit && (hit === element || element.contains(hit)) && rect.top >= 0 && rect.bottom <= vv.height && rect.left >= 0 && rect.right <= vv.width) return { x, y, width: rect.width, height: rect.height };
+    }
+    return null;
   });
-  assert.ok(point, `${label}: the shop tab is uncovered and visible in the free band`);
-  const { x, y } = point!;
-  await page.touchscreen.tap(x, y);
+  assert.ok(point, `${label}: the 44 px shop tab can be brought fully into view and uncovered (nothing sticky covers it)`);
+  assert.ok(point!.width >= 44 && point!.height >= 44, `${label}: the visible shop tab is 44 x 44 (${Math.round(point!.width)} x ${Math.round(point!.height)})`);
+  await page.touchscreen.tap(point!.x, point!.y);
   assert.match((await tab.getAttribute('class')) ?? '', /active/, `${label}: a tap selects the shop tab`);
+  assert.equal(await page.locator('.shop-tabs .tab-button.active').count(), 1, `${label}: exactly one shop tab is selected`);
+}
+
+// The five tab navigation keeps all five tabs inside the screen at 44 pt or more.
+async function assertFiveTabs(page: Page, label: string) {
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('nav.section-navigation button')].map((b) => { const r = b.getBoundingClientRect(); return { left: r.left, right: r.right, height: r.height, width: r.width, name: (b.getAttribute('aria-label') || b.textContent || '').trim() }; }).filter((t) => t.width > 0));
+  assert.equal(tabs.length, 5, `${label}: five tabs`);
+  const vw = await page.evaluate(() => window.visualViewport!.width);
+  for (const t of tabs) { assert.ok(t.left >= -0.5 && t.right <= vw + 0.5, `${label}: tab "${t.name}" inside the screen`); assert.ok(t.height >= 44 && t.width >= 44, `${label}: tab "${t.name}" is at least 44 x 44`); assert.ok(t.name.length > 0, `${label}: tab keeps its name`); }
 }
 
 // The sign in or account dialog opens, lies inside the screen with its close button, closes on a real tap and hands the focus back.
@@ -178,22 +197,24 @@ for (const [width, height] of SIZES) {
         const label = `guest ${width}x${height} ${factor}`;
         await assertNoOverflow(page, label);
         await assertControls(page, label);
+        await assertFiveTabs(page, label);
         await assertNoOverflow(page, `${label} after tap`);
         await assertDialog(page, label, '.account-signin-button');
       } finally { await context.close(); }
     });
   }
 }
-// The account flow only at the two tightest sizes at 150 and 200 %, the English strings once at the tightest portrait and landscape size.
+// The account flow at the two tightest sizes at 150 and 200 %, the English strings once at the tightest portrait and landscape size.
 for (const [width, height] of [[320, 568], [568, 320]] as const) {
-  test(`account Home has no horizontal overflow at ${width}x${height} with 200 % text`, { skip, timeout: 120000 }, async () => {
+  for (const factor of [1.5, 2]) test(`account Home has no horizontal overflow at ${width}x${height} with ${Math.round(factor * 100)} % text`, { skip, timeout: 120000 }, async () => {
     const { page, context } = await device(width, height, DE);
     try {
       await register(page, DE);
-      await enlargeText(page, 2);
-      const label = `account ${width}x${height} 2`;
+      await enlargeText(page, factor);
+      const label = `account ${width}x${height} ${factor}`;
       await assertNoOverflow(page, label);
       await assertControls(page, label);
+      await assertFiveTabs(page, label);
       await assertDialog(page, label, '.account-button');
     } finally { await context.close(); }
   });
@@ -205,6 +226,7 @@ for (const [width, height] of [[320, 568], [568, 320]] as const) {
       const label = `en guest ${width}x${height} 2`;
       await assertNoOverflow(page, label);
       await assertControls(page, label);
+      await assertFiveTabs(page, label);
     } finally { await context.close(); }
   });
 }
@@ -220,4 +242,26 @@ test('at default text size the mode switch, shop header and shop tabs stay singl
     const header = await page.evaluate(() => { const [left, balance] = [...document.querySelectorAll('.shop-header > *')].map((e) => e.getBoundingClientRect()); return { overlap: balance.top < left.bottom && left.top < balance.bottom }; });
     assert.equal(header.overlap, true, 'the shop balance stays beside the heading');
   } finally { await context.close(); }
+});
+
+// The sticky header only gives way in a short touch landscape; portrait phones, tablets and desktop keep it sticky.
+test('the top bar is sticky except in a short touch landscape', { skip, timeout: 120000 }, async () => {
+  for (const [width, height, touch, expected] of [[568, 320, true, 'static'], [667, 375, true, 'static'], [390, 844, true, 'sticky'], [768, 1024, true, 'sticky'], [1280, 800, false, 'sticky']] as const) {
+    const context = await browser.newContext({ viewport: { width, height }, locale: 'de-CH', ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+    const page = await context.newPage();
+    await page.addInitScript('globalThis.__name = (fn) => fn;');
+    page.on('pageerror', (error) => problems.push(error.message));
+    try {
+      await enterGuest(page, DE);
+      assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.topbar')!).position), expected, `${width}x${height} touch=${touch}`);
+    } finally { await context.close(); }
+  }
+});
+
+// The guard runs before any migration or truncate, without a database.
+test('refuses database targets that are not local and disposable', () => {
+  for (const url of ['postgres://u:p@db.example.com:5432/goalclicker_test', 'postgres://u:p@10.0.0.5/goalclicker_test', 'postgres://u:p@ep-cool-123.eu-central-1.aws.neon.tech/neondb', 'postgres://u:p@localhost:5432/goalclicker', 'postgres://u:p@127.0.0.1/postgres', 'not a url']) {
+    assert.ok(unsafeDatabaseReason(url), `${url} is refused`);
+  }
+  for (const url of ['postgres://postgres:postgres@localhost:5432/goalclicker_test', 'postgres://u@127.0.0.1:55432/gc_scratch', 'postgres://u@[::1]:5432/tmp_account']) assert.equal(unsafeDatabaseReason(url), null, `${url} is accepted`);
 });
