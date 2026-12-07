@@ -1,6 +1,7 @@
 'use client';
 
 import { goalLabel } from './match-goals';
+import { archiveEventLabel } from './archive-events';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { getStarXIPlayer, getStarXIPositions, getUnavailableStarXIPlayerIds, STAR_POSITIONS, STAR_XI_PLAYERS, TOURNAMENTS, TRANSFER_UNHAPPY_PENALTY, transferUnhappyMatches } from './feature-data';
@@ -63,7 +64,7 @@ export function MatchRatingsPanel({ features }: { features: GameFeatures; minute
     {reports.map(r=><details key={r.id} className="archive-match"><summary><span><strong>{r.opponent}</strong><small>{r.competition ? dataText(r.competition) : (r.mode==='season'?t("career.season"):t("career.tournament"))} · {dateLabel(r.createdAt)}{r.away === undefined ? '' : r.away ? t("career.awaySuffix") : t("career.homeSuffix")}</small></span><b>{r.homeScore}:{r.awayScore}{r.penaltyScore && <small> ({r.penaltyScore} {t("career.afterPenalties")})</small>}</b><span>{r.homeScore>r.awayScore?t("career.win"):r.homeScore<r.awayScore?t("career.loss"):r.penaltyScore?t("career.afterPenalties"):t("career.draw")} ⌄</span></summary>
     <div className="career-rating-list">{[...r.players].sort((a,b)=>b.rating-a.rating).map(p=><PlayerReportRow key={p.playerId} report={p} motm={r.motmId===p.playerId}/>)}</div>
     {r.startingIds && <p>{t("career.startingXIColon")} {r.startingIds.map(name).join(', ')}</p>}{r.benchIds && <p>{t("career.benchColon")} {r.benchIds.map(name).join(', ')}</p>}
-    {r.events?.length ? <ol className="archive-events">{r.events.map(e=><li key={e.id}>{e.minute}′ · {e.label}</li>)}</ol> : null}
+    {r.events?.length ? <ol className="archive-events">{r.events.map(e=><li key={e.id}>{e.minute}′ · {archiveEventLabel(e.label)}</li>)}</ol> : null}
     {r.opponentMotm&&<small>{t("career.motmPrefix")} {r.opponentMotm.name} · {r.opponentMotm.rating.toFixed(1)} ({r.opponent})</small>}
     {r.tickets&&<small>{t("career.ticketIncome")} {t("career.spectators", { count: r.tickets.attendance })} · +{formatNumber(r.tickets.income)} {t("career.goals")}</small>}
     {r.derbyReward>0&&<small>{t("career.derbyPrize")} {r.derbyReward} {t("career.fragments")}</small>}</details>)}
@@ -179,7 +180,7 @@ export function PostMatchSummary({features,onCareer,onContinue,next}:{features:G
   {report?.tickets&&<p className="summary-tickets">🎟️ {report.tickets.attendance.toLocaleString('de-CH')} Zuschauer · Ticketeinnahmen +{formatNumber(report.tickets.income)} {t("career.goals")}</p>}
   {c.matchEvents.length>0&&<div className="summary-goals">{c.matchEvents.map(e=><span key={e.id}>{goalLabel(e)}</span>)}</div>}
   <div className="summary-performances">{top.map(p=><span key={p.playerId}><strong>{name(p.playerId)}{report?.motmId===p.playerId?' ★':''}</strong><b>{p.rating.toFixed(1)}</b><small>{p.goals} Tore · {p.assists} {t("career.assistsWord")}</small></span>)}</div>
-  {report?.events?.length ? <details><summary>{t("career.goalsAndEvents")}</summary><ol className="archive-events">{report.events.map(e=><li key={e.id}>{e.minute}′ · {e.label}</li>)}</ol></details> : null}
+  {report?.events?.length ? <details><summary>{t("career.goalsAndEvents")}</summary><ol className="archive-events">{report.events.map(e=><li key={e.id}>{e.minute}′ · {archiveEventLabel(e.label)}</li>)}</ol></details> : null}
   {rewards.length>0&&<details><summary>{t("career.rewardsProgress")}</summary>{rewards.map(e=><p key={e.id}><strong>{e.title}</strong> · {e.detail}</p>)}</details>}
   <div className="summary-actions">{next&&<button className="mode-primary" disabled={next.disabled} onClick={next.onClick}>{next.label}</button>}<button className={next?"mode-secondary":"mode-primary"} onClick={onContinue}>{t("career.toSquad")}</button><button className="mode-secondary" onClick={onCareer}>{t("career.matchReport")}</button></div></section>;
 }
