@@ -54,9 +54,12 @@ function match(mode: 'paused' | 'halftime') {
 async function open(width: number, height: number, theme: 'light' | 'dark', features: GameFeatures, view: 'stats' | 'pitch') {
   const context = await browser.newContext({ viewport: { width, height }, locale: 'de-CH', colorScheme: theme, ...(width < 900 ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(([key, value, seenKey, seen, viewKey, viewValue]) => { localStorage.clear(); localStorage.setItem(key, value); localStorage.setItem(seenKey, seen); localStorage.setItem(viewKey, viewValue); }, [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, clicks: 12345, seasons: 14, features: normalizeGameFeatures(features), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, 'goal-clicker-interactive-view', view]);
+  // Deterministic start: the synthetic save is written once, before the first navigation (sessionStorage flag), so the live app never races the writes; then the visible UI is awaited.
+  await page.addInitScript(([key, value, seenKey, seen, viewKey, viewValue]) => {
+    try { if (sessionStorage.getItem('stats-width-seeded')) return; sessionStorage.setItem('stats-width-seeded', '1'); localStorage.clear(); localStorage.setItem(key, value); localStorage.setItem(seenKey, seen); localStorage.setItem(viewKey, viewValue); } catch { /* storage unavailable */ }
+  }, [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, clicks: 12345, seasons: 14, features: normalizeGameFeatures(features), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, 'goal-clicker-interactive-view', view]);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
+  await page.locator('.gc-interactive-match').first().waitFor({ state: 'visible', timeout: 30000 });
   return { context, page };
 }
 const MEASURE = `(() => {
