@@ -344,3 +344,93 @@ test('Willkommenspack: andere Verlaufszeilen bleiben wie bisher', () => {
   german();
   assert.deepEqual(historyRows(rows), [...rows].reverse().map((e) => `${e.title} | ${e.detail}`));
 });
+
+// Verdiente Packs im Verlauf (Turnierprämien Stufe 1 bis 6 und das verdiente Spezialkarten-Pack): gespeichert bleibt
+// «{deutsches Label}: {Name}» und bei einer doppelten Karte «+{Zahl} Fragmente». Englisch zeigt das Label aus dem Katalog
+// und «Fragments», Name und Zahl genau wie gespeichert. Deutsch bleibt Zeichen für Zeichen wie bisher.
+const { openEarnedPack, getStarPack, SPECIAL_CARD_PACK } = await import('../app/feature-data.ts');
+const { localizeHistoryTitle } = await import('../app/position-labels.ts');
+const { de: catalogueDe } = await import('../app/i18n/messages/de.ts');
+const germanText = (key: string) => (catalogueDe as unknown as Record<string, string>)[key];
+const EARNED = [1, 2, 3, 4, 5, 6].map((n) => ({ packId: `reward-${n}`, key: `data.pack.reward${n}` })).concat([{ packId: 'special', key: 'data.pack.special' }]);
+const EARNED_EN = ['Small reward pack', 'Basic reward pack', 'Solid reward pack', 'High quality reward pack', 'Premium reward pack', 'Top reward pack', 'Special card pack'];
+/** Ein verdientes Pack wie im Spiel öffnen (openEarnedPack), zweimal mit derselben Ziehung, also einmal neu und einmal doppelt. */
+function openEarnedTwice(packId: string) {
+  const features = initialGameFeatures(1_700_000_000_000);
+  const rows: HistoryRow[] = [];
+  let player;
+  for (const run of ['neu', 'doppelt']) {
+    features.earnedPacks.push({ id: `${packId}-${run}`, packId: packId as never, earnedAt: 1_700_000_000_000 });
+    const reveal = openEarnedPack(features, `${packId}-${run}`, 1_700_000_000_000, () => 0.37);
+    assert.ok(reveal, `${packId} ${run} geöffnet`);
+    assert.equal(reveal.duplicate, run === 'doppelt');
+    player = reveal.player;
+    rows.push(normalizeGameFeatures(JSON.parse(JSON.stringify(features))).history.at(-1) as HistoryRow);
+  }
+  return { player: player!, fresh: rows[0], duplicate: rows[1], compensation: Number(rows[1].detail.slice(1, rows[1].detail.indexOf(' '))) };
+}
+
+test('Verdiente Packs: die Labels im Spiel sind genau die sieben Katalogtexte', () => {
+  for (const { packId, key } of EARNED) {
+    const label = packId === 'special' ? SPECIAL_CARD_PACK.label : getStarPack(packId)?.label;
+    assert.equal(label, germanText(key), packId);
+  }
+});
+
+test('Verdiente Packs neu und doppelt: gespeichert wie bisher, gleich in beiden Sprachen, Englisch übersetzt, Deutsch unverändert', () => {
+  EARNED.forEach(({ packId, key }, index) => {
+    german();
+    const de = openEarnedTwice(packId);
+    english();
+    const en = openEarnedTwice(packId);
+    const label = germanText(key);
+    assert.equal(de.fresh.title, `${label}: ${de.player.name}`);
+    assert.equal(de.fresh.detail, `${de.player.positions.join(' / ')} · Rating ${de.player.rating}`);
+    assert.equal(de.duplicate.title, `${label}: ${de.player.name}`);
+    assert.match(de.duplicate.detail, /^\+\d+ Fragmente$/);
+    assert.deepEqual([en.fresh, en.duplicate].map((e) => ({ ...e, id: '' })), [de.fresh, de.duplicate].map((e) => ({ ...e, id: '' })), `${packId} gleich gespeichert`);
+    const rows = [de.fresh, { ...de.duplicate, timestamp: de.duplicate.timestamp + 1 }];
+    const shownEn = historyRows(rows);
+    assert.deepEqual(shownEn, [
+      `${EARNED_EN[index]}: ${de.player.name} | +${de.compensation} Fragments`,
+      `${EARNED_EN[index]}: ${de.player.name} | ${formatPositions(de.player.positions)} · rating ${de.player.rating}`,
+    ], packId);
+    german();
+    assert.deepEqual(historyRows(rows), [...rows].reverse().map((e) => `${e.title} | ${e.detail}`), `${packId} Deutsch`);
+  });
+});
+
+test('Verdiente Packs alt gespeichert: Zahlen ohne Gruppierung, Namen unverändert, auch wenn sie wie Katalogtexte lauten', () => {
+  const old: HistoryRow[] = [
+    { id: 'e1', timestamp: 1, title: 'Spezialkarten-Pack: Flurin Fabrice', detail: '+25000 Fragmente', tone: 'positive' },
+    { id: 'e2', timestamp: 2, title: 'Kleines Prämienpack: Spezialkarten-Pack', detail: 'IV / RV · Rating 58', tone: 'positive' },
+    { id: 'e3', timestamp: 3, title: 'Top-Prämienpack: Alle', detail: '+1500 Fragmente', tone: 'positive' },
+  ];
+  const stored = normalizeGameFeatures(JSON.parse(JSON.stringify({ history: old }))).history as HistoryRow[];
+  assert.deepEqual(stored.map((e) => [e.title, e.detail]), old.map((e) => [e.title, e.detail]));
+  english();
+  assert.deepEqual(stored.map((e) => [localizeHistoryTitle(e.title), localizeHistoryDetail(e.detail)]), [
+    ['Special card pack: Flurin Fabrice', '+25000 Fragments'],
+    ['Small reward pack: Spezialkarten-Pack', 'CB / RB · rating 58'],
+    ['Top reward pack: Alle', '+1500 Fragments'],
+  ]);
+  for (const player of STAR_XI_PLAYERS) assert.equal(localizeHistoryTitle(`Basis-Prämienpack: ${player.name}`), `Basic reward pack: ${player.name}`, player.id);
+  german();
+  assert.deepEqual(historyRows(stored), [...old].reverse().map((e) => `${e.title} | ${e.detail}`));
+});
+
+test('Verdiente Packs: andere Titel und Fragmenttexte bleiben genau wie bisher', () => {
+  const titles = ['Willkommenspack: Ada Muster', 'Doppelter Star: Keeper', 'Sammelalbum: 25 verschiedene Karten', 'Spieler: Kleines Prämienpack', 'Kleines Prämienpack', 'Kleines Prämienpack:', 'Runde 2 gewonnen', 'Keeper aus dem Spezialkarten-Pack'];
+  const details = ['+1.5K Fragmente · nur für Custom-Karten.', '+500 Fragmente zurück.', '+1.5K Fragmente', '1500 Fragmente', '+15 Fragmente heute', 'Willkommen im Club! ZOM / ST · Rating 88', '3:1 gegen Basel'];
+  for (const set of [english, german]) {
+    set();
+    for (const title of titles) assert.equal(localizeHistoryTitle(title), localizeText(title), title);
+    for (const detail of details.slice(0, 5)) assert.equal(localizeHistoryDetail(detail), localizeText(detail), detail);
+  }
+  english();
+  assert.equal(localizeHistoryTitle('Willkommenspack: Ada Muster'), 'Welcome pack: Ada Muster');
+  assert.equal(localizeHistoryDetail('Willkommen im Club! ZOM / ST · Rating 88'), 'Welcome to the club! CAM / ST · rating 88');
+  german();
+  for (const title of titles) assert.equal(localizeHistoryTitle(title), title);
+  for (const detail of details) assert.equal(localizeHistoryDetail(detail), detail);
+});
