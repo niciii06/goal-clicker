@@ -16,6 +16,7 @@ import { FootballGraphic, Icon, StarXIPositionBadges } from "./game/ui";
 import { LiveMatchViewer } from "./match-viewer";
 import { AccountButton, AccountLink } from "./account-panel";
 import { ConfirmDialog, useDialogFocus } from "./confirm-dialog";
+import { PenaltyAnnouncer } from "./penalty-announcer";
 import { PrestigeDialog, PrestigeVoteDialog, prestigeBonusLabel, prestigeBonusPercent } from "./prestige-dialog";
 import { HomeCityCard } from "./home-city-picker";
 import { FeedbackPanel } from "./feedback-panel";
@@ -3927,6 +3928,7 @@ export function App() {
         </section>
       </main>}
 
+      {hydrated && <PenaltyAnnouncer key={isCoopLive ? `coop-${activeCoopCode}` : "solo"} events={displayGame.features.cup.penaltyEvents} scope="result" />}
       {displayGame.features.cup.active && displayGame.features.cup.phase === "penalties" && <div ref={penaltyDialogRef} className={`cup-penalty-takeover ${displayGame.features.cup.penaltyTurn}`} role="dialog" aria-modal="true" aria-label={t("shootout.control")}>
         <div className="cup-penalty-panel">
           <div className="cup-penalty-topline"><span>{displayGame.features.cup.mode === "season" ? t("shootout.eyebrow") : t("shootout.cupEyebrow")}</span><b>{cupPenaltyIsSuddenDeath ? "SUDDEN DEATH" : "BEST OF FIVE"}</b></div>
@@ -3937,7 +3939,8 @@ export function App() {
             <div><small>{t("game.opponent")}</small><strong>{displayGame.features.cup.penaltyAwayScore}</strong><div className="cup-penalty-dots">{Array.from({ length: cupPenaltySlotCount }, (_, index) => { const event = cupPenaltyAwayEvents[index]; return <i className={!event ? "pending" : event.outcome === "goal" ? "goal" : "miss"} key={`away-penalty-${index}`}>{!event ? "" : event.outcome === "goal" ? "✓" : "×"}</i>; })}</div></div>
           </div>
           <div className="cup-penalty-prompt"><span>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.youShoot") : t("shootout.youKeep")}</span><h2>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.whereShoot") : t("shootout.whereDive")}</h2><p>{displayGame.features.cup.penaltyMessage}</p><small className="cup-penalty-rules">{cupPenaltyIsSuddenDeath ? t("shootout.suddenDeathRule") : t("shootout.rules")} {t("mini.keysHint")}</small></div>
-          <div className="cup-penalty-goal" aria-label={t("shootout.chooseDirection")}><div className="cup-penalty-net" aria-hidden="true" />{(["left", "center", "right"] as CupPenaltyDirection[]).map((direction) => <button key={direction} className={direction} onClick={() => void takeCupPenalty(direction)} disabled={coopBusy}><span>{direction === "left" ? "↙" : direction === "right" ? "↘" : "↓"}</span><strong>{direction === "left" ? t("mini.left") : direction === "right" ? t("mini.right") : t("mini.middle")}</strong><small>{displayGame.features.cup.penaltyTurn === "home" ? t("mini.shoot") : t("mini.dive")}</small></button>)}</div>
+          <div className="cup-penalty-goal" role="group" aria-label={t("shootout.chooseDirection")}><div className="cup-penalty-net" aria-hidden="true" />{(["left", "center", "right"] as CupPenaltyDirection[]).map((direction) => <button key={direction} className={direction} onClick={() => void takeCupPenalty(direction)} disabled={coopBusy}><span>{direction === "left" ? "↙" : direction === "right" ? "↘" : "↓"}</span><strong>{direction === "left" ? t("mini.left") : direction === "right" ? t("mini.right") : t("mini.middle")}</strong><small>{displayGame.features.cup.penaltyTurn === "home" ? t("mini.shoot") : t("mini.dive")}</small></button>)}</div>
+          <PenaltyAnnouncer events={displayGame.features.cup.penaltyEvents} scope="kick" />
           <div className="cup-penalty-footer"><span>{coopBusy ? t("shootout.taking") : isCoopLive ? t("shootout.firstInputCounts") : t("shootout.alternate")}</span><b>{displayGame.features.cup.penaltyHomeTaken + displayGame.features.cup.penaltyAwayTaken + 1}. VERSUCH</b></div>
         </div>
       </div>}
