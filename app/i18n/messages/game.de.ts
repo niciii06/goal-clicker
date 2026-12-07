@@ -1908,6 +1908,7 @@ export const gameDe = {
   "squad.noFilterMatch": "Keine Spieler passen zu diesem Filter.",
   "squad.notOnBenchUntil": "bis zum nächsten Anpfiff nicht auf die Bank.",
   "squad.onlyMatching": "Für {position} werden nur passende Spieler angezeigt. Du kannst sie auch direkt hierher ziehen.",
+  "squad.onlyPlayersFor": "Nur Spieler für {position}",
   "squad.pickStartPlace": "Startplatz wählen",
   "squad.pickStarterFirst": "Wähle zuerst einen Startplatz mit Spieler",
   "squad.pin": "Fixieren",

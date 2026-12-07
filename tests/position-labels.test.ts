@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 const runtime = await import('../app/i18n/runtime.ts');
-const { formatPosition, formatPositions, positionSearchText } = await import('../app/position-labels.ts');
+const { formatPosition, formatPositions, positionLabelSearchText } = await import('../app/position-labels.ts');
 const { STAR_POSITIONS } = await import('../app/features/catalog.ts');
 const { filterAndSortReserve } = await import('../app/game/reserve-filter.ts');
 const { normalizeGameFeatures, getStarXIPositions, STAR_XI_PLAYERS } = await import('../app/feature-data.ts');
@@ -42,7 +42,7 @@ test('Deutsch: Anzeige, Suche und Trennzeichen bleiben genau wie bisher', () => 
   assert.deepEqual(STAR_POSITIONS.map((position) => formatPosition(position)), [...STAR_POSITIONS]);
   assert.equal(formatPositions(['ZOM', 'ST']), 'ZOM / ST');
   assert.equal(formatPositions(['ZOM', 'ST'], '/'), 'ZOM/ST');
-  assert.equal(positionSearchText(['ZOM', 'ST']), ['ZOM', 'ST'].join(' '));
+  assert.equal(positionLabelSearchText(['ZOM', 'ST']), '', 'Deutsch hängt nichts an');
 });
 
 test('Englisch: die üblichen Kürzel in der kanonischen Reihenfolge', () => {
@@ -82,7 +82,33 @@ test('Suche: Englisch findet mit dem angezeigten und dem kanonischen Kürzel die
       assert.ok(withPosition.length > 0, code);
       for (const id of withPosition) assert.ok(labelHits.includes(id), `EN ${label} findet ${id}`);
     }
-    assert.equal(positionSearchText(['ZOM', 'ST']), 'ZOM ST CAM');
+    assert.equal(positionLabelSearchText(['ZOM', 'ST']), '\nCAM ST');
+    assert.equal(positionLabelSearchText(['LM', 'ST']), '', 'gleiche Kürzel: nichts anzuhängen');
+  } finally { german(); }
+});
+
+test('Suche: Teiltreffer in Name, Kürzel, Bewertung und über die Grenzen hinweg bleiben in beiden Sprachen wie bisher', () => {
+  const entries = STAR_XI_PLAYERS.filter((player) => !player.benchOnly).slice(0, 300).map((player, index) => ({ id: player.id, name: player.name, positions: getStarXIPositions(player), rating: 60 + (index % 40) }));
+  const legacy = (entry: (typeof entries)[number]) => `${entry.name} ${entry.positions.join(' ')} ${entry.rating}`.toLocaleLowerCase('de-CH');
+  const legacyHits = (search: string) => { const term = search.trim().toLocaleLowerCase('de-CH'); return entries.filter((entry) => !term || legacy(entry).includes(term)).map((entry) => entry.id).sort(); };
+  const hits = (search: string) => filterAndSortReserve(entries, { search, ratingFilter: 'all', positionFilter: 'all' }).map((entry) => entry.id).sort();
+  // Teiltexte aus dem bisherigen Suchtext: Namensteile, Kürzel mit Bewertung ("ST 8"), Name mit Kürzel, Bewertungen.
+  const queries = new Set<string>(['st 8', 'zom st', 'm st', ' 9', '88', 'ka', 'ronal', 'é', 'ö']);
+  for (const entry of entries.slice(0, 60)) {
+    const text = legacy(entry);
+    for (const [start, length] of [[0, 3], [Math.max(0, entry.name.length - 2), 5], [entry.name.length, 4], [Math.max(0, text.length - 5), 5]]) queries.add(text.slice(start, start + length));
+  }
+  german();
+  for (const query of queries) assert.deepEqual(hits(query), legacyHits(query), `DE «${query}» genau wie bisher`);
+  english();
+  try {
+    for (const query of queries) {
+      const now = hits(query);
+      // Englisch verliert keinen bisherigen Treffer; neue kommen nur über die angezeigten Kürzel dazu.
+      for (const id of legacyHits(query)) assert.ok(now.includes(id), `EN «${query}» findet weiter ${id}`);
+    }
+    // Rein numerische Suche (Bewertung) bekommt durch die Kürzel keine neuen Treffer.
+    for (const query of ['8', '88', ' 9', '75']) assert.deepEqual(hits(query), legacyHits(query), `EN «${query}»`);
   } finally { german(); }
 });
 

@@ -1907,6 +1907,7 @@ export const gameEn = {
   "squad.noFilterMatch": "No players match this filter.",
   "squad.notOnBenchUntil": "not sit on the bench until the next kick-off.",
   "squad.onlyMatching": "Only players who fit {position} are shown. You can also drag them straight here.",
+  "squad.onlyPlayersFor": "Only players for {position}",
   "squad.pickStartPlace": "Choose a starting place",
   "squad.pickStarterFirst": "First choose a starting place with a player",
   "squad.pin": "Pin",

@@ -238,3 +238,43 @@ test('phone: Sprachwechsel mit aktivem Positionsfilter und aktiver Albumsuche be
   assert.deepEqual(problems, []);
   await page.close();
 });
+
+// Schalter «Nur Spieler für …» beim gewählten Platz: Text und Name des Kästchens in dieser Sprache, das Kürzel dieser
+// Sprache, kein Überlauf. Der Schalter lässt sich setzen, der Positionsfilter der Reserve bleibt dabei unverändert.
+const ONLY_FOR = { de: (code: string) => `Nur Spieler für ${code}`, en: (code: string) => `Only players for ${code}` } as const;
+for (const device of [PHONE, DESKTOP]) {
+  for (const locale of ['de', 'en'] as const) {
+    test(`${device.name} ${locale}: Schalter für passende Spieler beim gewählten Platz`, async () => {
+      const { page, problems } = await openGame(device, locale);
+      await go(page, locale, UI[locale].squad);
+      const toggle = page.locator('label.starxi-only-compatible');
+      assert.equal(await toggle.count(), 0, 'ohne gewählten Platz kein Schalter');
+      // Torhüter (TW / GK) und, falls vorhanden, ein Platz mit einem nur deutschen Kürzel.
+      const slots = page.locator('.starxi-pitch-slot');
+      const slotLabels = (await page.locator('.starxi-slot-position').allInnerTexts()).map((label) => label.trim());
+      const picks = [0, slotLabels.findIndex((label, index) => index > 0 && (locale === 'de' ? GERMAN_ONLY.test(label) : ['CB', 'CM', 'CAM', 'CDM', 'LW', 'RW'].includes(label)))].filter((index) => index >= 0);
+      for (const index of picks) {
+        await slots.nth(index).click();
+        await page.waitForTimeout(400);
+        const shown = slotLabels[index];
+        assert.ok(LABELS[locale].includes(shown), shown);
+        assert.equal((await toggle.innerText()).trim(), ONLY_FOR[locale](shown), `${device.name} ${locale}: sichtbarer Text`);
+        const checkbox = page.getByRole('checkbox', { name: ONLY_FOR[locale](shown), exact: true });
+        assert.equal(await checkbox.count(), 1, `${device.name} ${locale}: Name des Kästchens «${ONLY_FOR[locale](shown)}»`);
+        if (locale === 'en') assert.doesNotMatch(await toggle.innerText(), /Nur|für|\b(TW|LV|LAV|IV|RV|RAV|ZDM|ZM|ZOM|LF|RF|MS)\b/);
+        assert.ok(await toggle.evaluate((label) => label.scrollWidth <= label.clientWidth + 1 && label.getBoundingClientRect().right <= window.innerWidth), 'Schalter ohne Überlauf');
+        assert.ok(await overflow(page) <= 0, 'Seite ohne Überlauf');
+        // Der Haken ändert den Positionsfilter nicht (der bleibt beim kanonischen Wert).
+        await checkbox.check();
+        await page.waitForTimeout(300);
+        assert.ok(await checkbox.isChecked());
+        assert.equal(await page.getByRole('combobox', { name: UI[locale].reserveFilter }).inputValue(), 'all', 'Positionsfilter unverändert');
+        await checkbox.uncheck();
+        await slots.nth(index).click();
+        await page.waitForTimeout(300);
+      }
+      assert.deepEqual(problems, []);
+      await page.close();
+    });
+  }
+}

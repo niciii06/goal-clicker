@@ -10,7 +10,7 @@ import { albumGroupIncludes, nationGroupScope, CAREER_MILESTONES, GROWTH_POINTS_
 import type { AwardWinner, PlayerMatchReport } from './career-data';
 import { formatNumber } from './game/format';
 import { currentIntlTag, localizeText, t } from './i18n/runtime';
-import { formatPosition, formatPositions, positionSearchText } from './position-labels';
+import { formatPosition, formatPositions, positionLabelSearchText } from './position-labels';
 import { useLocale } from './i18n/use-locale';
 import { PREF_KEYS, pickStringFields, readJsonPref, writeJsonPref } from './qol/prefs';
 import { leagueForTier } from './season-progression';
@@ -146,9 +146,9 @@ export function AlbumPanel({ features, busy, onClaim, showMilestones, onShowMile
   const nations=useMemo(()=>[...new Set(albumPlayers.map(p=>p.countryCode).filter((n):n is string=>!!n))].sort((a,b)=>nationName(a).localeCompare(nationName(b))),[albumPlayers]);
   // With the milestone bonus switched off every card shows its original rating; filter and sort follow what is shown.
   const albumRating=useCallback((p:StarXIPlayer)=>showMilestones?getCareerCard(features.career,p).rating:p.rating,[showMilestones,features.career]);
-  // The search also matches the position labels of the current language (positionSearchText), so a language switch filters again.
+  // The search also matches the position labels of the current language (positionLabelSearchText), so a language switch filters again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const filtered=useMemo(()=>albumPlayers.filter(p=>(!search||`${p.name} ${positionSearchText(getStarXIPositions(p))} ${p.countryCode}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()))&&(nation==='all'||p.countryCode===nation)&&(type==='all'||(type==='custom'?p.isCustom:type==='milestones'?!!features.career.milestoneCards[p.id]?.length:(p.cardType??'base')===type))&&(ownership==='all'||(ownership==='collected'?collected.has(p.id):!collected.has(p.id)))&&(rating==='all'||(rating==='max70'?albumRating(p)<=70:rating==='71-79'?albumRating(p)>=71&&albumRating(p)<=79:albumRating(p)>=Number(rating)))&&(!groupView||(albumGroupIncludes(groupView,p)&&!collected.has(p.id)))).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'de-CH')||albumRating(b)-albumRating(a):sort==='nation'?nationName(a.countryCode??'').localeCompare(nationName(b.countryCode??''))||albumRating(b)-albumRating(a):albumRating(b)-albumRating(a)||a.name.localeCompare(b.name)),[albumPlayers,search,nation,type,ownership,rating,collected,features.career.milestoneCards,albumRating,groupView,sort,locale]);
+  const filtered=useMemo(()=>albumPlayers.filter(p=>(!search||`${p.name} ${getStarXIPositions(p).join(' ')} ${p.countryCode}${positionLabelSearchText(getStarXIPositions(p))}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()))&&(nation==='all'||p.countryCode===nation)&&(type==='all'||(type==='custom'?p.isCustom:type==='milestones'?!!features.career.milestoneCards[p.id]?.length:(p.cardType??'base')===type))&&(ownership==='all'||(ownership==='collected'?collected.has(p.id):!collected.has(p.id)))&&(rating==='all'||(rating==='max70'?albumRating(p)<=70:rating==='71-79'?albumRating(p)>=71&&albumRating(p)<=79:albumRating(p)>=Number(rating)))&&(!groupView||(albumGroupIncludes(groupView,p)&&!collected.has(p.id)))).sort((a,b)=>sort==='name'?a.name.localeCompare(b.name,'de-CH')||albumRating(b)-albumRating(a):sort==='nation'?nationName(a.countryCode??'').localeCompare(nationName(b.countryCode??''))||albumRating(b)-albumRating(a):albumRating(b)-albumRating(a)||a.name.localeCompare(b.name)),[albumPlayers,search,nation,type,ownership,rating,collected,features.career.milestoneCards,albumRating,groupView,sort,locale]);
   const groups=useMemo(()=>getAlbumGroups({...features.career,collectedIds:[...collected]}),[features.career,collected]);
   const availableGroups=groups.filter(g=>!g.claimed&&g.collected===g.total);
   const availableReward=availableGroups.reduce((sum,g)=>sum+g.reward,0),availableSeconds=availableGroups.reduce((sum,g)=>sum+g.rewardSeconds,0);

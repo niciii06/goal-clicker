@@ -22,8 +22,13 @@ export function formatPositions(positions: readonly string[], separator = " / ")
   return positions.map((position) => formatPosition(position)).join(separator);
 }
 
-/** Text a position search matches: the canonical codes (as before) and the labels shown in the current language. */
-export function positionSearchText(positions: readonly string[]) {
-  const shown = positions.map((position) => formatPosition(position)).filter((label, index) => label !== positions[index]);
-  return [...positions, ...shown].join(" ");
+/**
+ * Extra text a search may match: the labels shown in the current language, appended after the existing search text.
+ * Empty when every label equals its canonical code (German), so the search stays exactly as before. The line break
+ * keeps the old text untouched: a search typed in one field never contains it, so partial matches across the name,
+ * the codes, the rating or the country work exactly as before and the labels only add hits.
+ */
+export function positionLabelSearchText(positions: readonly string[]) {
+  const shown = positions.map((position) => formatPosition(position));
+  return shown.some((label, index) => label !== positions[index]) ? `\n${shown.join(" ")}` : "";
 }
