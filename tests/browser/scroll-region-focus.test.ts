@@ -112,12 +112,16 @@ test('the stop follows the layout: viewport width and text size toggle it withou
   const { page, context } = await open(1280, 900, false, 'de', 'long');
   try {
     const away = () => page.locator('.gc-score-scorers').nth(1).getAttribute('tabindex');
+    // Bounded, condition based: wait until the away list's real geometry says it overflows (or not) and the explicit tabindex agrees, then assert. No fixed sleep.
+    const settle = async (overflowing: boolean) => {
+      await page.waitForFunction(([want]) => { const e = document.querySelectorAll('.gc-score-scorers')[1] as HTMLElement | undefined; return Boolean(e) && (e!.scrollHeight > e!.clientHeight + 1) === want && (e!.getAttribute('tabindex') === '0') === want; }, [overflowing], { timeout: 5000 });
+    };
     assert.equal(await away(), null, 'wide window: the two goal list fits');
-    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 390, height: 844 }); await settle(true);
     assert.equal(await away(), '0', 'narrow window: the names wrap and the list becomes a stop');
-    await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 1280, height: 900 }); await settle(false);
     assert.equal(await away(), null, 'wide again: no stop');
-    await page.addStyleTag({ content: '.gc-score-scorers { font-size: 34px !important; }' }); await page.waitForTimeout(400);
+    await page.addStyleTag({ content: '.gc-score-scorers { font-size: 34px !important; }' }); await settle(true);
     assert.equal(await away(), '0', 'larger text: the list overflows and becomes a stop');
   } finally { await context.close(); }
 });
