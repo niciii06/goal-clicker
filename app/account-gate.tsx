@@ -21,6 +21,7 @@ import type { PublicProfile } from "./profile-rules";
 import { localizeText, t } from "./i18n/runtime";
 import { useLocale } from "./i18n/use-locale";
 import { LanguagePicker } from "./i18n/language-picker";
+import { StartBoot } from "./start-boot";
 
 export type AccountContextValue = {
   /** The game account ID (not the ID of the login). */
@@ -106,6 +107,27 @@ async function readJson<T>(response: Response) {
   return await response.json().catch(() => ({})) as T & { error?: string; errorCode?: string };
 }
 
+/**
+ * A start request that never answers ends as a failed request, so the page shows the retry view instead of the bouncing ball
+ * for ever. The time covers the body as well. The player's save and sign in are never touched by a timeout: it only
+ * changes what the page shows.
+ */
+const START_REQUEST_TIMEOUT_MS = 20_000;
+/** The cloud save can be large; it gets longer before the retry view takes over. */
+const START_SAVE_TIMEOUT_MS = 45_000;
+async function startRequest<T>(url: string, init: RequestInit = {}) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), START_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, { ...init, cache: "no-store", signal: controller.signal });
+    const body = await readJson<T>(response);
+    if (controller.signal.aborted) throw new Error("timeout");
+    return { response, body };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export function AccountGate({ children }: { children: ReactNode }) {
   // Without login (local development, tests) the game starts right away without an account. A hosted build without
   // a complete login configuration shows the login screen with a notice instead (fail closed).
@@ -146,7 +168,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     setPhase({ name: "checking" });
     let cloud: CloudSaveState;
     try {
-      cloud = await fetchCloudSave();
+      cloud = await fetchCloudSave(undefined, START_SAVE_TIMEOUT_MS);
     } catch {
       setPhase({ name: "unreachable", message: "Dein Spielstand konnte nicht geladen werden.", user, offlineProfile: readCloudMeta(user.id) ? profile : null });
 
@@ -184,8 +206,9 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     let body: AccountSession & { error?: string; errorCode?: string };
     try {
       // Verifies the login with Neon Auth and opens its game account (recovering an original account on first use).
-      const response = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", cache: "no-store" });
-      body = await readJson<AccountSession>(response);
+      const started = await startRequest<AccountSession>("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+      const response = started.response;
+      body = started.body;
       if (response.status === 401) {
         setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? { name: "guest" } : { name: "signed-out" });
         return;
@@ -209,14 +232,15 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     const user = sessionUser(body);
     let profile: PublicProfile | null;
     try {
-      const response = await fetch("/api/profile", { cache: "no-store" });
+      const { response, body: profileBody } = await startRequest<{ profile: PublicProfile | null }>("/api/profile");
       if (response.status === 401) {
         await signOutOfAuth();
         setPhase({ name: "signed-out", message: "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an." });
         return;
       }
-      const profileBody = await readJson<{ profile: PublicProfile | null }>(response);
-      if (!response.ok) throw new Error(profileBody.error);
+      // An answer that is not the profile document (a maintenance page, a broken proxy) is a failed check: only the
+      // server's own "profile: null" means a new account without a profile.
+      if (!response.ok || !("profile" in profileBody)) throw new Error(profileBody.error);
       profile = profileBody.profile;
     } catch {
       const cached = readProfileCache();
@@ -329,18 +353,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   // The start while the session and the cloud save are checked: a bouncing ball instead of a bare status card. The
   // animation runs on its own (CSS only), so it never waits for the network; the game still appears only after the
   // identity and save check, never earlier.
-  if (phase.name === "checking") return <main className="account-screen account-boot" aria-busy="true">
-    <div className="account-boot-stage">
-      <div className="account-boot-ball-wrap" aria-hidden="true">
-        <svg className="account-boot-ball" viewBox="0 0 64 64" width="84" height="84" focusable="false"><circle cx="32" cy="32" r="29" fill="#fff" stroke="#1d1d1f" strokeWidth="2.4" /><g fill="#1d1d1f" stroke="#1d1d1f" strokeWidth="2" strokeLinejoin="round"><polygon points="32 22.5 40.6 28.7 37.3 38.8 26.7 38.8 23.4 28.7" /><polygon points="32 3.4 25.5 8.3 28 15.8 36 15.8 38.5 8.3" /><polygon points="56.3 20.8 58.9 28.8 52.8 34.2 46.6 30.6 48.4 23" /><polygon points="7.7 20.8 15.6 23 17.4 30.6 11.2 34.2 5.1 28.8" /><polygon points="44.5 52.8 38.5 57.6 32 54.3 33.5 47.2 41 46.7" /><polygon points="19.5 52.8 23 46.7 30.5 47.2 32 54.3 25.5 57.6" /></g><g fill="none" stroke="#1d1d1f" strokeWidth="2"><path d="M32 22.5V15.8M40.6 28.7l7.8-5.7M37.3 38.8l3.7 7.9M26.7 38.8l-3.7 7.9M23.4 28.7l-7.8-5.7" /></g></svg>
-        <span className="account-boot-shadow" />
-      </div>
-      <h1 className="account-boot-title">Goal Clicker</h1>
-      {/* What the game is, readable before any script runs: the public description of the start page (SEO ticket). */}
-      <p className="account-boot-pitch">{t("gate.pitch")}</p>
-      <p className="account-boot-status" role="status">{t("gate.checking")}</p>
-    </div>
-  </main>;
+  if (phase.name === "checking") return <StartBoot status={t("gate.checking")} />;
 
   return <main className="account-screen">
     <section className="account-card">
@@ -368,7 +381,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase({ name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
       {phase.name === "unreachable" && <>
         <h2>{t("gate.noConnection")}</h2>
-        <p>{localizeText(phase.message)} {t("gate.checkInternet")}{phase.offlineProfile ? ` ${t("gate.offlineHint")}` : ""}</p>
+        <p role="alert">{localizeText(phase.message)} {t("gate.checkInternet")}{phase.offlineProfile ? ` ${t("gate.offlineHint")}` : ""}</p>
         <div className="account-actions">
           <button type="button" className="mode-primary" onClick={() => void enter()}>{t("gate.retry")}</button>
           {phase.user && phase.offlineProfile && <button type="button" className="mode-secondary" onClick={() => startGame(phase.user!, phase.offlineProfile!)}>{t("gate.playOffline")}</button>}
