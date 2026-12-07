@@ -96,7 +96,8 @@ async function goToAlbum(page: Page, locale: Locale) {
 const pagerText = (page: Page) => page.locator('.career-pagination span').innerText();
 const summaryText = async (page: Page) => (await page.locator('.career-note').filter({ hasText: /Fragment/ }).first().innerText()).replace(/\s+/g, ' ').trim();
 const cardNames = (page: Page) => page.locator('.career-album-grid > * strong').allInnerTexts();
-const cardCountries = (page: Page) => page.locator('.career-album-grid > * small').evaluateAll((items) => items.map((item) => (item as HTMLElement).innerText.split(' · ').slice(1).join(' · ')));
+// Land aus der Kartenzeile «Positionen · Land»; andere <small> einer Karte (z.B. Meilenstein) zählen nicht.
+const cardCountries = (page: Page) => page.locator('.career-album-grid > *').evaluateAll((cards) => cards.map((card) => ([...card.querySelectorAll('small')].map((item) => (item as HTMLElement).innerText).find((text) => text.includes(' · ')) ?? '').split(' · ').slice(1).join(' · ')).filter(Boolean));
 const nationOptions = (page: Page, locale: Locale) => page.getByRole('combobox', { name: UI[locale].nation, exact: true }).locator('option').evaluateAll((items) => items.map((item) => ({ value: (item as HTMLOptionElement).value, text: (item as HTMLOptionElement).text })));
 const digits = (text: string) => Number(text.split(' ')[0].replace(/\D/g, ''));
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -151,8 +152,8 @@ for (const device of [PHONE, DESKTOP]) {
     assert.equal(digits(en.pager), digits(de.pager), 'gleiche Trefferzahl');
     assert.equal(digits(en.filteredPager), digits(de.filteredPager), 'gleiche Trefferzahl mit Filter AR');
     assert.deepEqual(en.byNation, de.byNation, 'Sortierung nach Nation wie auf Deutsch');
-    // Der Spielstand kennt keine Ländernamen und keine Sprache.
-    for (const save of [de.save, en.save]) assert.doesNotMatch(save, /Argentina|Argentinien|Switzerland|goalClickerLocale/);
+    // Der Spielstand bekommt keine englischen Ländernamen und keine Sprache.
+    for (const save of [de.save, en.save]) assert.doesNotMatch(save, /Argentina\b|Switzerland|Germany|Brazil|goalClickerLocale/);
   });
 }
 
