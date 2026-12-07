@@ -8,24 +8,36 @@ import { t } from "./i18n/runtime";
 /**
  * A modal dialog keeps the keyboard inside: focus moves in on open, Tab wraps around, Escape closes,
  * and focus returns to the element that had it before.
+ *
+ * `initialFocus`: a static element of the dialog (its heading with tabIndex -1) that takes the focus on open
+ * instead of the first button. For a dialog that opens by itself and offers a choice that cannot be undone,
+ * so Enter or Space right after it appears triggers nothing (WAI-ARIA dialog pattern). From there Tab goes
+ * to the first and Shift+Tab to the last action.
  */
-export function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>, onClose: () => void) {
+export function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement | null>, onClose: () => void, initialFocus?: RefObject<HTMLElement | null>) {
   const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; });
+  const initialRef = useRef(initialFocus);
+  useEffect(() => { closeRef.current = onClose; initialRef.current = initialFocus; });
   useEffect(() => {
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const focusable = () => [...(dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex='-1'])") ?? [])].filter((element) => element.offsetParent !== null);
-    focusable()[0]?.focus();
+    const start = initialRef.current?.current;
+    // preventScroll: a scrolling dialog keeps its top (kicker and heading) in view.
+    if (start && dialogRef.current?.contains(start)) start.focus({ preventScroll: true });
+    else focusable()[0]?.focus();
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { closeRef.current(); return; }
       if (event.key !== "Tab") return;
       const items = focusable();
       if (!items.length) return;
       const first = items[0], last = items[items.length - 1];
-      const inside = dialogRef.current?.contains(document.activeElement);
-      if (event.shiftKey && (document.activeElement === first || !inside)) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && (document.activeElement === last || !inside)) { event.preventDefault(); first.focus(); }
+      const active = document.activeElement;
+      const inside = dialogRef.current?.contains(active);
+      // Focus inside but on no action (the heading): Tab enters at the first, Shift+Tab at the last action.
+      const onAction = active instanceof HTMLElement && items.includes(active);
+      if (event.shiftKey && (active === first || !inside || !onAction)) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && (active === last || !inside || !onAction)) { event.preventDefault(); first.focus(); }
     };
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); opener?.focus(); };
