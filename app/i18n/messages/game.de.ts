@@ -1852,6 +1852,7 @@ export const gameDe = {
   "shootout.cupEyebrow": "POKAL / ELFMETERSCHIESSEN",
   "shootout.eyebrow": "SAISON / ELFMETERSCHIESSEN",
   "shootout.firstInputCounts": "Die erste Eingabe zählt und erscheint sofort auf beiden Geräten.",
+  "shootout.inProgress": "Das Elfmeterschiessen läuft.",
   "shootout.rules": "Je fünf Schüsse, abwechselnd. Steht es danach gleich, folgt Sudden Death.",
   "shootout.say.dir.center": "in die Mitte",
   "shootout.say.dir.left": "nach links",

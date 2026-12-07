@@ -1851,6 +1851,7 @@ export const gameEn = {
   "shootout.cupEyebrow": "CUP / PENALTY SHOOT-OUT",
   "shootout.eyebrow": "SEASON / PENALTY SHOOT-OUT",
   "shootout.firstInputCounts": "The first input counts and appears on both devices at once.",
+  "shootout.inProgress": "The penalty shoot-out is under way.",
   "shootout.rules": "Five shots each, taking turns. If it is still level, sudden death follows.",
   "shootout.say.dir.center": "down the middle",
   "shootout.say.dir.left": "to the left",

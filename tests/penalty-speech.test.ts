@@ -141,7 +141,7 @@ function shootOut(seed: number) {
   return steps;
 }
 const SHOOTOUTS = Array.from({ length: 40 }, (_, index) => shootOut(index * 7919 + 13));
-const promptOf = (cup: { penaltyEvents: readonly CupPenaltyEvent[]; penaltyMessage: string }) => penaltyPromptText(cup);
+const promptOf = (cup: Parameters<typeof penaltyPromptText>[0]) => penaltyPromptText(cup);
 
 test('sichtbarer Satz auf Deutsch: genau penaltyMessage, beim Start, nach jedem Schuss und am Ende; Versuch wie bisher', () => {
   setLocale('de');
@@ -179,9 +179,9 @@ test('sichtbarer Satz auf Englisch: Start, Tor, gehalten und verschossen auf bei
 test('sichtbarer Satz: Ersatzname ohne Spieler übersetzt, echter Name mit ID bleibt', () => {
   setLocale('en');
   const fallback = kick('home', 'goal', [1, 0], [1, 0], { playerId: null, player: 'Dein Schütze' });
-  assert.equal(promptOf({ penaltyEvents: [fallback], penaltyMessage: 'TOR! Dein Schütze verwandelt nach links.' }), 'Goal! Your taker scores to the left.');
+  assert.equal(promptOf({ penaltyEvents: [fallback], penaltyMessage: 'TOR! Dein Schütze verwandelt nach links.', penaltyHomeTaken: 1, penaltyAwayTaken: 0, penaltyTurn: 'away' }), 'Goal! Your taker scores to the left.');
   const genuine = kick('home', 'miss', [0, 0], [1, 0], { playerId: 'star-x', player: 'Dein Schütze' });
-  assert.equal(promptOf({ penaltyEvents: [genuine], penaltyMessage: 'x' }), 'Dein Schütze shoots wide.');
+  assert.equal(promptOf({ penaltyEvents: [genuine], penaltyMessage: 'x', penaltyHomeTaken: 1, penaltyAwayTaken: 0, penaltyTurn: 'away' }), 'Dein Schütze shoots wide.');
   setLocale('de');
 });
 
@@ -210,4 +210,24 @@ test('Spielcode: der Dialog zeigt penaltyPromptText und den übersetzten Versuch
   assert.match(page, /t\("shootout\.attempt", \{ n: displayGame\.features\.cup\.penaltyHomeTaken \+ displayGame\.features\.cup\.penaltyAwayTaken \+ 1 \}\)/);
   assert.doesNotMatch(page, /\. VERSUCH</);
   assert.doesNotMatch(page, /<p>\{displayGame\.features\.cup\.penaltyMessage\}<\/p>/);
+});
+
+test('älterer Spielstand ohne Ereignisse, aber mit begonnenen Versuchen: neutraler Satz statt Anstoss, nichts geraten, nichts verändert', () => {
+  const legacy = { cup: { ...startCup(), penaltyEvents: undefined, penaltyHomeTaken: 3, penaltyAwayTaken: 2, penaltyHomeScore: 2, penaltyAwayScore: 2, penaltyTurn: 'away', penaltyMessage: 'Jon Weber trifft nach rechts. Dein Torwart war nach links.' } };
+  const cup = F.normalizeGameFeatures(JSON.parse(JSON.stringify(legacy))).cup;
+  assert.deepEqual(cup.penaltyEvents, []);
+  assert.deepEqual([cup.penaltyHomeTaken, cup.penaltyAwayTaken, cup.penaltyTurn], [3, 2, 'away']);
+  const raw = JSON.stringify(cup);
+  setLocale('en');
+  assert.equal(promptOf(cup), 'The penalty shoot-out is under way.');
+  assert.equal(runtime.t('shootout.attempt', { n: cup.penaltyHomeTaken + cup.penaltyAwayTaken + 1 }), 'ATTEMPT 6');
+  assert.equal(runtime.t(cup.penaltyTurn === 'home' ? 'shootout.youShoot' : 'shootout.youKeep'), 'YOU ARE IN GOAL');
+  // Jede Abweichung vom echten Anfang ist neutral: Versuche begonnen bei Heim am Zug, oder Auswärts am Zug ohne Versuche.
+  const base = { penaltyEvents: [] as CupPenaltyEvent[], penaltyMessage: START_DE };
+  assert.equal(promptOf({ ...base, penaltyHomeTaken: 1, penaltyAwayTaken: 1, penaltyTurn: 'home' }), 'The penalty shoot-out is under way.');
+  assert.equal(promptOf({ ...base, penaltyHomeTaken: 0, penaltyAwayTaken: 0, penaltyTurn: 'away' }), 'The penalty shoot-out is under way.');
+  assert.equal(promptOf({ ...base, penaltyHomeTaken: 0, penaltyAwayTaken: 0, penaltyTurn: 'home' }), 'Level after 120′. You take the first penalty.');
+  setLocale('de');
+  assert.equal(promptOf(cup), 'Jon Weber trifft nach rechts. Dein Torwart war nach links.');
+  assert.equal(JSON.stringify(cup), raw);
 });

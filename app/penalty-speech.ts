@@ -36,12 +36,14 @@ function kickSentence(source: CupPenaltyEvent) {
 /**
  * The visible sentence under the shoot-out prompt. German shows the saved `penaltyMessage` exactly as before. Other languages write it from the
  * structured events with the same sentences as the announcement: the start before the first kick, then the last kick, and the final result when
- * that kick decided the shoot-out. The next role is not repeated here, the prompt above already names it. Nothing saved is changed.
+ * that kick decided the shoot-out; without events after the start a neutral sentence. The next role is not repeated here, the prompt above already names it. Nothing saved is changed.
  */
-export function penaltyPromptText(cup: { readonly penaltyEvents: readonly CupPenaltyEvent[]; readonly penaltyMessage: CupState['penaltyMessage'] }): string {
+export function penaltyPromptText(cup: { readonly penaltyEvents: readonly CupPenaltyEvent[] } & Pick<CupState, 'penaltyMessage' | 'penaltyHomeTaken' | 'penaltyAwayTaken' | 'penaltyTurn'>): string {
   if (currentLocale() === SOURCE_LOCALE) return cup.penaltyMessage;
   const last = cup.penaltyEvents[cup.penaltyEvents.length - 1];
-  if (!last) return t('shootout.startMessage');
+  // Without a kick to describe: the kickoff sentence only before the very first kick (nothing taken, the club to shoot). A save that kept its counters
+  // but lost its events (older saves) gets a neutral sentence; no kick is guessed and nothing saved is touched.
+  if (!last) return cup.penaltyHomeTaken === 0 && cup.penaltyAwayTaken === 0 && cup.penaltyTurn === 'home' ? t('shootout.startMessage') : t('shootout.inProgress');
   const kick = kickSentence(last);
   const winner = getPenaltyWinner(last.homeScore, last.awayScore, last.homeTaken, last.awayTaken);
   return winner === null ? kick : `${kick} ${t(winner ? 'shootout.say.won' : 'shootout.say.lost', { home: last.homeScore, away: last.awayScore })}`;
