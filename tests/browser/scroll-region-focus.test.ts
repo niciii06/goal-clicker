@@ -1,0 +1,123 @@
+// Scroll regions of the interactive match (Notion: Apple Design Skill, Bildlaufbereiche per Tastatur): the scorer lists of the scoreboard and the Live Ticker are keyboard stops
+// (tabindex 0) exactly while they really overflow, so WebKit and Firefox reach them like Chromium does, and they are no stops while nothing scrolls. Synthetic guest,
+// isolated browser contexts, nothing is sent anywhere.
+//   node --import tsx --test tests/browser/scroll-region-focus.test.ts   (needs a build in .next)
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { after, before, test } from 'node:test';
+import { chromium } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
+import { advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
+import type { GameFeatures } from '../../app/feature-data.ts';
+import { emptyPlayerStats, prepareCareerMatch } from '../../app/career-data.ts';
+import { TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
+import { LOCALE_STORAGE_KEY } from '../../app/i18n/locales.ts';
+import { WHATS_NEW } from '../../app/whats-new.ts';
+
+const PORT = Number(process.env.SCROLL_FOCUS_PORT ?? 8866), BASE = `http://127.0.0.1:${PORT}`, SAVE_KEY = 'goalClickerSiteSaveV3', VIEW_KEY = 'goal-clicker-interactive-view';
+let server: ChildProcess | undefined, browser: Browser, baseSave: Record<string, unknown>;
+before(async () => {
+  assert.ok(existsSync('.next/BUILD_ID'), 'Run npm run build first.');
+  server = spawn('node_modules/.bin/next', ['start', '-p', String(PORT), '-H', '127.0.0.1'], { stdio: 'ignore', detached: true, env: { ...process.env, PORT: String(PORT) } });
+  for (let i = 0; i < 240; i++) { try { if ((await fetch(BASE)).ok) break; } catch { /* starting */ } await new Promise((r) => setTimeout(r, 500)); }
+  browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+  const page = await browser.newPage(); await page.goto(BASE, { waitUntil: 'networkidle' });
+  await page.waitForFunction((k) => Boolean(localStorage.getItem(k)), SAVE_KEY, { timeout: 30000 });
+  baseSave = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), SAVE_KEY))!); await page.close();
+});
+after(async () => { await browser?.close(); if (server?.pid) { try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill('SIGTERM'); } } });
+
+/** A paused season match. `long`: well into the first half with six goals of long names (the away list has two entries that wrap on a phone); `short`: early, no goals. */
+function match(kind: 'long' | 'short'): GameFeatures {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the synthetic save is built field by field
+  const f: any = initialGameFeatures(1000011);
+  for (const p of STAR_XI_PLAYERS.filter((x) => x.potential)) f.career.players[p.id] = { ...emptyPlayerStats(), points: 200 };
+  f.starXI = setBestStarXI({ ...f.starXI, formationId: '433', ownedIds: STAR_XI_PLAYERS.map((p) => p.id) }, [], { career: f.career });
+  f.nextEventAt = Date.now() + 1e9; f.nextVarAt = Date.now() + 1e9; f.transferSaga.nextAt = Date.now() + 1e9;
+  const until = kind === 'long' ? 2600 : 200, start = Date.now() - 120000;
+  f.cup = beginSeasonCupMatch(f.cup, f.seasonMode, start, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions, f.starXI.lineupIds, f.starXI.benchIds); prepareCareerMatch(f);
+  let now = start;
+  for (let i = 0; i < 80 && f.cup.active && f.cup.simulation.time < until; i++) { if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt); now = Math.max(now, f.cup.lastTickAt) + 3000; f.cup = advanceCupMatch(f.cup, 85, now, Math.random, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions).cup; }
+  if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt);
+  if (kind === 'long') {
+    const template = f.cup.matchEvents[0] ?? { id: 'g0', minute: 5, side: 'home', scorer: 'X', scorerId: 'x', ratingImpacts: {}, pattern: 'open-play' };
+    const names = ['Alexandros Papadopoulos-Karagiannis', 'Zoltan Szabo', 'Bartholomew Featherstonehaugh', 'Li Wei', 'Jean-Baptiste Emanuel', 'Nicolas Tchouameni-Boateng'];
+    f.cup.matchEvents = names.map((scorer, i) => ({ ...template, id: 'syn' + i, minute: 6 + i * 7, side: i % 3 === 2 ? 'away' : 'home', scorer, assistName: i % 2 ? 'Konstantinos Mavropanos-Delaporte' : undefined }));
+  } else f.cup.matchEvents = [];
+  f.cup.matchPaused = true; f.cup.simulation.status = 'editing'; f.cup.simulation.buffer = []; f.cup.simulation.pauseRequested = false;
+  return f;
+}
+
+async function open(width: number, height: number, touch: boolean, locale: 'de' | 'en', kind: 'long' | 'short') {
+  const context = await browser.newContext({ viewport: { width, height }, locale: locale === 'de' ? 'de-CH' : 'en-GB', ...(touch ? { hasTouch: true, isMobile: true } : {}) });
+  const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
+  await page.goto(BASE, { waitUntil: 'domcontentloaded' }); await page.waitForFunction((k) => Boolean(localStorage.getItem(k)), SAVE_KEY);
+  await page.evaluate(([k, v, seen, id, tut, lk, loc, vk, vv]) => { localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(seen, id); localStorage.setItem(tut, JSON.stringify({ status: 'done' })); localStorage.setItem(lk, loc); localStorage.setItem(vk, vv); },
+    [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(match(kind)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY, LOCALE_STORAGE_KEY, locale, VIEW_KEY, 'ticker']);
+  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.gc-interactive-ticker').waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+  return { page, context };
+}
+/** The three regions as they are rendered: the explicit tabindex attribute, whether they really overflow, their name and height. */
+const regions = (page: Page) => page.evaluate(() => Array.from(document.querySelectorAll('.gc-score-scorers, .gc-interactive-ticker')).map((e) => { const h = e as HTMLElement; return { kind: h.classList.contains('gc-interactive-ticker') ? 'ticker' : 'scorers', tabindex: h.getAttribute('tabindex'), role: h.getAttribute('role'), name: h.getAttribute('aria-label'), overflow: h.scrollHeight > h.clientHeight + 1, height: Math.round(h.clientHeight), entries: h.children.length }; }));
+const stopsFromScoreboard = async (page: Page, count: number) => {
+  await page.evaluate(() => { (document.activeElement as HTMLElement)?.blur(); const sb = document.querySelector('.gc-interactive-match .gc-viewer-scoreboard') as HTMLElement; sb.scrollIntoView({ block: 'start' }); const probe = document.createElement('span'); probe.tabIndex = -1; sb.prepend(probe); probe.focus(); });
+  const stops: { cls: string; text: string; ring: string }[] = [];
+  for (let i = 0; i < count; i++) { await page.keyboard.press('Tab'); stops.push(await page.evaluate(() => { const e = document.activeElement as HTMLElement; const cs = getComputedStyle(e); return { cls: (e.getAttribute('class') || e.tagName).split(' ')[0], text: (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 16), ring: `${cs.outlineStyle} ${cs.outlineWidth}` }; })); }
+  return stops;
+};
+const CASES = [['desktop 1280', 1280, 900, false], ['phone 390', 390, 844, true]] as const;
+
+for (const [label, w, h, touch] of CASES) for (const locale of ['de', 'en'] as const) {
+  test(`overflowing regions are explicit keyboard stops with the app ring, the rest is not (${label} ${locale})`, async () => {
+    const { page, context } = await open(w, h, touch, locale, 'long');
+    try {
+      const r = await regions(page);
+      const home = r.filter((x) => x.kind === 'scorers')[0], away = r.filter((x) => x.kind === 'scorers')[1], ticker = r.find((x) => x.kind === 'ticker')!;
+      assert.deepEqual([home.entries, home.overflow, home.tabindex], [4, true, '0'], `four goal list scrolls and is a stop (${JSON.stringify(home)})`);
+      assert.deepEqual([ticker.role, ticker.overflow, ticker.tabindex], ['log', true, '0'], `long ticker scrolls, keeps role log and is a stop (${JSON.stringify(ticker)})`);
+      assert.ok(ticker.name && ticker.name.length > 2, 'the ticker keeps its name');
+      // The two goal list of the away club: only a phone wraps the long names into more than two lines.
+      assert.equal(away.entries, 2); assert.equal(away.overflow, touch, `two long names overflow only on the phone (${JSON.stringify(away)})`);
+      assert.equal(away.tabindex, touch ? '0' : null, `${touch ? 'wrapped two goal list is a stop' : 'non overflowing two goal list is no stop'} (${JSON.stringify(away)})`);
+      for (const x of [home, away]) assert.ok(x.height >= 30 && x.height <= 40, `score card list keeps its two line height (${x.height}px)`);
+      const stops = await stopsFromScoreboard(page, touch ? 4 : 3);
+      const expected = touch ? ['gc-score-scorers', 'gc-score-scorers', 'gc-viewer-events'] : ['gc-score-scorers', 'gc-viewer-events'];
+      assert.deepEqual(stops.slice(0, expected.length).map((s) => s.cls), expected, `Tab order: ${JSON.stringify(stops)}`);
+      for (const s of stops.slice(0, expected.length)) assert.equal(s.ring, 'solid 3px', `app focus ring on ${s.cls} (${s.ring})`);
+      assert.equal(stops[expected.length].cls, 'BUTTON', `next stop is the Continue button (${stops[expected.length].text})`);
+      // Reverse Tab from the Continue button reaches the ticker first (WebKit skipped it when it was no explicit stop).
+      await page.keyboard.press('Shift+Tab');
+      assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('role')), 'log', 'Shift+Tab from Continue lands on the ticker');
+      // And the focused ticker scrolls with the keyboard.
+      const before = await page.locator('.gc-interactive-ticker').evaluate((e) => e.scrollTop); await page.keyboard.press('PageDown'); await page.waitForTimeout(500);
+      assert.ok(await page.locator('.gc-interactive-ticker').evaluate((e, b) => e.scrollTop > b, before), 'PageDown scrolls the ticker (smooth scrolling needs a moment)');
+    } finally { await context.close(); }
+  });
+}
+
+test('negative control: nothing overflows, so there is no scroll region stop', async () => {
+  const { page, context } = await open(1280, 900, false, 'de', 'short');
+  try {
+    const r = await regions(page);
+    assert.ok(r.every((x) => !x.overflow), `nothing scrolls in the early match (${JSON.stringify(r)})`);
+    assert.ok(r.every((x) => x.tabindex === null), `no explicit tabindex on regions that do not scroll (${JSON.stringify(r)})`);
+    const stops = await stopsFromScoreboard(page, 1);
+    assert.ok(!['gc-score-scorers', 'gc-viewer-events'].includes(stops[0].cls), `first Tab goes straight to the controls (${JSON.stringify(stops)})`);
+  } finally { await context.close(); }
+});
+
+test('the stop follows the layout: viewport width and text size toggle it without a reload', async () => {
+  const { page, context } = await open(1280, 900, false, 'de', 'long');
+  try {
+    const away = () => page.locator('.gc-score-scorers').nth(1).getAttribute('tabindex');
+    assert.equal(await away(), null, 'wide window: the two goal list fits');
+    await page.setViewportSize({ width: 390, height: 844 }); await page.waitForTimeout(400);
+    assert.equal(await away(), '0', 'narrow window: the names wrap and the list becomes a stop');
+    await page.setViewportSize({ width: 1280, height: 900 }); await page.waitForTimeout(400);
+    assert.equal(await away(), null, 'wide again: no stop');
+    await page.addStyleTag({ content: '.gc-score-scorers { font-size: 34px !important; }' }); await page.waitForTimeout(400);
+    assert.equal(await away(), '0', 'larger text: the list overflows and becomes a stop');
+  } finally { await context.close(); }
+});
