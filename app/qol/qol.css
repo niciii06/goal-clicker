@@ -134,7 +134,7 @@
   .travel-attribution { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; padding: 0 3px; }
   .travel-attribution a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; }
   .travel-attribution a:focus-visible { outline-offset: -3px; }
-  .travel-map-fallback { position: static; margin: 8px 10px; }
+  .travel-map-fallback { position: static; display: block; margin: 8px 10px 10px; }
   /* Career: the filter panel reset button (8 px padding, 32 px high) and the Karriere / Saison pills of the player statistics (min-height 32 px). */
   .career-filters button, .player-stats-heading button { min-width: 44px; min-height: 44px; }
   /* Kickoff checklist (open press conference, bench): the action buttons are 36 px high (min-height 36 px above). */

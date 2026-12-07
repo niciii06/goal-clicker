@@ -17,7 +17,7 @@ import { WHATS_NEW } from '../../app/whats-new.ts';
 
 const PORT = Number(process.env.TRAVEL_ATTRIBUTION_PORT ?? 8795), BASE = `http://127.0.0.1:${PORT}`, SAVE_KEY = 'goalClickerSiteSaveV3';
 let server: ChildProcess | undefined, browser: Browser, baseSave: Record<string, unknown>;
-const external: string[] = [];
+const external: string[] = [], tiles: string[] = [];
 
 before(async () => {
   assert.ok(existsSync('.next/BUILD_ID'), 'Run npm run build first.');
@@ -45,7 +45,9 @@ const STATES = [['active', 600000], ['arrived', 3 * 86400000]] as const;
 async function open(view: View, locale: 'de' | 'en', age: number) {
   const context = await browser.newContext({ viewport: { width: view.w, height: view.h }, colorScheme: view.scheme, locale: locale === 'de' ? 'de-CH' : 'en-GB', ...(view.touch ? { hasTouch: true, isMobile: true } : {}) });
   // Nothing may reach the real map site: answer every request there ourselves and record it.
-  await context.route(/openstreetmap\.org|fossgis|overpass/i, (route) => { external.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>stub</title>' }); });
+  // Map tiles are blocked on purpose: the failed tiles show the fallback notice, which must not touch the credit links.
+  await context.route(/tile\.openstreetmap\.org/i, (route) => { tiles.push(route.request().url()); return route.abort('blockedbyclient'); });
+  await context.route(/^https?:\/\/(?!tile\.)[^/]*(openstreetmap\.org|fossgis|overpass)/i, (route) => { external.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>stub</title>' }); });
   const page = await context.newPage();
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction((k) => Boolean(localStorage.getItem(k)), SAVE_KEY);
@@ -57,6 +59,7 @@ async function open(view: View, locale: 'de' | 'en', age: number) {
     [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, features: normalizeGameFeatures(f), lastSaved: now }), WHATS_NEW_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW[0].id, LOCALE_STORAGE_KEY, locale]);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
   await page.locator('.travel-attribution').waitFor({ state: 'attached', timeout: 15000 });
+  await page.locator('.travel-map-fallback').waitFor({ state: 'visible', timeout: 15000 });
   await page.locator('.travel-attribution').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
   return { page, context };
@@ -80,6 +83,16 @@ for (const locale of ['de', 'en'] as const) for (const view of VIEWS) for (const
       for (const l of links) assert.ok(l.l >= wrap.l - 0.5 && l.r <= wrap.r + 0.5 && l.b <= wrap.b + 0.5, 'links stay inside the map card');
       assert.ok((await rect(page, '.travel-attribution'))[0].text.includes('FOSSGIS / Overpass'), 'the inline credit text is still shown');
       for (const c of await rect(page, '.travel-map-controls button')) { assert.ok(!overlap(c, credit) , `map control ${c.text || 'button'} does not overlap the credit line`); assert.ok(c.w >= 43.5 && c.h >= 43.5, 'map controls keep 44 px'); }
+      // Strict fallback checks: the notice is visible, a block row of its own below the links with a clear gap, and every link point up to its edges still hits the link.
+      const fb = (await rect(page, '.travel-map-fallback'))[0];
+      assert.ok(fb && fb.w > 0 && fb.h > 0, 'fallback notice is visible');
+      assert.equal(await page.locator('.travel-map-fallback').evaluate((e) => getComputedStyle(e).display), 'block', 'fallback is a block row');
+      for (const l of links) { assert.ok(!overlap(l, fb), `${l.text} does not overlap the fallback`); assert.ok(fb.t - l.b >= 4 - 0.5, `${l.text} to fallback gap ${fb.t - l.b}`); }
+      for (const c of await rect(page, '.travel-map-controls button')) assert.ok(!overlap(c, fb), 'map controls do not overlap the fallback');
+      assert.ok(fb.l >= wrap.l - 0.5 && fb.r <= wrap.r + 0.5 && fb.b <= wrap.b + 0.5, 'fallback stays inside the map card');
+      const hits = await page.evaluate(() => Array.from(document.querySelectorAll('.travel-attribution a')).map((a) => { const r = a.getBoundingClientRect(); const pts = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]]; return pts.every(([x, y]) => document.elementFromPoint(x, y)?.closest('a') === a); }));
+      assert.deepEqual(hits, [true, true], 'all four corners of each link hit the link');
+      assert.ok(tiles.length > 0 && tiles.every((u) => /^https:\/\/tile\.openstreetmap\.org\//.test(u)), 'only blocked tile traffic');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1), true, 'no new horizontal overflow');
     } finally { await context.close(); }
   });
@@ -114,5 +127,7 @@ test('attribution on a mouse desktop keeps its overlay in the map corner', async
     const cs = await page.locator('.travel-attribution').evaluate((e) => { const s = getComputedStyle(e); return { position: s.position, bottom: s.bottom, right: s.right }; });
     assert.deepEqual(cs, { position: 'absolute', bottom: '0px', right: '0px' });
     assert.ok((await rect(page, '.travel-attribution a')).every((l) => l.h < 30), 'compact credit links on a mouse');
+    assert.equal(await page.locator('.travel-map-fallback').evaluate((e) => getComputedStyle(e).position), 'absolute', 'mouse fallback stays an overlay');
+    // The mouse layout is deliberately untouched. (Known and not part of this change: its fallback box ends about 1.5 px below the top of the credit line.)
   } finally { await context.close(); }
 });
