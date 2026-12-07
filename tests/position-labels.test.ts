@@ -129,3 +129,127 @@ test('Spielstand: Hin und zurück auf Englisch bleibt bei den kanonischen Codes'
     for (const label of ['"GK"', '"CB"', '"CAM"', '"CDM"', '"LWB"']) assert.ok(!englishSave.includes(label), label);
   } finally { german(); }
 });
+
+// Verlauf beim Packkauf (Folgekorrektur zu #74): gespeichert wird immer der deutsche Quelltext mit den kanonischen
+// Codes, übersetzt wird erst in der Verlaufsliste. Alte Einträge bleiben unverändert und werden nicht erraten.
+const { addHistory } = await import('../app/feature-data.ts');
+const { starPackHistoryEntry, starXIPositionsSourceText } = await import('../app/game/pack-history.ts');
+const { localizeHistoryDetail } = await import('../app/position-labels.ts');
+const { localizeText } = runtime;
+const { HistoryPanel } = await import('../app/qol/history-panel.tsx');
+const React = (await import('react')).default;
+const { renderToStaticMarkup } = await import('react-dom/server');
+const { readFileSync } = await import('node:fs');
+const { formatNumber } = await import('../app/game/format.ts');
+
+const keeper = STAR_XI_PLAYERS.find((p) => !p.benchOnly && p.id !== 'star-goat-nicu' && getStarXIPositions(p).join() === 'TW')!;
+const multi = STAR_XI_PLAYERS.find((p) => !p.benchOnly && p.id !== 'star-goat-nicu' && getStarXIPositions(p).length >= 2 && getStarXIPositions(p).some((code) => gameEn[`pos.${code}`] !== code))!;
+const bench = STAR_XI_PLAYERS.find((p) => p.benchOnly)!;
+const nicu = STAR_XI_PLAYERS.find((p) => p.id === 'star-goat-nicu')!;
+/** Die Ausgabe vor #74 auf Deutsch, also das, was bisher gespeichert wurde. */
+const legacyGerman = (p: typeof keeper) => p.benchOnly ? `${p.symbol} Nur Bank` : p.id === 'star-goat-nicu' ? 'Alle Positionen' : getStarXIPositions(p).join(' / ');
+const panelText = (history: unknown[]) => renderToStaticMarkup(React.createElement(HistoryPanel, { history } as never)).replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean);
+/** Kauf eines neuen Stars genau wie im Spiel (addHistory mit starPackHistoryEntry), dann Speichern und Laden über JSON. */
+function buyAndReload(player: typeof keeper, duplicate = false) {
+  const features = normalizeGameFeatures({});
+  const before = features.history.length;
+  addHistory(features, starPackHistoryEntry({ player, duplicate, fragmentCompensation: duplicate ? 1500 : 0 }), 1_700_000_000_000);
+  const reloaded = normalizeGameFeatures(JSON.parse(JSON.stringify(features)));
+  assert.equal(reloaded.history.length, before + 1);
+  return reloaded.history.at(-1)!;
+}
+
+test('Packkauf auf Englisch: gespeichert TW, angezeigt GK; nach Neuladen und Wechsel auf Deutsch wieder TW', () => {
+  assert.ok(keeper && multi && bench && nicu, 'Testspieler gefunden');
+  english();
+  const entry = buyAndReload(keeper);
+  assert.equal(entry.title, `${keeper.name} in die Star XI gezogen`);
+  assert.equal(entry.detail, `TW · Rating ${keeper.rating}`);
+  assert.equal(localizeText(entry.title), `${keeper.name} drawn into the Star XI`);
+  assert.equal(localizeHistoryDetail(entry.detail), `GK · rating ${keeper.rating}`);
+  const en = panelText([entry]);
+  assert.ok(en.includes(`GK · rating ${keeper.rating}`), en.join(' | '));
+  german();
+  const again = normalizeGameFeatures(JSON.parse(JSON.stringify({ history: [entry] }))).history.at(-1)!;
+  assert.deepEqual(again, entry);
+  assert.equal(localizeHistoryDetail(again.detail), `TW · Rating ${keeper.rating}`);
+  const de = panelText([again]);
+  assert.ok(de.includes(`${keeper.name} in die Star XI gezogen`) && de.includes(`TW · Rating ${keeper.rating}`), de.join(' | '));
+  assert.ok(!de.some((line) => /\bGK\b/.test(line)));
+});
+
+test('Packkauf auf Deutsch: Eintrag genau wie vor #74, gleich wie auf Englisch gespeichert', () => {
+  for (const player of [keeper, multi, bench, nicu]) {
+    german();
+    const de = buyAndReload(player);
+    assert.equal(de.detail, `${legacyGerman(player)} · Rating ${player.rating}`, player.id);
+    assert.equal(starXIPositionsSourceText(player), legacyGerman(player));
+    assert.equal(localizeHistoryDetail(de.detail), de.detail, `DE Anzeige ${player.id}`);
+    assert.equal(localizeHistoryDetail(de.detail), localizeText(de.detail), `DE wie bisher ${player.id}`);
+    english();
+    const en = buyAndReload(player);
+    assert.deepEqual({ ...en, id: '' }, { ...de, id: '' }, `gleich gespeichert ${player.id}`);
+  }
+  german();
+});
+
+test('Anzeige auf Englisch: mehrere Positionen, nur Bank und alle Positionen ohne deutsche Wörter', () => {
+  english();
+  const shown = (player: typeof keeper) => localizeHistoryDetail(buyAndReload(player).detail);
+  assert.equal(shown(multi), `${formatPositions(getStarXIPositions(multi))} · rating ${multi.rating}`);
+  assert.doesNotMatch(shown(multi), new RegExp(`\\b(${getStarXIPositions(multi).filter((code) => gameEn[`pos.${code}`] !== code).join('|')})\\b`));
+  assert.equal(shown(bench), `${bench.symbol} Bench only · rating ${bench.rating}`);
+  assert.equal(shown(nicu), `All positions · rating ${nicu.rating}`);
+  german();
+});
+
+test('Doppelter Star: Eintrag unverändert und sprachunabhängig', () => {
+  german();
+  const de = buyAndReload(keeper, true);
+  assert.equal(de.title, `Doppelter Star: ${keeper.name}`);
+  assert.equal(de.detail, `+${formatNumber(1500)} Fragmente · nur für Custom-Karten.`);
+  assert.equal(de.tone, 'neutral');
+  english();
+  const en = buyAndReload(keeper, true);
+  assert.deepEqual({ ...en, id: '' }, { ...de, id: '' });
+  assert.equal(localizeHistoryDetail(en.detail), localizeText(en.detail));
+  german();
+});
+
+test('Alte Einträge: bleiben gespeichert wie sie sind, englische Codes werden nicht zurückgeraten', () => {
+  const old = [
+    { id: 'a', timestamp: 1, title: 'X in die Star XI gezogen', detail: 'GK / CB · Rating 80', tone: 'positive' },
+    { id: 'b', timestamp: 2, title: 'Y in die Star XI gezogen', detail: 'All positions · Rating 99', tone: 'positive' },
+    { id: 'c', timestamp: 3, title: 'Z aus dem Spezialkarten-Pack', detail: 'Nur Bank · Rating 70', tone: 'positive' },
+    { id: 'd', timestamp: 4, title: 'W in die Star XI gezogen', detail: 'ZOM / ST · Rating 88', tone: 'positive' },
+    { id: 'e', timestamp: 5, title: 'Willkommenspack: V', detail: 'Willkommen im Club! TW · Rating 75', tone: 'positive' },
+    { id: 'f', timestamp: 6, title: 'Runde 2 gewonnen', detail: '3:1 gegen Basel', tone: 'positive' },
+  ];
+  const stored = normalizeGameFeatures(JSON.parse(JSON.stringify({ history: old }))).history;
+  assert.deepEqual(stored.map((e) => [e.id, e.title, e.detail]), old.map((e) => [e.id, e.title, e.detail]));
+  german();
+  for (const entry of stored) assert.equal(localizeHistoryDetail(entry.detail), localizeText(entry.detail), `DE ${entry.id}`);
+  for (const entry of stored) assert.equal(localizeHistoryDetail(entry.detail), entry.detail, `DE roh ${entry.id}`);
+  english();
+  const shown = Object.fromEntries(stored.map((entry) => [entry.id, localizeHistoryDetail(entry.detail)]));
+  // Wie auf main: localizeText übersetzt nur «Rating», die alten Codes und Texte bleiben so, wie sie gespeichert wurden.
+  assert.equal(shown.a, localizeText(old[0].detail));
+  assert.equal(shown.a, 'GK / CB · rating 80');
+  assert.equal(shown.b, localizeText(old[1].detail));
+  assert.equal(shown.b, 'All positions · rating 99');
+  assert.equal(shown.c, 'Bench only · rating 70');
+  assert.equal(shown.d, 'CAM / ST · rating 88');
+  assert.equal(shown.e, localizeText(old[4].detail));
+  assert.equal(shown.f, localizeText(old[5].detail));
+  german();
+});
+
+test('Spielcode: Packkauf schreibt über starPackHistoryEntry, die Verlaufsliste zeigt über localizeHistoryDetail', () => {
+  const page = readFileSync('app/game-app.tsx', 'utf8');
+  assert.match(page, /addHistory\(features, starPackHistoryEntry\(opening\)\);/);
+  assert.doesNotMatch(page, /addHistory\([^\n]*formatStarXIPositions/);
+  const panel = readFileSync('app/qol/history-panel.tsx', 'utf8');
+  assert.match(panel, /historyLine\(entry\.actor, localizeHistoryDetail\(entry\.detail\)\)/);
+  // memo mit unverändertem history Array: Die Liste folgt dem Sprachwechsel selbst (gemountet geprüft in tests/browser/history-locale.test.ts).
+  assert.match(panel, /export const HistoryPanel = memo\(function HistoryPanel\([^\n]*\n  useLocale\(\);/);
+});

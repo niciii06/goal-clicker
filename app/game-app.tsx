@@ -34,6 +34,7 @@ import { gameAudioContext, playPackReveal } from "./match-audio";
 import { MatchAudio } from "./match-audio-player";
 import { AccountContext, GuestContext } from "./account-gate";
 import { FLUSH_SAVE_EVENT } from "./cloud-sync";
+import { starPackHistoryEntry } from "./game/pack-history";
 import { resolveSquadTap, SquadBenchCard, SquadBenchPanel, SquadBenchSlot, SquadPitchPanel, SquadPitchSlot, formatStarXIPositions, useSquadDrag } from "./squad-board";
 import type { SquadPick } from "./squad-board";
 import { SEASON_MILESTONES, getSeasonMilestone } from "./season-roadmap";
@@ -2048,10 +2049,8 @@ export function App() {
       if (!opening.duplicate) features.starXI = addStarXIPlayer(features.starXI, opening.player.id, getBestXIUnavailablePlayerIds(features));
       if (opening.duplicate) {
         features.starXI.fragments += opening.fragmentCompensation;
-        addHistory(features, { title: `Doppelter Star: ${opening.player.name}`, detail: `+${formatNumber(opening.fragmentCompensation)} Fragmente · nur für Custom-Karten.`, tone: "neutral" });
-      } else {
-        addHistory(features, { title: `${opening.player.name} in die Star XI gezogen`, detail: `${formatStarXIPositions(opening.player)} · Rating ${opening.player.rating}`, tone: "positive" });
       }
+      addHistory(features, starPackHistoryEntry(opening));
       return { ...current, goals: current.goals - pack.price, features };
     });
   }

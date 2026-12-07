@@ -3,7 +3,7 @@
 // formations, filter values, card data and every comparison. Only text a player reads or hears goes through here.
 import type { StarPosition } from "./fc26-player-pool";
 import type { MessageKey } from "./i18n/messages/de";
-import { t } from "./i18n/runtime";
+import { localizeText, t } from "./i18n/runtime";
 
 /** One catalogue entry per canonical position, in the canonical order of STAR_POSITIONS. */
 const POSITION_LABEL_KEYS: Record<StarPosition, MessageKey> = {
@@ -31,4 +31,31 @@ export function formatPositions(positions: readonly string[], separator = " / ")
 export function positionLabelSearchText(positions: readonly string[]) {
   const shown = positions.map((position) => formatPosition(position));
   return shown.some((label, index) => label !== positions[index]) ? `\n${shown.join(" ")}` : "";
+}
+
+const CANONICAL_POSITIONS = new Set<string>(Object.keys(POSITION_LABEL_KEYS));
+
+/**
+ * Positions as a history entry saved them (canonical codes joined by " / ", or the German texts for bench only and all
+ * positions) in the current language. Anything else returns null and stays as it was saved, for example older entries
+ * that were written with English codes: they are never guessed back or rewritten.
+ */
+export function historyPositionsLabel(text: string): string | null {
+  if (text === "Alle Positionen") return t("board.allPositions");
+  const bench = /^(?:(.+) )?Nur Bank$/.exec(text);
+  if (bench) return bench[1] ? t("board.benchOnly", { symbol: bench[1] }) : t("ui.benchOnly");
+  const parts = text.split(" / ");
+  return parts.every((part) => CANONICAL_POSITIONS.has(part)) ? formatPositions(parts) : null;
+}
+
+const POSITIONS_RATING = /^(.+) · Rating (\d+)$/;
+
+/**
+ * The detail line of a history entry for display. "{positions} · Rating {rating}" shows its positions in the current
+ * language; every other detail goes through localizeText as before. The saved entry itself is never changed.
+ */
+export function localizeHistoryDetail(detail: string | null | undefined): string {
+  const match = detail ? POSITIONS_RATING.exec(detail) : null;
+  const positions = match ? historyPositionsLabel(match[1]) : null;
+  return match && positions !== null ? t("history.positionsRating", { positions, rating: match[2] }) : localizeText(detail);
 }
