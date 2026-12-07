@@ -42,11 +42,22 @@ function match(kind: 'long' | 'short'): GameFeatures {
   for (let i = 0; i < 80 && f.cup.active && f.cup.simulation.time < until; i++) { if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt); now = Math.max(now, f.cup.lastTickAt) + 3000; f.cup = advanceCupMatch(f.cup, 85, now, Math.random, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions).cup; }
   if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt);
   if (kind === 'long') {
-    const template = f.cup.matchEvents[0] ?? { id: 'g0', minute: 5, side: 'home', scorer: 'X', scorerId: 'x', ratingImpacts: {}, pattern: 'open-play' };
+    // Six complete goal events, no dependency on what the simulation happened to produce: the product normaliser drops a goal without a positive createdAt (and a JSON round trip turns a missing one into null),
+    // so every field it reads is set here. Timestamps lie inside the match window, scores run coherently (home 4, away 2), ids are unique.
     const names = ['Alexandros Papadopoulos-Karagiannis', 'Zoltan Szabo', 'Bartholomew Featherstonehaugh', 'Li Wei', 'Jean-Baptiste Emanuel', 'Nicolas Tchouameni-Boateng'];
-    f.cup.matchEvents = names.map((scorer, i) => ({ ...template, id: 'syn' + i, minute: 6 + i * 7, side: i % 3 === 2 ? 'away' : 'home', scorer, assistName: i % 2 ? 'Konstantinos Mavropanos-Delaporte' : undefined }));
-  } else f.cup.matchEvents = [];
+    const window = f.cup.lastTickAt - f.cup.matchStartedAt; let home = 0, away = 0;
+    f.cup.matchEvents = names.map((scorer, i) => {
+      const side = i % 3 === 2 ? 'away' : 'home'; if (side === 'home') home++; else away++;
+      return { id: `syn-goal-${i}`, side, scorerId: null, scorer, minute: 6 + i * 7, createdAt: f.cup.matchStartedAt + Math.floor(window * (i + 1) / (names.length + 1)), homeScore: home, awayScore: away, ratingImpacts: {}, pattern: 'header', assistName: i % 2 ? 'Konstantinos Mavropanos-Delaporte' : undefined };
+    });
+    f.cup.homeScore = home; f.cup.awayScore = away; f.cup.lastGoal = f.cup.matchEvents[f.cup.matchEvents.length - 1];
+  } else { f.cup.matchEvents = []; f.cup.homeScore = 0; f.cup.awayScore = 0; f.cup.lastGoal = undefined; }
   f.cup.matchPaused = true; f.cup.simulation.status = 'editing'; f.cup.simulation.buffer = []; f.cup.simulation.pauseRequested = false;
+  // One normalize / serialize / normalize round trip, as the app does on load, must keep the fixture intact before the browser ever sees it.
+  const round = normalizeGameFeatures(JSON.parse(JSON.stringify(normalizeGameFeatures(f))));
+  const counts = [round.cup.matchEvents.filter((e) => e.side === 'home').length, round.cup.matchEvents.filter((e) => e.side === 'away').length];
+  assert.deepEqual(counts, kind === 'long' ? [4, 2] : [0, 0], `fixture "${kind}" survives normalize, JSON and normalize (home/away goals ${JSON.stringify(counts)})`);
+  assert.ok(round.cup.active && round.cup.matchPaused && round.cup.phase !== 'penalties', `fixture "${kind}" is an active paused match (active ${round.cup.active}, paused ${round.cup.matchPaused}, phase ${round.cup.phase})`);
   return f;
 }
 
@@ -60,7 +71,10 @@ async function open(width: number, height: number, touch: boolean, locale: 'de' 
     if (sessionStorage.getItem('__seeded')) return;
     sessionStorage.setItem('__seeded', '1'); localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(seen, id); localStorage.setItem(tut, JSON.stringify({ status: 'done' })); localStorage.setItem(lk, loc); localStorage.setItem(vk, vv);
   }, seed as [string, string, string, string, string, string, string, string, string]);
-  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.gc-interactive-ticker').waitFor({ timeout: 15000 });
+  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.gc-interactive-ticker').waitFor({ timeout: 15000 })
+    .catch(async (error) => { // Log what the page really holds before blaming the timeout: a fixture without a valid active match looks the same as a slow page.
+      const held = await page.evaluate((k) => { try { const c = JSON.parse(localStorage.getItem(k) ?? '{}').features?.cup ?? {}; return { cupActive: c.active, phase: c.phase, paused: c.matchPaused, goals: Array.isArray(c.matchEvents) ? c.matchEvents.length : null, url: location.pathname }; } catch { return 'unreadable save'; } }, SAVE_KEY);
+      throw new Error(`ticker not shown (${error instanceof Error ? error.message.split('\n')[0] : error}); the page holds ${JSON.stringify(held)}`); });
   // Both fixture states must really be loaded: the long match shows its six synthetic goals (four home, two away) in the two scorer lists, the short one none.
   const want = kind === 'long' ? [4, 2] : [0, 0];
   await page.waitForFunction(([a, b]) => { const z = document.querySelectorAll('.gc-score-scorers'); return z.length === 2 && z[0].querySelectorAll('span').length === a && z[1].querySelectorAll('span').length === b; }, want, { timeout: 10000 })
