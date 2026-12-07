@@ -347,3 +347,6 @@
 .rank-badge strong { width: max-content; white-space: normal; overflow-wrap: anywhere; }
 /* Kurzes Touch Querformat (iPhone SE und kleiner quer): die sticky Kopfzeile und die feste Tab Leiste liessen bei 150 und 200 % Text weniger als 44 px Inhalt frei, ein Shop Tab war nicht tippbar. Hier scrollt die Kopfzeile mit; Hochformat, Tablet und Desktop bleiben sticky. */
 @media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) { .topbar { position: static; } }
+/* The season roadmap summary at large text: a long label wraps instead of pushing the plus sign off the screen. */
+.season-roadmap summary { gap: 8px; overflow-wrap: anywhere; }
+.season-roadmap summary span { flex: none; }

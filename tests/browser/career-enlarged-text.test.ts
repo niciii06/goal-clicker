@@ -39,7 +39,7 @@ async function enlargeText(page: Page, factor: number) {
     for (const sheet of Array.from(document.styleSheets)) { try { walk(sheet.cssRules); } catch { /* cross origin */ } }
   }, factor);
 }
-async function open(route: string, width: number, height: number, factor: number) {
+async function open(route: string, width: number, height: number, factor: number, font = '') {
   const context = await browser.newContext({ viewport: { width, height }, locale: 'de-CH', deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
   // Deterministic start: seed the synthetic save before the first navigation (once per page, guarded by a sessionStorage flag), so the live app never
@@ -51,6 +51,8 @@ async function open(route: string, width: number, height: number, factor: number
   await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => { const visible = (el: Element | null) => { const r = el?.getBoundingClientRect(); return Boolean(r && r.width > 0 && r.height > 0); }; return location.pathname.startsWith('/karriere') ? visible(document.querySelector('.mode-switch button')) : visible(document.querySelector('.shop-tabs .tab-button')); }, undefined, { timeout: 30000 });
   await page.waitForTimeout(500);
+  // font: a wider fallback face (CI machines without the app's first choice fonts use one) changes where text wraps, so the same checks run with it too.
+  if (font) await page.addStyleTag({ content: `html, body, button, input, select, textarea { font-family: ${font}, sans-serif !important; }` });
   await enlargeText(page, factor); await page.waitForTimeout(300);
   return { page, context };
 }
@@ -85,9 +87,9 @@ for (const factor of [1, 1.5, 2]) {
   });
 }
 
-for (const factor of [1.5, 2]) {
-  test(`short touch landscape 568x320, text ${factor * 100}%: a real tap selects a fully visible, uncovered 44 x 44 shop tab`, async () => {
-    const { page, context } = await open('/home', 568, 320, factor);
+for (const [factor, font] of [[1.5, ''], [2, ''], [1.5, "'DejaVu Sans'"], [2, "'DejaVu Sans'"]] as const) {
+  test(`short touch landscape 568x320, text ${factor * 100}%${font ? ', wide fallback font' : ''}: a real tap selects a fully visible, uncovered 44 x 44 shop tab`, async () => {
+    const { page, context } = await open('/home', 568, 320, factor, font);
     try {
       const tab = page.locator('.shop-tabs .tab-button').nth(1);
       assert.equal(/active/.test((await tab.getAttribute('class')) ?? ''), false, 'the second shop tab starts unselected');
