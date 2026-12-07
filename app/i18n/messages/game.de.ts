@@ -1522,6 +1522,7 @@ export const gameDe = {
   "packs.fragmentPriceCaps": "{price} FRAGMENTE",
   "packs.fragmentPriceOpen": "{price} Fragmente · Pack öffnen",
   "packs.fragments": "Fragmente",
+  "packs.historyFragments": "+{fragments} Fragmente",
   "packs.newForClub": "Neu für deinen Club",
   "packs.oddsNote": "Icons stecken in ihrer jeweiligen Ratingstufe, sind darin aber nochmals deutlich seltener als normale Karten. Doppelte Karten geben je nach Rating und Kartentyp unterschiedlich viele Fragmente.",
   "packs.openAll": "Alle öffnen ({count})",

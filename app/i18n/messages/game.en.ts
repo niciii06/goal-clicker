@@ -1521,6 +1521,7 @@ export const gameEn = {
   "packs.fragmentPriceCaps": "{price} FRAGMENTS",
   "packs.fragmentPriceOpen": "{price} fragments · Open pack",
   "packs.fragments": "Fragments",
+  "packs.historyFragments": "+{fragments} Fragments",
   "packs.newForClub": "New for your club",
   "packs.oddsNote": "Icons sit in their rating tier but are much rarer there than normal cards. Duplicate cards give different amounts of fragments depending on rating and card type.",
   "packs.openAll": "Open all ({count})",
