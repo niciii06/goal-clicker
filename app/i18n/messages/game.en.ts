@@ -1822,6 +1822,7 @@ export const gameEn = {
   "shootout.say.dir.center": "down the middle",
   "shootout.say.dir.left": "to the left",
   "shootout.say.dir.right": "to the right",
+  "shootout.say.fallbackTaker": "Your taker",
   "shootout.say.goalAway": "{player} scores {direction}. Your keeper went {keeper}.",
   "shootout.say.goalHome": "Goal! {player} scores {direction}.",
   "shootout.say.lost": "Penalty shoot-out lost, {home}:{away}.",

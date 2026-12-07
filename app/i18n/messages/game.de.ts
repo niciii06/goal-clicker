@@ -1823,6 +1823,7 @@ export const gameDe = {
   "shootout.say.dir.center": "in die Mitte",
   "shootout.say.dir.left": "nach links",
   "shootout.say.dir.right": "nach rechts",
+  "shootout.say.fallbackTaker": "Dein Schütze",
   "shootout.say.goalAway": "{player} trifft {direction}. Dein Torwart war {keeper}.",
   "shootout.say.goalHome": "Tor! {player} verwandelt {direction}.",
   "shootout.say.lost": "Elfmeterschiessen verloren, {home}:{away}.",

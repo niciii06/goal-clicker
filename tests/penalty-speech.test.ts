@@ -76,3 +76,39 @@ test('which kick to announce: silent on mount data, one sentence per appended ki
   const slid = [...window40.slice(1), kick('home', 'goal', [1, 0], [41, 40])];
   assert.ok(nextPenaltySpeech(window40[39].id, slid)?.speech, 'sliding window still announces the new kick');
 });
+
+// The game's own placeholder for a club without an eligible taker ("Dein Schütze", playerId null) is shown in the player's language; real names stay untouched.
+// The events here come from the real resolveCupPenalty on an active shoot-out, so the stored event format is what the game really writes.
+const features = await import('../app/feature-data.ts');
+const { emptyPlayerStats, prepareCareerMatch } = await import('../app/career-data.ts');
+
+function activeShootout() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- synthetic save built field by field
+  const f: any = features.initialGameFeatures(1000011);
+  for (const p of features.STAR_XI_PLAYERS.filter((x) => x.potential)) f.career.players[p.id] = { ...emptyPlayerStats(), points: 200 };
+  f.starXI = features.setBestStarXI({ ...f.starXI, formationId: '433', ownedIds: features.STAR_XI_PLAYERS.map((p) => p.id) }, [], { career: f.career });
+  const start = 1_000_000;
+  f.cup = features.beginSeasonCupMatch(f.cup, f.seasonMode, start, features.getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions, f.starXI.lineupIds, f.starXI.benchIds); prepareCareerMatch(f);
+  return { f, cup: { ...f.cup, active: true, phase: 'penalties', homeScore: 2, awayScore: 2, penaltyHomeScore: 0, penaltyAwayScore: 0, penaltyHomeTaken: 0, penaltyAwayTaken: 0, penaltyTurn: 'home', penaltyEvents: [], matchPaused: false } };
+}
+
+for (const locale of ['de', 'en'] as const) {
+  test(`fallback taker from the real resolver is localized, a real name is kept (${locale})`, () => {
+    setLocale(locale);
+    const { cup } = activeShootout();
+    // No eligible players: the game writes its German placeholder into the saved event.
+    const bare = features.resolveCupPenalty(cup, 80, 'left', 5, () => 0, [], features.STAR_XI_FORMATION_POSITIONS).cup.penaltyEvents[0];
+    assert.equal(bare.side, 'home'); assert.equal(bare.playerId, null); assert.equal(bare.player, 'Dein Schütze', 'saved event format unchanged');
+    assert.equal(bare.outcome, 'goal');
+    const said = describePenalty(bare).text;
+    assert.equal(said, locale === 'de' ? 'Tor! Dein Schütze verwandelt nach links. Als Nächstes bist du im Tor.' : 'Goal! Your taker scores to the left. You are in goal next.');
+    if (locale === 'en') assert.doesNotMatch(said, /Dein|Schütze/);
+    // Control: a genuine player keeps the name exactly, in both languages.
+    const named = features.STAR_XI_PLAYERS.find((p) => !p.benchOnly)!;
+    const real = features.resolveCupPenalty(cup, 80, 'left', 5, () => 0, [named], features.STAR_XI_FORMATION_POSITIONS).cup.penaltyEvents[0];
+    assert.equal(real.playerId, named.id); assert.equal(real.player, named.name);
+    assert.match(describePenalty(real).text, new RegExp(`^${locale === 'de' ? 'Tor! ' : 'Goal! '}${named.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} `));
+    // A club player who happens to be called like the placeholder but has an id is a real name too.
+    assert.match(describePenalty({ ...real, player: 'Dein Schütze' }).text, /Dein Schütze/);
+  });
+}

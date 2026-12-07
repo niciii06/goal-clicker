@@ -4,6 +4,8 @@ import { t } from './i18n/runtime';
 
 export type PenaltySpeech = { text: string; decided: boolean };
 
+/** Stored by resolveCupPenalty when the club has no eligible penalty taker (saved event format, so it stays German in the data). */
+const HOME_TAKER_FALLBACK = 'Dein Schütze';
 const DIRECTION = { left: 'shootout.say.dir.left', center: 'shootout.say.dir.center', right: 'shootout.say.dir.right' } as const;
 
 /**
@@ -11,8 +13,10 @@ const DIRECTION = { left: 'shootout.say.dir.left', center: 'shootout.say.dir.cen
  * reading the German `penaltyMessage`. `decided` is true when this very kick ends the shoot-out (same rule as the game): then the sentence closes with the
  * final result and names no next role, because there is none.
  */
-export function describePenalty(event: CupPenaltyEvent): PenaltySpeech {
-  const home = event.side === 'home';
+export function describePenalty(source: CupPenaltyEvent): PenaltySpeech {
+  const home = source.side === 'home';
+  // The game writes this German placeholder when no eligible taker exists (no player id); it is shown in the player's language, genuine names are kept as they are.
+  const event = home && source.playerId === null && source.player === HOME_TAKER_FALLBACK ? { ...source, player: t('shootout.say.fallbackTaker') } : source;
   const kick = home
     ? event.outcome === 'goal' ? t('shootout.say.goalHome', { player: event.player, direction: t(DIRECTION[event.direction]) })
       : event.outcome === 'save' ? t('shootout.say.saveHome', { player: event.player }) : t('shootout.say.missHome', { player: event.player })
