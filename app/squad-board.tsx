@@ -8,13 +8,14 @@ import { CareerPlayerBadge } from './career-panels';
 import { StarXIPositionBadges } from './game/ui';
 import type { SquadArea, SquadDragSource, SquadDropTarget } from './game/types';
 import { t } from './i18n/runtime';
+import { formatPosition, formatPositions } from './position-labels';
 
 // One set of squad components for the "Kader" tab and every in-match substitution view,
 // so drag and drop, graphics and milestone ratings stay identical everywhere.
 export const SQUAD_DRAG_MIME = 'application/x-goal-clicker-player';
 
 export function formatStarXIPositions(player: Parameters<typeof getStarXIPositions>[0], compact = false) {
-  return player.benchOnly ? t("board.benchOnly", { symbol: player.symbol }) : player.id === 'star-goat-nicu' ? t("board.allPositions") : getStarXIPositions(player).join(compact ? '/' : ' / ');
+  return player.benchOnly ? t("board.benchOnly", { symbol: player.symbol }) : player.id === 'star-goat-nicu' ? t("board.allPositions") : formatPositions(getStarXIPositions(player), compact ? '/' : ' / ');
 }
 
 /** Rating shown on squad cards: the strongest unlocked milestone card, capped at 100. */
@@ -193,9 +194,9 @@ export function SquadPitchSlot({ features, drag, index, position, x, y, player, 
   const injured = Boolean(player && Number(features.cup.injuredPlayerIds[player.id]) > 0);
   const slotStyle = { '--slot-x': `${x}%`, '--slot-y': `${y}%` } as CSSProperties;
   const dragSource: SquadDragSource | null = player ? { playerId: player.id, area: 'lineup', index } : null;
-  return <button type="button" style={slotStyle} data-squad-area="lineup" data-squad-index={index} className={`starxi-pitch-slot${selected ? ' selected' : ''}${player ? ' filled' : ' empty'}${sentOff ? ' red-carded' : ''}${injured ? ' injured' : ''}${banLabel ? ' banned' : ''}${liveRating !== null && liveRating < 6 ? ' match-poor' : ''}${drag.dragging?.playerId === player?.id ? ' squad-dragging' : ''}${touchDrag && dragSource && draggable ? ' squad-touch-drag' : ''}${drag.squadDropClass('lineup', index)}`} onClick={() => { if (!drag.consumeDragClick()) onClick(); }} disabled={disabled} draggable={Boolean(dragSource && draggable)} onDragStart={(event) => dragSource && drag.handleSquadDragStart(event, dragSource)} onDragOver={(event) => drag.handleSquadDragOver(event, { area: 'lineup', index })} onDrop={(event) => void drag.handleSquadDrop(event, { area: 'lineup', index })} onDragEnd={drag.handleSquadDragEnd} {...(touchDrag && draggable ? drag.touchHandlers(dragSource) : {})} aria-pressed={selected} aria-label={`${position}: ${player?.name ?? t('board.openPlaceLower')}${sentOff ? t('board.redCardSuffix') : injured ? t('board.injuredSuffix') : player ? t('board.dragToSwapSuffix') : t('board.dropPlayerSuffix')}`}>
-    <span className="starxi-slot-position">{position}</span><strong>{player?.name ?? t("board.openPlace")}</strong>
-    <small>{sentOff ? t("board.redNext") : banLabel ? banLabel : injured ? t("board.injuredMatches", { matches: features.cup.injuredPlayerIds[player?.id ?? ''] }) : player ? `OVR ${squadCardRating(features, player)} · ${formatStarXIPositions(player)}${detail ? ` · ${detail}` : ''}` : t("board.onlyPosition", { position })}</small>
+  return <button type="button" style={slotStyle} data-squad-area="lineup" data-squad-index={index} className={`starxi-pitch-slot${selected ? ' selected' : ''}${player ? ' filled' : ' empty'}${sentOff ? ' red-carded' : ''}${injured ? ' injured' : ''}${banLabel ? ' banned' : ''}${liveRating !== null && liveRating < 6 ? ' match-poor' : ''}${drag.dragging?.playerId === player?.id ? ' squad-dragging' : ''}${touchDrag && dragSource && draggable ? ' squad-touch-drag' : ''}${drag.squadDropClass('lineup', index)}`} onClick={() => { if (!drag.consumeDragClick()) onClick(); }} disabled={disabled} draggable={Boolean(dragSource && draggable)} onDragStart={(event) => dragSource && drag.handleSquadDragStart(event, dragSource)} onDragOver={(event) => drag.handleSquadDragOver(event, { area: 'lineup', index })} onDrop={(event) => void drag.handleSquadDrop(event, { area: 'lineup', index })} onDragEnd={drag.handleSquadDragEnd} {...(touchDrag && draggable ? drag.touchHandlers(dragSource) : {})} aria-pressed={selected} aria-label={`${formatPosition(position)}: ${player?.name ?? t('board.openPlaceLower')}${sentOff ? t('board.redCardSuffix') : injured ? t('board.injuredSuffix') : player ? t('board.dragToSwapSuffix') : t('board.dropPlayerSuffix')}`}>
+    <span className="starxi-slot-position">{formatPosition(position)}</span><strong>{player?.name ?? t("board.openPlace")}</strong>
+    <small>{sentOff ? t("board.redNext") : banLabel ? banLabel : injured ? t("board.injuredMatches", { matches: features.cup.injuredPlayerIds[player?.id ?? ''] }) : player ? `OVR ${squadCardRating(features, player)} · ${formatStarXIPositions(player)}${detail ? ` · ${detail}` : ''}` : t("board.onlyPosition", { position: formatPosition(position) })}</small>
     {player && <CareerPlayerBadge features={features} player={player} compact />}{matchRatingBadge(liveRating)}
     {player && features.starXI.pinnedPlayerIds?.includes(player.id) && <em className="starxi-pin-chip">{t("board.pinned")}</em>}
   </button>;

@@ -418,20 +418,31 @@ export function albumGroupIncludes(groupId: string, player: StarXIPlayer) {
   return false;
 }
 
-const nationScopeCache = new Map<string, string>();
+export type NationScopePart = 'women' | 'icons' | 'special';
+const nationScopeCache = new Map<string, readonly NationScopePart[]>();
+const NATION_SCOPE_DE: Record<NationScopePart, string> = { women: 'Frauen', icons: 'Icons', special: 'Spezialkarten' };
 /**
- * What a nation group really holds (Q42). Most men's cards carry no nation, so "Deutschland" is mostly women and
- * icons: the album says so ("Frauen und Icons") instead of promising the whole country. Empty when men are in it.
+ * What a nation group really holds (Q42), as parts in display order. Most men's cards carry no nation, so "Deutschland"
+ * is mostly women and icons: the album says so instead of promising the whole country. Empty when men are in it.
+ * The album writes the parts in the current language (app/album-copy.ts).
  */
-export function nationGroupScope(code: string) {
+export function nationGroupScopeParts(code: string): readonly NationScopePart[] {
   const cached = nationScopeCache.get(code);
   if (cached !== undefined) return cached;
   const cards = STAR_XI_ACTIVE_PLAYERS.filter((player) => player.countryCode === code && player.rating >= MIN_DRAWABLE_RATING);
   const men = cards.some((player) => !player.isWomen && player.cardType !== 'icon' && player.cardType !== 'legendary' && !player.isCustom);
-  const parts = [cards.some((player) => player.isWomen) ? 'Frauen' : '', cards.some((player) => player.cardType === 'icon') ? 'Icons' : '', cards.some((player) => player.isCustom || player.cardType === 'legendary') ? 'Spezialkarten' : ''].filter(Boolean);
-  const scope = men || !parts.length ? '' : parts.length === 1 ? `nur ${parts[0]}` : `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}`;
+  const parts: NationScopePart[] = [];
+  if (cards.some((player) => player.isWomen)) parts.push('women');
+  if (cards.some((player) => player.cardType === 'icon')) parts.push('icons');
+  if (cards.some((player) => player.isCustom || player.cardType === 'legendary')) parts.push('special');
+  const scope = Object.freeze(men ? [] : parts);
   nationScopeCache.set(code, scope);
   return scope;
+}
+/** The German scope text as before ("Frauen und Icons", "nur Icons"); empty when men are in the group. */
+export function nationGroupScope(code: string) {
+  const parts = nationGroupScopeParts(code).map((part) => NATION_SCOPE_DE[part]);
+  return !parts.length ? '' : parts.length === 1 ? `nur ${parts[0]}` : `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}`;
 }
 export const ALBUM_MILESTONES = [{ cards:10, reward:100, rewardSeconds:60 }, { cards:25, reward:250, rewardSeconds:120 }, { cards:50, reward:500, rewardSeconds:300 }] as const;
 
