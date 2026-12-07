@@ -121,3 +121,32 @@ test('the stop follows the layout: viewport width and text size toggle it withou
     assert.equal(await away(), '0', 'larger text: the list overflows and becomes a stop');
   } finally { await context.close(); }
 });
+
+test('content layout changes while the box stays fixed toggle the stop both ways', async () => {
+  const { page, context } = await open(1280, 900, false, 'de', 'long');
+  try {
+    const away = page.locator('.gc-score-scorers').nth(1);
+    const probe = () => away.evaluate((e) => ({ tabindex: e.getAttribute('tabindex'), h: e.clientHeight, w: e.clientWidth, sh: e.scrollHeight }));
+    const start = await probe();
+    assert.deepEqual([start.tabindex, start.sh <= start.h + 1], [null, true], `wide window, the two goal list fits (${JSON.stringify(start)})`);
+    // Only the text of the entries gets larger: the outer box keeps its size, no viewport change, no content change.
+    await page.addStyleTag({ content: '.gc-score-scorers span { font-size: 42px !important; }' }); await page.waitForTimeout(500);
+    const grown = await probe();
+    assert.ok(grown.sh > grown.h + 1, `the content now overflows (${JSON.stringify(grown)})`);
+    assert.deepEqual([grown.h, grown.w], [start.h, start.w], 'the outer box keeps its fixed size');
+    assert.equal(grown.tabindex, '0', `the overflowing list became a keyboard stop (${JSON.stringify(grown)})`);
+    // And back: removing the rule makes it fit again and removes the stop.
+    await page.evaluate(() => { for (const s of Array.from(document.querySelectorAll('style'))) if ((s.textContent ?? '').includes('font-size: 42px')) s.remove(); }); await page.waitForTimeout(500);
+    const back = await probe();
+    assert.deepEqual([back.tabindex, back.sh <= back.h + 1, back.h, back.w], [null, true, start.h, start.w], `fits again, no stop, same box (${JSON.stringify(back)})`);
+  } finally { await context.close(); }
+});
+
+test('negative controls stay stops-free: a fitting list and a fitting early ticker do not become stops', async () => {
+  const { page, context } = await open(1280, 900, false, 'de', 'short');
+  try {
+    await page.addStyleTag({ content: '.gc-score-scorers span { color: red !important; }' }); await page.waitForTimeout(500);
+    const r = await regions(page);
+    assert.ok(r.every((x) => !x.overflow && x.tabindex === null), `a style change without overflow adds no stop (${JSON.stringify(r)})`);
+  } finally { await context.close(); }
+});
