@@ -1046,6 +1046,8 @@ export const gameDe = {
   "history.outAgainst": "Turnieraus gegen {opponent}",
   "history.outOnPenalties": "Im Elfmeterschiessen ausgeschieden.",
   "history.positionsRating": "{positions} · Rating {rating}",
+  "history.welcomePackDrawn": "Willkommenspack: {name}",
+  "history.welcomePackDetail": "Willkommen im Club! {positions} · Rating {rating}",
   "history.potentialReached": "Potenzial {potential} erreicht.",
   "history.pressConference": "Pressekonferenz",
   "history.prestigeStarted": "Prestige {count} gestartet",

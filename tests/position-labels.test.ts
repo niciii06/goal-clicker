@@ -239,7 +239,7 @@ test('Alte Einträge: bleiben gespeichert wie sie sind, englische Codes werden n
   assert.equal(shown.b, 'All positions · rating 99');
   assert.equal(shown.c, 'Bench only · rating 70');
   assert.equal(shown.d, 'CAM / ST · rating 88');
-  assert.equal(shown.e, localizeText(old[4].detail));
+  assert.equal(shown.e, 'Welcome to the club! GK · rating 75');
   assert.equal(shown.f, localizeText(old[5].detail));
   german();
 });
@@ -252,4 +252,95 @@ test('Spielcode: Packkauf schreibt über starPackHistoryEntry, die Verlaufsliste
   assert.match(panel, /historyLine\(entry\.actor, localizeHistoryDetail\(entry\.detail\)\)/);
   // memo mit unverändertem history Array: Die Liste folgt dem Sprachwechsel selbst (gemountet geprüft in tests/browser/history-locale.test.ts).
   assert.match(panel, /export const HistoryPanel = memo\(function HistoryPanel\([^\n]*\n  useLocale\(\);/);
+});
+
+// Willkommenspack im Verlauf: gespeichert bleibt der deutsche Quelltext mit kanonischen Codes, echten Namen und Ratings.
+// Englisch zeigt «Welcome pack: …» und «Welcome to the club! … · rating …» mit englischen Positionen, Deutsch bleibt
+// Zeichen für Zeichen wie bisher. Alte Einträge werden nicht umgeschrieben, unbekannte Codes nicht erraten.
+const { grantWelcomePack, initialGameFeatures } = await import('../app/feature-data.ts');
+type HistoryRow = { id: string; timestamp: number; title: string; detail: string; tone: string };
+const historyRows = (history: HistoryRow[]) => (renderToStaticMarkup(React.createElement(HistoryPanel, { history } as never)).match(/<strong>[^<]*<\/strong><small>[^<]*<\/small>/g) ?? [])
+  .map((row) => row.replace(/<\/strong><small>/, ' | ').replace(/<[^>]+>/g, ''));
+/** Neuer Club wie im Spiel: grantWelcomePack mit fester Ziehung, dann Speichern und Laden über JSON. */
+function grantAndReload(draw: number) {
+  const features = initialGameFeatures(1_700_000_000_000);
+  const reveal = grantWelcomePack(features, 1_700_000_000_000, () => draw);
+  return { player: reveal.player, entry: normalizeGameFeatures(JSON.parse(JSON.stringify(features))).history.at(-1) as HistoryRow };
+}
+const WELCOME_DRAWS = Array.from({ length: 40 }, (_, index) => (index + 0.5) / 40);
+
+test('Willkommenspack neu: gespeichert wie bisher und in beiden Sprachen gleich', () => {
+  for (const draw of WELCOME_DRAWS) {
+    german();
+    const de = grantAndReload(draw);
+    english();
+    const en = grantAndReload(draw);
+    assert.equal(de.entry.title, `Willkommenspack: ${de.player.name}`);
+    assert.equal(de.entry.detail, `Willkommen im Club! ${de.player.positions.join(' / ')} · Rating ${de.player.rating}`);
+    assert.deepEqual({ ...en.entry, id: '' }, { ...de.entry, id: '' });
+  }
+  german();
+});
+
+test('Willkommenspack neu auf Englisch: Titel, Gruss und Positionen englisch, Name und Rating echt', () => {
+  english();
+  let multi = 0;
+  for (const draw of WELCOME_DRAWS) {
+    const { player, entry } = grantAndReload(draw);
+    if (player.positions.length > 1) multi++;
+    const [row] = historyRows([entry]);
+    assert.equal(row, `Welcome pack: ${player.name} | Welcome to the club! ${formatPositions(player.positions)} · rating ${player.rating}`);
+    assert.doesNotMatch(row, /Willkommen|Rating \d/);
+  }
+  assert.ok(multi > 0, 'mindestens eine Karte mit mehreren Positionen');
+  german();
+});
+
+test('Willkommenspack auf Deutsch: Anzeige Zeichen für Zeichen wie gespeichert', () => {
+  german();
+  for (const draw of WELCOME_DRAWS) {
+    const { entry } = grantAndReload(draw);
+    assert.deepEqual(historyRows([entry]), [`${entry.title} | ${entry.detail}`]);
+  }
+});
+
+test('Willkommenspack alt: mehrere Positionen übersetzt, unbekannte oder englische Codes bleiben wie gespeichert', () => {
+  const old: HistoryRow[] = [
+    { id: 'w1', timestamp: 1, title: 'Willkommenspack: Ada Muster', detail: 'Willkommen im Club! ZOM / ST · Rating 88', tone: 'positive' },
+    { id: 'w2', timestamp: 2, title: 'Willkommenspack: Bo', detail: 'Willkommen im Club! XY / ST · Rating 87', tone: 'positive' },
+    { id: 'w3', timestamp: 3, title: 'Willkommenspack: Cy', detail: 'Willkommen im Club! GK / CB · Rating 86', tone: 'positive' },
+    { id: 'w4', timestamp: 4, title: 'Willkommenspack: Di', detail: 'Willkommen im Club! TW · Rating 89', tone: 'positive' },
+  ];
+  const stored = normalizeGameFeatures(JSON.parse(JSON.stringify({ history: old }))).history as HistoryRow[];
+  assert.deepEqual(stored.map((e) => [e.title, e.detail]), old.map((e) => [e.title, e.detail]));
+  english();
+  assert.deepEqual(stored.map((e) => localizeHistoryDetail(e.detail)), [
+    'Welcome to the club! CAM / ST · rating 88',
+    'Welcome to the club! XY / ST · rating 87',
+    'Welcome to the club! GK / CB · rating 86',
+    'Welcome to the club! GK · rating 89',
+  ]);
+  assert.deepEqual(stored.map((e) => localizeText(e.title)), ['Welcome pack: Ada Muster', 'Welcome pack: Bo', 'Welcome pack: Cy', 'Welcome pack: Di']);
+  german();
+  assert.deepEqual(historyRows(stored), [...old].reverse().map((e) => `${e.title} | ${e.detail}`));
+});
+
+test('Willkommenspack: kein echter Spielername wird als Katalogtext übersetzt', () => {
+  english();
+  for (const player of STAR_XI_PLAYERS) assert.equal(localizeText(`Willkommenspack: ${player.name}`), `Welcome pack: ${player.name}`, player.id);
+  german();
+});
+
+test('Willkommenspack: andere Verlaufszeilen bleiben wie bisher', () => {
+  const rows: HistoryRow[] = [
+    { id: 'o1', timestamp: 1, title: 'Runde 2 gewonnen', detail: '3:1 gegen Basel', tone: 'positive' },
+    { id: 'o2', timestamp: 2, title: 'Keeper in die Star XI gezogen', detail: 'TW · Rating 80', tone: 'positive' },
+    { id: 'o3', timestamp: 3, title: 'Doppelter Star: Keeper', detail: '+1.5K Fragmente · nur für Custom-Karten.', tone: 'neutral' },
+    { id: 'o4', timestamp: 4, title: 'Sammelalbum: 25 verschiedene Karten', detail: 'Willkommen zurück', tone: 'positive' },
+  ];
+  english();
+  assert.equal(localizeHistoryDetail(rows[1].detail), 'GK · rating 80');
+  for (const row of [rows[0], rows[2], rows[3]]) assert.equal(localizeHistoryDetail(row.detail), localizeText(row.detail), row.id);
+  german();
+  assert.deepEqual(historyRows(rows), [...rows].reverse().map((e) => `${e.title} | ${e.detail}`));
 });
