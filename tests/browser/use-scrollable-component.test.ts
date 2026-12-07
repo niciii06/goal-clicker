@@ -81,6 +81,22 @@ test('the stop goes away again when the overflow does, and a window resize is me
   await page.evaluate(() => { (document.getElementById('sheet') as HTMLStyleElement).sheet!.insertRule('#region{height:400px !important}', 0); });
   await render(page, 'grid', 4); await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await settled(page, null); await context.close();
 });
+test('an external stylesheet that resizes inline children of a fixed box makes the stop, and removing it takes the stop away again', async () => {
+  const { context, page } = await harness();
+  // The stylesheet comes from a URL after the page rendered: no attribute, text or box of the region changes, only the head gets a link.
+  await page.route('**/external-scorers.css', async (route) => { await new Promise((r) => setTimeout(r, 150)); await route.fulfill({ contentType: 'text/css', body: '#region .item { font-size: 42px; }' }); });
+  await render(page, 'inline', 2); await page.evaluate(() => new Promise((r) => setTimeout(r, 120))); assert.equal(await tab(page), null, 'two small inline words fit');
+  await page.addStyleTag({ url: 'http://example.test/external-scorers.css' }).catch(() => undefined);
+  await settled(page, '0'); assert.ok((await measuredOverflow(page)) > 1, 'the region really overflows now');
+  await page.evaluate(() => document.querySelectorAll('link[href*="external-scorers"]').forEach((l) => l.remove()));
+  await settled(page, null); await context.close();
+});
+test('a style element added late, then removed, is measured both ways', async () => {
+  const { context, page } = await harness();
+  await render(page, 'inline', 2); await page.evaluate(() => new Promise((r) => setTimeout(r, 120))); assert.equal(await tab(page), null);
+  await page.addStyleTag({ content: '#region .item { font-size: 42px; }' }); await settled(page, '0');
+  await page.evaluate(() => document.querySelectorAll('style:not(#sheet)').forEach((s) => s.remove())); await settled(page, null); await context.close();
+});
 test('after unmount nothing throws or measures', async () => {
   const { context, page } = await harness(); const errors: string[] = []; page.on('pageerror', (e) => errors.push(String(e)));
   await render(page, 'grid', 4); await settled(page, '0');

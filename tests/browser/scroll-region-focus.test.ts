@@ -114,8 +114,14 @@ for (const [label, w, h, touch] of CASES) for (const locale of ['de', 'en'] as c
       await page.keyboard.press('Shift+Tab');
       assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement).getAttribute('role')), 'log', 'Shift+Tab from Continue lands on the ticker');
       // And the focused ticker scrolls with the keyboard.
-      const before = await page.locator('.gc-interactive-ticker').evaluate((e) => e.scrollTop); await page.keyboard.press('PageDown'); await page.waitForTimeout(500);
-      assert.ok(await page.locator('.gc-interactive-ticker').evaluate((e, b) => e.scrollTop > b, before), 'PageDown scrolls the ticker (smooth scrolling needs a moment)');
+      // The wait ends as soon as the list has moved (WebKit scrolls smoothly and Playwright sees the compositor late); it is bounded, and a failure says whether the key did nothing at all.
+      const list = page.locator('.gc-interactive-ticker'), before = await list.evaluate((e) => e.scrollTop), pageBefore = await page.evaluate(() => scrollY);
+      await page.keyboard.press('PageDown');
+      const moved = await page.waitForFunction((b) => (document.querySelector('.gc-interactive-ticker') as HTMLElement).scrollTop > b, before, { timeout: 4000 }).then(() => true, () => false);
+      if (!moved) { await page.keyboard.press('ArrowDown'); await page.waitForTimeout(600); }
+      const after = await list.evaluate((e) => ({ top: e.scrollTop, max: e.scrollHeight - e.clientHeight, focused: document.activeElement === e }));
+      assert.ok(moved, `PageDown scrolls the focused ticker (scrollTop ${before} to ${after.top} of ${after.max}, still focused ${after.focused}; ArrowDown afterwards ${after.top > before ? 'did scroll: a late PageDown, not a dead keyboard' : 'did not scroll either: the keyboard does not reach the list'})`);
+      assert.equal(await page.evaluate(() => scrollY), pageBefore, 'the page itself does not scroll');
     } finally { await context.close(); }
   });
 }
