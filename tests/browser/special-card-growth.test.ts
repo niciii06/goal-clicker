@@ -51,7 +51,7 @@ async function open(points: number, opts: { locale?: 'de' | 'en'; width?: number
   await page.waitForTimeout(800);
   return { page, context };
 }
-const picker = (page: Page, locale: 'de' | 'en') => page.getByRole('combobox', { name: locale === 'en' ? /Milestone player|milestone/i : 'Meilensteinspieler wählen' });
+const picker = (page: Page, locale: 'de' | 'en') => page.getByRole('combobox', { name: locale === 'en' ? 'Choose career player' : 'Karrierespieler wählen' });
 async function choose(page: Page, id: string, locale: 'de' | 'en' = 'de') { const sel = picker(page, locale).first(); await sel.scrollIntoViewIfNeeded(); await sel.selectOption(id); await page.waitForTimeout(250); }
 /** What the milestone area shows right now. */
 const AREA = () => (() => {
@@ -85,7 +85,7 @@ for (const [points, current, status, levels, shown] of GROWTH_CASES) {
       assert.match(a.current, new RegExp(`^${current}\\b`)); assert.match(a.start, /^80\b/); assert.match(a.cap, /^100\b/); assert.match(a.points, new RegExp(`^${shown}$`));
       assert.ok(a.status.includes(status), `status "${a.status}"`); assert.equal(a.levels, levels);
       assert.deepEqual(a.progress, { max: 20, value: Number(levels.split(' ')[0]) });
-      assert.match(a.rules, /Sieg 3, Unentschieden 1, Niederlage 0/, 'the rule is visible text, not a title only'); assert.match(a.rules, /Alle 5 Punkte \+1 OVR/);
+      assert.match(a.rules, /^Spezialkarten wachsen/, 'the established German term'); assert.match(a.rules, /Sieg 3, Unentschieden 1, Niederlage 0/, 'the rule is visible text, not a title only'); assert.match(a.rules, /Alle 5 Punkte \+1 OVR/);
       if (points >= 100) assert.match(a.status, /★/, 'the maximum is in words and a star, not colour only');
       assert.equal(a.values.length, 4); assert.equal(a.overflow, 0); assert.equal(a.clipped, 0); assert.equal(a.outside, 0);
     } finally { await context.close(); }
@@ -96,7 +96,7 @@ test('English: the same values, heading, rule and maximum', async () => {
   try {
     await choose(page, SPECIAL.id, 'en');
     const a = await page.evaluate(AREA) as Record<string, any>; 
-    assert.equal(a.tiles, 0); assert.match(a.eyebrow, /SPECIAL CARD GROWTH/); assert.match(a.current, /^89\b/); assert.match(a.start, /^80\b/); assert.match(a.cap, /^100\b/); assert.equal(a.points, '45');
+    assert.equal(a.tiles, 0); assert.equal(await page.locator('select[aria-label="Choose career player"]').count(), 1, 'neutral English picker name'); assert.match(a.eyebrow, /SPECIAL CARD GROWTH/); assert.match(a.current, /^89\b/); assert.match(a.start, /^80\b/); assert.match(a.cap, /^100\b/); assert.equal(a.points, '45');
     assert.match(a.status, /5 points to 90/); assert.equal(a.levels, '9 of 20 levels reached'); assert.match(a.rules, /win 3, draw 1, loss 0/); assert.doesNotMatch(JSON.stringify(a), /Spezial|Stufen|Matchpunkte/);
   } finally { await context.close(); }
   const max = await open(130, { locale: 'en' });
@@ -141,6 +141,8 @@ test('focus: the player picker keeps the visible app ring and focus after a chan
     assert.equal(state.tag, 'SELECT'); assert.match(state.ring, /^(solid|auto) [1-9]/, `a visible focus ring (${state.ring})`);
     await choose(page, SPECIAL.id);
     assert.equal(await page.locator('.career-growth :is(a[href],button,input,select,textarea,[tabindex]):not([tabindex="-1"])').count(), 0, 'no extra tab stop inside the growth block');
+    // The picker is shared by the growth view and the milestone tiles, so its name is neutral and stays the same when the card type changes.
+    assert.equal(await sel.getAttribute('aria-label'), 'Karrierespieler wählen'); await choose(page, ORDINARY.id); assert.equal(await sel.getAttribute('aria-label'), 'Karrierespieler wählen'); assert.equal(await page.locator('.career-growth').count(), 0); await choose(page, SPECIAL.id);
     assert.equal(await page.locator('.career-growth').getAttribute('role'), 'group'); assert.match((await page.locator('.career-growth').getAttribute('aria-label')) ?? '', /Entwicklung von Champ Simu/);
   } finally { await context.close(); }
 });

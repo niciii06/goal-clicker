@@ -80,7 +80,7 @@ export const gameEn = {
   "career.careerArea": "Career area",
   "career.championTables": "The champions' table of every run.",
   "career.chooseAwards": "Choose season awards",
-  "career.chooseMilestonePlayer": "Choose milestone player",
+  "career.chooseMilestonePlayer": "Choose career player",
   "career.choosePlayer": "Choose player",
   "career.chronicleEyebrow": "CLUB CHRONICLE / RECORD",
   "career.chronicleRecords": "Chronicle and records",
