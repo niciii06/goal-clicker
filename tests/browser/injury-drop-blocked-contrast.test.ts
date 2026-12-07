@@ -29,6 +29,11 @@ before(async () => {
 });
 after(async () => { await browser?.close(); if (server?.pid) { try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill('SIGTERM'); } } });
 
+/** The warm-up of the fixture runs with a constant random value, so no extra injury, card or other chance event can come from Math.random (a free random run once injured a second player). */
+const FIXED_RANDOM = () => 0.6;
+/** Name of the one intended injured player, set by injuryPause(). */
+let INJURED_NAME = '';
+
 /** A paused second-half season match with the injured player in place 6 (a central midfielder), the state the game leaves when an own player is injured. */
 function injuryPause(): GameFeatures {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the synthetic save is built field by field
@@ -39,12 +44,14 @@ function injuryPause(): GameFeatures {
   const start = Date.now() - 30000;
   f.cup = beginSeasonCupMatch(f.cup, f.seasonMode, start, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions, f.starXI.lineupIds, f.starXI.benchIds); prepareCareerMatch(f);
   let now = start;
-  for (let i = 0; i < 60 && f.cup.active && f.cup.simulation.time < 600; i++) { if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt); now = Math.max(now, f.cup.lastTickAt) + 3000; f.cup = advanceCupMatch(f.cup, 85, now, Math.random, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions).cup; }
+  for (let i = 0; i < 60 && f.cup.active && f.cup.simulation.time < 600; i++) { if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt); now = Math.max(now, f.cup.lastTickAt) + 3000; f.cup = advanceCupMatch(f.cup, 85, now, FIXED_RANDOM, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions).cup; }
   if (f.cup.matchPaused) f.cup = resumeCupMatch(f.cup, f.cup.lastTickAt);
   f.cup.matchPaused = true; f.cup.simulation.status = 'editing'; f.cup.simulation.buffer = []; f.cup.simulation.pauseRequested = false;
   const id = f.starXI.lineupIds[5]!, player = STAR_XI_PLAYERS.find((p) => p.id === id)!;
   const injury = { id: 'drop-blocked-injury', playerId: id, player: player.name, team: 'home', reason: 'Zerrung', matches: 1, minute: Math.max(1, Math.ceil(f.cup.simulation.time / 60)), createdAt: f.cup.lastTickAt, homeScore: f.cup.homeScore, awayScore: f.cup.awayScore };
-  f.cup.lastInjury = injury; f.cup.injuryEvents = [...(f.cup.injuryEvents ?? []), injury];
+  // Exactly one injury: whatever the warm-up left is removed first, the explicit event is the only one.
+  f.cup.injuredPlayerIds = {}; f.cup.injuryEvents = [injury]; f.cup.lastInjury = injury; INJURED_NAME = player.name;
+  assert.equal(f.cup.injuryEvents.length, 1, 'the fixture has exactly one injury event');
   return f;
 }
 
@@ -58,6 +65,10 @@ async function open(width: number, height: number, scheme: 'light' | 'dark') {
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
   await page.getByRole('region', { name: 'Verletzung: Wechsel' }).waitFor({ timeout: 15000 });
   await page.waitForTimeout(800);
+  // The loaded save still has exactly the one intended injury, and the editor names that player.
+  const stored = await page.evaluate((k) => { const c = JSON.parse(localStorage.getItem(k) ?? '{}').features?.cup ?? {}; return { events: (c.injuryEvents ?? []).map((e: { playerId: string }) => e.playerId), ids: Object.keys(c.injuredPlayerIds ?? {}) }; }, SAVE_KEY);
+  assert.deepEqual(stored.events, [stored.events[0]], 'one injury event in the loaded save'); assert.equal(stored.events.length, 1); assert.deepEqual(stored.ids, [], 'no other injured player');
+  assert.ok((await page.getByRole('region', { name: 'Verletzung: Wechsel' }).textContent() ?? '').includes(INJURED_NAME), `the editor names the intended player (${INJURED_NAME})`);
   return { page, context };
 }
 
@@ -137,9 +148,9 @@ test('keyboard: a blocked spot shows the app focus ring, keeps its name, and Esc
     let reached: { label: string; outline: string } | null = null;
     for (let i = 0; i < 30 && !reached; i++) {
       await page.keyboard.press('Tab'); await page.waitForTimeout(150);
-      reached = await page.evaluate(() => { const e = document.activeElement as HTMLElement; if (!e?.classList.contains('squad-drop-blocked')) return null; const cs = getComputedStyle(e); return { label: e.getAttribute('aria-label') ?? '', outline: `${cs.outlineStyle} ${cs.outlineWidth}` }; });
+      reached = await page.evaluate(() => { const e = document.activeElement as HTMLElement; if (!e?.classList.contains('squad-drop-blocked') || !e.classList.contains('starxi-pitch-slot')) return null; const cs = getComputedStyle(e); return { label: e.getAttribute('aria-label') ?? '', outline: `${cs.outlineStyle} ${cs.outlineWidth}` }; });
     }
-    assert.ok(reached, 'Tab reaches a blocked spot');
+    assert.ok(reached, 'Tab reaches a blocked pitch spot');
     assert.equal(reached!.outline, 'solid 3px', 'the visible app ring');
     assert.match(reached!.label, /zum Wechseln ziehen/);
     await page.keyboard.press('Escape'); await page.waitForTimeout(600); // the focus is inside the editor, where Escape is handled
