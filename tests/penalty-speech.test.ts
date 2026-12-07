@@ -112,3 +112,102 @@ for (const locale of ['de', 'en'] as const) {
     assert.match(describePenalty({ ...real, player: 'Dein Schütze' }).text, /Dein Schütze/);
   });
 }
+
+// Sichtbarer Satz unter der Aufforderung im Elfmeterschiessen: Deutsch zeigt penaltyMessage Zeichen für Zeichen wie bisher, Englisch denselben Satz wie die
+// Ansage aus den strukturierten Ereignissen, ohne die nächste Rolle (die steht schon darüber), beim entscheidenden Schuss mit dem Endstand. Echte Schüsse mit
+// resolveCupPenalty, Neuladen über JSON und Sprachwechsel; der gespeicherte Zustand bleibt unverändert.
+const { penaltyPromptText } = await import('../app/penalty-speech.ts');
+const F = await import('../app/feature-data.ts');
+const { readFileSync } = await import('node:fs');
+const START_DE = 'Nach 120′ steht es unentschieden. Du beginnst am Punkt.';
+const GERMAN_WORDS = /\b(TOR|Tor|nach|trifft|verwandelt|scheitert|Torwart|Keeper ist|gewonnen|verloren|Elfmeterschiessen|verschiesst|hält|unentschieden|Punkt|Dein|VERSUCH)\b/;
+const STARTERS = F.STAR_XI_PLAYERS.filter((player) => !player.benchOnly).slice(0, 11);
+
+function startCup() {
+  return { ...F.initialGameFeatures(1_700_000_000_000).cup, active: true, phase: 'penalties', penaltyTurn: 'home', penaltyEvents: [], penaltyHomeScore: 0, penaltyAwayScore: 0, penaltyHomeTaken: 0, penaltyAwayTaken: 0, penaltyMessage: START_DE, opponent: 'FC Basel', opponentRating: 75 } as unknown as Parameters<typeof F.resolveCupPenalty>[0];
+}
+/** A whole shoot-out with real kicks; every step keeps the cup as the game stores it after the kick. */
+function shootOut(seed: number) {
+  let state = seed;
+  const random = () => (state = (state * 9301 + 49297) % 233280) / 233280;
+  const steps: Parameters<typeof F.resolveCupPenalty>[0][] = [];
+  let cup = startCup();
+  for (let kickIndex = 0; kickIndex < 30 && cup.phase === 'penalties'; kickIndex++) {
+    const direction = (['left', 'center', 'right'] as const)[Math.floor(random() * 3)];
+    const next = F.resolveCupPenalty(cup, 80, direction, 1_700_000_000_000 + kickIndex, random, STARTERS).cup;
+    steps.push(next);
+    cup = next;
+  }
+  return steps;
+}
+const SHOOTOUTS = Array.from({ length: 40 }, (_, index) => shootOut(index * 7919 + 13));
+const promptOf = (cup: { penaltyEvents: readonly CupPenaltyEvent[]; penaltyMessage: string }) => penaltyPromptText(cup);
+
+test('sichtbarer Satz auf Deutsch: genau penaltyMessage, beim Start, nach jedem Schuss und am Ende; Versuch wie bisher', () => {
+  setLocale('de');
+  assert.equal(promptOf(startCup()), START_DE);
+  for (const steps of SHOOTOUTS) for (const cup of steps) assert.equal(promptOf(cup), cup.penaltyMessage);
+  for (const n of [1, 2, 11]) assert.equal(runtime.t('shootout.attempt', { n }), `${n}. VERSUCH`);
+  assert.equal(runtime.t('shootout.startMessage'), START_DE);
+});
+
+test('sichtbarer Satz auf Englisch: Start, Tor, gehalten und verschossen auf beiden Seiten, Entscheidung, Rollen und Versuch', () => {
+  setLocale('en');
+  assert.equal(promptOf(startCup()), 'Level after 120′. You take the first penalty.');
+  const seen = new Set<string>();
+  let decided = 0;
+  for (const steps of SHOOTOUTS) for (const cup of steps) {
+    const last = cup.penaltyEvents[cup.penaltyEvents.length - 1];
+    if (!last) continue;
+    seen.add(`${last.side}-${last.outcome}`);
+    const text = promptOf(cup);
+    const speech = describePenalty(last);
+    assert.doesNotMatch(text, GERMAN_WORDS, text);
+    if (speech.decided) { decided++; assert.equal(text, speech.text); assert.match(text, /Penalty shoot-out (won|lost), \d+:\d+\.$/); }
+    else { assert.ok(speech.text.startsWith(`${text} `), `${text} | ${speech.text}`); assert.doesNotMatch(text, /next\.$/); }
+    if (last.playerId !== null) assert.ok(text.includes(last.player), `echter Name bleibt: ${text}`);
+    if (last.side === 'away' && last.outcome === 'save') assert.ok(text.startsWith('Your keeper saves! You picked the right corner.'), text);
+  }
+  assert.deepEqual([...seen].sort(), ['away-goal', 'away-miss', 'away-save', 'home-goal', 'home-miss', 'home-save']);
+  assert.ok(decided > 0, 'mindestens ein entscheidender Schuss');
+  assert.equal(runtime.t('shootout.attempt', { n: 3 }), 'ATTEMPT 3');
+  assert.equal(runtime.t('shootout.youShoot'), 'YOU ARE SHOOTING');
+  assert.equal(runtime.t('shootout.youKeep'), 'YOU ARE IN GOAL');
+  setLocale('de');
+});
+
+test('sichtbarer Satz: Ersatzname ohne Spieler übersetzt, echter Name mit ID bleibt', () => {
+  setLocale('en');
+  const fallback = kick('home', 'goal', [1, 0], [1, 0], { playerId: null, player: 'Dein Schütze' });
+  assert.equal(promptOf({ penaltyEvents: [fallback], penaltyMessage: 'TOR! Dein Schütze verwandelt nach links.' }), 'Goal! Your taker scores to the left.');
+  const genuine = kick('home', 'miss', [0, 0], [1, 0], { playerId: 'star-x', player: 'Dein Schütze' });
+  assert.equal(promptOf({ penaltyEvents: [genuine], penaltyMessage: 'x' }), 'Dein Schütze shoots wide.');
+  setLocale('de');
+});
+
+test('sichtbarer Satz: Neuladen und Sprachwechsel, gespeicherter Zustand unverändert', () => {
+  const steps = SHOOTOUTS[0];
+  const cup = steps[2];
+  const raw = JSON.stringify(cup);
+  const reloaded = F.normalizeGameFeatures(JSON.parse(JSON.stringify({ cup }))).cup;
+  assert.deepEqual(reloaded.penaltyEvents, cup.penaltyEvents);
+  assert.equal(reloaded.penaltyMessage, cup.penaltyMessage);
+  setLocale('de');
+  const de = promptOf(reloaded);
+  setLocale('en');
+  const en = promptOf(reloaded);
+  setLocale('de');
+  assert.equal(promptOf(reloaded), de);
+  assert.equal(de, cup.penaltyMessage);
+  assert.notEqual(en, de);
+  assert.doesNotMatch(en, GERMAN_WORDS);
+  assert.equal(JSON.stringify(cup), raw);
+});
+
+test('Spielcode: der Dialog zeigt penaltyPromptText und den übersetzten Versuch', () => {
+  const page = readFileSync('app/game-app.tsx', 'utf8');
+  assert.match(page, /<p>\{penaltyPromptText\(displayGame\.features\.cup\)\}<\/p>/);
+  assert.match(page, /t\("shootout\.attempt", \{ n: displayGame\.features\.cup\.penaltyHomeTaken \+ displayGame\.features\.cup\.penaltyAwayTaken \+ 1 \}\)/);
+  assert.doesNotMatch(page, /\. VERSUCH</);
+  assert.doesNotMatch(page, /<p>\{displayGame\.features\.cup\.penaltyMessage\}<\/p>/);
+});

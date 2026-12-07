@@ -1,6 +1,7 @@
 import { getPenaltyWinner } from './feature-data';
-import type { CupPenaltyEvent } from './features/types';
-import { t } from './i18n/runtime';
+import type { CupPenaltyEvent, CupState } from './features/types';
+import { SOURCE_LOCALE } from './i18n/locales';
+import { currentLocale, t } from './i18n/runtime';
 
 export type PenaltySpeech = { text: string; decided: boolean };
 
@@ -14,17 +15,36 @@ const DIRECTION = { left: 'shootout.say.dir.left', center: 'shootout.say.dir.cen
  * final result and names no next role, because there is none.
  */
 export function describePenalty(source: CupPenaltyEvent): PenaltySpeech {
+  const kick = kickSentence(source);
+  const winner = getPenaltyWinner(source.homeScore, source.awayScore, source.homeTaken, source.awayTaken);
+  if (winner === null) return { text: `${kick} ${t(source.side === 'home' ? 'shootout.say.nextKeep' : 'shootout.say.nextShoot')}`, decided: false };
+  return { text: `${kick} ${t(winner ? 'shootout.say.won' : 'shootout.say.lost', { home: source.homeScore, away: source.awayScore })}`, decided: true };
+}
+
+/** What happened at this kick, in the current language, without the next role or the result. */
+function kickSentence(source: CupPenaltyEvent) {
   const home = source.side === 'home';
   // The game writes this German placeholder when no eligible taker exists (no player id); it is shown in the player's language, genuine names are kept as they are.
   const event = home && source.playerId === null && source.player === HOME_TAKER_FALLBACK ? { ...source, player: t('shootout.say.fallbackTaker') } : source;
-  const kick = home
+  return home
     ? event.outcome === 'goal' ? t('shootout.say.goalHome', { player: event.player, direction: t(DIRECTION[event.direction]) })
       : event.outcome === 'save' ? t('shootout.say.saveHome', { player: event.player }) : t('shootout.say.missHome', { player: event.player })
     : event.outcome === 'goal' ? t('shootout.say.goalAway', { player: event.player, direction: t(DIRECTION[event.direction]), keeper: t(DIRECTION[event.keeperDirection]) })
       : event.outcome === 'save' ? t('shootout.say.saveAway') : t('shootout.say.missAway', { player: event.player });
-  const winner = getPenaltyWinner(event.homeScore, event.awayScore, event.homeTaken, event.awayTaken);
-  if (winner === null) return { text: `${kick} ${t(home ? 'shootout.say.nextKeep' : 'shootout.say.nextShoot')}`, decided: false };
-  return { text: `${kick} ${t(winner ? 'shootout.say.won' : 'shootout.say.lost', { home: event.homeScore, away: event.awayScore })}`, decided: true };
+}
+
+/**
+ * The visible sentence under the shoot-out prompt. German shows the saved `penaltyMessage` exactly as before. Other languages write it from the
+ * structured events with the same sentences as the announcement: the start before the first kick, then the last kick, and the final result when
+ * that kick decided the shoot-out. The next role is not repeated here, the prompt above already names it. Nothing saved is changed.
+ */
+export function penaltyPromptText(cup: { readonly penaltyEvents: readonly CupPenaltyEvent[]; readonly penaltyMessage: CupState['penaltyMessage'] }): string {
+  if (currentLocale() === SOURCE_LOCALE) return cup.penaltyMessage;
+  const last = cup.penaltyEvents[cup.penaltyEvents.length - 1];
+  if (!last) return t('shootout.startMessage');
+  const kick = kickSentence(last);
+  const winner = getPenaltyWinner(last.homeScore, last.awayScore, last.homeTaken, last.awayTaken);
+  return winner === null ? kick : `${kick} ${t(winner ? 'shootout.say.won' : 'shootout.say.lost', { home: last.homeScore, away: last.awayScore })}`;
 }
 
 /**
