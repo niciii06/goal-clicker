@@ -48,14 +48,16 @@ export function historyPositionsLabel(text: string): string | null {
   return parts.every((part) => CANONICAL_POSITIONS.has(part)) ? formatPositions(parts) : null;
 }
 
-const POSITIONS_RATING = /^(.+) · Rating (\d+)$/;
+const POSITIONS_RATING = /^(Willkommen im Club! )?(.+) · Rating (\d+)$/;
 
 /**
- * The detail line of a history entry for display. "{positions} · Rating {rating}" shows its positions in the current
- * language; every other detail goes through localizeText as before. The saved entry itself is never changed.
+ * The detail line of a history entry for display. "{positions} · Rating {rating}", also with the greeting of the welcome
+ * pack in front, shows its positions in the current language; every other detail goes through localizeText as before.
+ * The saved entry itself is never changed.
  */
 export function localizeHistoryDetail(detail: string | null | undefined): string {
   const match = detail ? POSITIONS_RATING.exec(detail) : null;
-  const positions = match ? historyPositionsLabel(match[1]) : null;
-  return match && positions !== null ? t("history.positionsRating", { positions, rating: match[2] }) : localizeText(detail);
+  const positions = match ? historyPositionsLabel(match[2]) : null;
+  if (!match || positions === null) return localizeText(detail);
+  return t(match[1] ? "history.welcomePackDetail" : "history.positionsRating", { positions, rating: match[3] });
 }

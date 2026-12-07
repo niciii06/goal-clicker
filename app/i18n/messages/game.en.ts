@@ -1034,6 +1034,8 @@ export const gameEn = {
   "history.outAgainst": "Knocked out by {opponent}",
   "history.outOnPenalties": "Knocked out on penalties.",
   "history.positionsRating": "{positions} · rating {rating}",
+  "history.welcomePackDrawn": "Welcome pack: {name}",
+  "history.welcomePackDetail": "Welcome to the club! {positions} · rating {rating}",
   "history.potentialReached": "Potential {potential} reached.",
   "history.pressConference": "Press conference",
   "history.prestigeStarted": "Prestige {count} started",
