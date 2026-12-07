@@ -1,5 +1,7 @@
 // Co-op world management in Club & Mehr: ordinary clicks only (no forced or scripted clicks), two accounts, one world.
-//   TEST_DATABASE_URL=postgres://... node --import tsx --test --test-concurrency=1 tests/browser/coop-world-management.test.ts
+//   COOP_MANAGE_DISPOSABLE_DB=1 TEST_DATABASE_URL=postgres://postgres:...@127.0.0.1:5432/scratch node --import tsx --test --test-concurrency=1 tests/browser/coop-world-management.test.ts
+// This suite migrates and TRUNCATES every table of the database it is given. It therefore refuses anything but a loopback host and needs the
+// separate opt-in COOP_MANAGE_DISPOSABLE_DB=1 ("this database is disposable"); both checks run before any connection is opened.
 // Uses the stand-in for Neon Auth and an empty scratch database like tests/browser/account.test.ts and builds its own copy into .next-account.
 // Cases: phone 390x844 light and dark with touch, and desktop 1280x800 light.
 import assert from 'node:assert/strict';
@@ -16,6 +18,16 @@ import { startMockNeonAuth } from './mock-neon-auth.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? '';
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
+// Returns why the database must not be touched, or null. Pure string checks: no connection, no DNS.
+export function disposableDatabaseProblem(url: string, optIn: string | undefined): string | null {
+  if (optIn !== '1') return 'COOP_MANAGE_DISPOSABLE_DB=1 is not set: this suite truncates the whole database, so it needs the explicit opt-in for a disposable one';
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { return 'TEST_DATABASE_URL is not a valid URL'; }
+  if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') return 'TEST_DATABASE_URL must be a postgres:// URL';
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname)) return `TEST_DATABASE_URL host "${parsed.hostname}" is not loopback (127.0.0.1, localhost or ::1)`;
+  if (['host', 'hostaddr', 'port'].some((key) => parsed.searchParams.has(key))) return 'TEST_DATABASE_URL must not override the host or port with query parameters';
+  return null;
+}
 const AUTH_PORT = 54397, PORT = Number(process.env.COOP_MANAGE_PORT ?? 8796), BASE = `http://127.0.0.1:${PORT}`;
 const env = {
   ...process.env, NEXT_DIST_DIR: '.next-account', NEON_AUTH_BASE_URL: `http://127.0.0.1:${AUTH_PORT}/neondb/auth`,
@@ -26,6 +38,8 @@ const problems: string[] = [];
 
 before(async () => {
   if (!databaseUrl) return;
+  const refusal = disposableDatabaseProblem(databaseUrl, process.env.COOP_MANAGE_DISPOSABLE_DB);
+  if (refusal) throw new Error(`Refusing to run: ${refusal}`);
   admin = postgres(databaseUrl, { max: 1, onnotice: () => {} });
   await migrate(drizzle(admin), { migrationsFolder: 'drizzle' });
   await admin`truncate coop_rooms, solo_travel, player_accounts, profiles, cloud_saves, auth_identities, legacy_identities, account_recovery, recovery_codes, rate_limits`;
