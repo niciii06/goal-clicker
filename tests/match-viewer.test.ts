@@ -190,3 +190,85 @@ test("statistics table puts the home team left and the away team right, like the
   assert.deepEqual(columns(false), ["Mein Club", "Statistik", "FC Gast", "2", "1"]);
   assert.deepEqual(columns(true), ["FC Gast", "Statistik", "Mein Club", "1", "2"]);
 });
+
+// Status in the pitch header (Notion P1 413aff63): only the header shows it in the chosen language. frame.status, the restart detection, replay
+// and every other part of the viewer keep the German value; German and unknown text are shown exactly as written.
+const i18nRuntime = await import('../app/i18n/runtime.ts');
+const { viewerStatusText, VIEWER_STATUS_KEYS } = await import('../app/viewer-status.ts');
+const { eventText } = await import('../app/i18n/data-text.ts');
+const { de: catalogueDe } = await import('../app/i18n/messages/de.ts');
+const { MatchPresentation } = await import('../app/match-motion.ts');
+const { readFileSync } = await import('node:fs');
+const pitchHead = (html: string) => (html.match(/gc-viewer-pitch-head"><span>(.*?)<\/span>/)?.[1] ?? '').replace(/<[^>]+>/g, '').trim();
+const renderHead = (f: ReturnType<typeof completeFixture>, now: number) => pitchHead(renderToStaticMarkup(createElement(LiveMatchViewer, { features: f, now, clubName: 'Club', clubColor: '#0071e3' })));
+const GERMAN_STATUS = /^(Anpfiff|Wiederanpfiff|Seitenwechsel|Pausiert|Passkombination|Spielaufbau|Ballzirkulation|Schneller Konter|Torschuss|Abschluss|Passspiel|Steilpass)$/;
+
+test('pitch header status: every static status the producers write has an English text', () => {
+  const frameSource = readFileSync('app/match-visual-frame.ts', 'utf8');
+  const playSource = readFileSync('app/interactive-frame-data.ts', 'utf8');
+  const statusLines = frameSource.split('\n').filter((line) => /\bstatus\s*[:=]/.test(line) || /^\s*let status/.test(line));
+  const fromFrame = statusLines.flatMap((line) => [...line.matchAll(/['"]([^'"]+)['"]/g)].map((m) => m[1])).filter((s) => /^[A-ZÄÖÜ]/.test(s));
+  const playBody = playSource.slice(playSource.indexOf('const SET_PIECE_LABELS'), playSource.indexOf('\n}\n', playSource.indexOf('export function playLabel')));
+  const fromPlay = [...playBody.matchAll(/'([^']+)'/g)].map((m) => m[1]).filter((s) => /^[A-ZÄÖÜ]/.test(s));
+  const eventBody = frameSource.slice(frameSource.indexOf('export function eventLabel'), frameSource.indexOf('export function goalStyle'));
+  const fromEvents = [...eventBody.matchAll(/:'([^']+)'/g), ...eventBody.matchAll(/return '([^']+)'/g)].map((m) => m[1]);
+  for (const name of ['Passkombination', 'Anpfiff', 'Wiederanpfiff', 'Seitenwechsel', 'Pausiert']) assert.ok(fromFrame.includes(name), `found in the source: ${name}`);
+  assert.ok(fromPlay.includes('Passspiel') && fromPlay.includes('Eckball'));
+  i18nRuntime.chooseLocale('en');
+  const eventKeys = Object.entries(catalogueDe as unknown as Record<string, unknown>).filter(([key]) => key.startsWith('viewer.event.')).map(([, value]) => value);
+  for (const status of [...new Set([...fromFrame, ...fromPlay, ...fromEvents])]) {
+    const key = VIEWER_STATUS_KEYS[status];
+    assert.ok(key || eventKeys.includes(status), `covered: ${status}`);
+    assert.equal(viewerStatusText(status), key ? i18nRuntime.t(key) : eventText(status), status);
+    if (key) assert.equal((catalogueDe as unknown as Record<string, string>)[key], status, `German catalogue text equals the status: ${status}`);
+  }
+  i18nRuntime.resetLocaleForTests();
+});
+
+test('pitch header status: rendered viewer at kick-off and mid-match, German then English then German', () => {
+  const f = completeFixture();
+  const kickoff = 1_000_200, mid = 1_080_000;
+  const rawKickoff = getVisualFrame(f, kickoff).status, rawMid = getVisualFrame(f, mid).status;
+  assert.equal(rawKickoff, 'Anpfiff');
+  assert.match(rawMid, GERMAN_STATUS, `mid-match status from a producer: ${rawMid}`);
+  i18nRuntime.resetLocaleForTests();
+  assert.equal(renderHead(f, kickoff), 'Anpfiff');
+  assert.equal(renderHead(f, mid), rawMid);
+  i18nRuntime.chooseLocale('en');
+  assert.equal(renderHead(f, kickoff), 'Kick-off');
+  const shownMid = renderHead(f, mid);
+  assert.equal(shownMid, viewerStatusText(rawMid));
+  assert.notEqual(shownMid, rawMid);
+  assert.doesNotMatch(shownMid, GERMAN_STATUS);
+  assert.equal(getVisualFrame(f, kickoff).status, 'Anpfiff', 'frame.status stays German');
+  assert.equal(getVisualFrame(f, mid).status, rawMid);
+  i18nRuntime.resetLocaleForTests();
+  assert.equal(renderHead(f, kickoff), 'Anpfiff');
+  assert.equal(renderHead(f, mid), rawMid);
+});
+
+test('pitch header status: unknown and name-bearing text pass through, German unchanged, no bare word becomes a general translation', () => {
+  i18nRuntime.chooseLocale('en');
+  for (const text of ['Mara Keller · Tor', 'Irgendwas Neues', '', 'Anpfiff ']) assert.equal(viewerStatusText(text), text);
+  const others = new Map<string, string[]>();
+  for (const [key, value] of Object.entries(catalogueDe as unknown as Record<string, unknown>)) if (typeof value === 'string' && !key.startsWith('viewer.status.')) others.set(value, [...(others.get(value) ?? []), key]);
+  for (const status of Object.keys(VIEWER_STATUS_KEYS)) {
+    if (!others.has(status)) assert.equal(i18nRuntime.localizeText(status), status, `no general alias for ${status}`);
+  }
+  i18nRuntime.resetLocaleForTests();
+  for (const status of Object.keys(VIEWER_STATUS_KEYS)) assert.equal(viewerStatusText(status), status);
+});
+
+test('pitch header status: restart detection still runs on the German status in English', () => {
+  i18nRuntime.chooseLocale('en');
+  const f = completeFixture();
+  const presentation = new MatchPresentation();
+  const first = presentation.step(f, 1_000_200, 0.016);
+  assert.equal(first.frame.status, 'Anpfiff');
+  assert.equal(first.restart, true);
+  assert.equal(presentation.step(f, 1_000_216, 0.016).restart, false);
+  i18nRuntime.resetLocaleForTests();
+  const source = readFileSync('app/match-viewer.tsx', 'utf8');
+  assert.match(source, /t\("viewer\.replayCaps"\) : viewerStatusText\(frame\.status\)/);
+  assert.equal(source.split('viewerStatusText(').length - 1, 1, 'only the pitch header uses it');
+});
