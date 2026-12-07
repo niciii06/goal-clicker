@@ -53,10 +53,19 @@ function match(kind: 'long' | 'short'): GameFeatures {
 async function open(width: number, height: number, touch: boolean, locale: 'de' | 'en', kind: 'long' | 'short') {
   const context = await browser.newContext({ viewport: { width, height }, locale: locale === 'de' ? 'de-CH' : 'en-GB', ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' }); await page.waitForFunction((k) => Boolean(localStorage.getItem(k)), SAVE_KEY);
-  await page.evaluate(([k, v, seen, id, tut, lk, loc, vk, vv]) => { localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(seen, id); localStorage.setItem(tut, JSON.stringify({ status: 'done' })); localStorage.setItem(lk, loc); localStorage.setItem(vk, vv); },
-    [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(match(kind)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY, LOCALE_STORAGE_KEY, locale, VIEW_KEY, 'ticker']);
-  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.gc-interactive-ticker').waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+  // Deterministic bootstrap: the synthetic save is seeded by an init script, so it is in place before the app's first read of /spiele (no default save is ever loaded first and overwritten late).
+  // One seed per fresh context; the session flag keeps a later navigation of the same tab from seeding again.
+  const seed = [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(match(kind)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY, LOCALE_STORAGE_KEY, locale, VIEW_KEY, 'ticker'];
+  await page.addInitScript(([k, v, seen, id, tut, lk, loc, vk, vv]) => {
+    if (sessionStorage.getItem('__seeded')) return;
+    sessionStorage.setItem('__seeded', '1'); localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(seen, id); localStorage.setItem(tut, JSON.stringify({ status: 'done' })); localStorage.setItem(lk, loc); localStorage.setItem(vk, vv);
+  }, seed as [string, string, string, string, string, string, string, string, string]);
+  await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.gc-interactive-ticker').waitFor({ timeout: 15000 });
+  // Both fixture states must really be loaded: the long match shows its six synthetic goals (four home, two away) in the two scorer lists, the short one none.
+  const want = kind === 'long' ? [4, 2] : [0, 0];
+  await page.waitForFunction(([a, b]) => { const z = document.querySelectorAll('.gc-score-scorers'); return z.length === 2 && z[0].querySelectorAll('span').length === a && z[1].querySelectorAll('span').length === b; }, want, { timeout: 10000 })
+    .catch(async () => { throw new Error(`fixture "${kind}" not loaded: scorer rows ${JSON.stringify(await page.locator('.gc-score-scorers').evaluateAll((all) => all.map((e) => e.querySelectorAll('span').length)))}, wanted ${JSON.stringify(want)}`); });
+  await page.waitForTimeout(800);
   return { page, context };
 }
 /** The three regions as they are rendered: the explicit tabindex attribute, whether they really overflow, their name and height. */
