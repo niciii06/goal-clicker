@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
@@ -18,6 +19,17 @@ import { WHATS_NEW } from '../../app/whats-new.ts';
 const PORT = Number(process.env.TRAVEL_ATTRIBUTION_PORT ?? 8795), BASE = `http://127.0.0.1:${PORT}`, SAVE_KEY = 'goalClickerSiteSaveV3';
 let server: ChildProcess | undefined, browser: Browser, baseSave: Record<string, unknown>;
 const external: string[] = [], tiles: string[] = [];
+
+/** A valid 256 x 256 PNG (a flat map-blue square) built here, so the success case of the tile requests is answered locally and nothing reaches a tile provider. */
+function tilePng(): Buffer {
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (buf: Buffer) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => { const head = Buffer.alloc(4); head.writeUInt32BE(data.length); const body = Buffer.concat([Buffer.from(type, 'ascii'), data]); const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(body)); return Buffer.concat([head, body, tail]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(256, 0); ihdr.writeUInt32BE(256, 4); ihdr[8] = 8; ihdr[9] = 2; // 8 bit RGB
+  const row = Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: 256 }, () => [170, 211, 223]).flat())]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(Buffer.concat(Array.from({ length: 256 }, () => row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+const TILE = tilePng();
 
 before(async () => {
   assert.ok(existsSync('.next/BUILD_ID'), 'Run npm run build first.');
@@ -42,11 +54,12 @@ const VIEWS: View[] = [
 ];
 const STATES = [['active', 600000], ['arrived', 3 * 86400000]] as const;
 
-async function open(view: View, locale: 'de' | 'en', age: number) {
+async function open(view: View, locale: 'de' | 'en', age: number, tileMode: 'blocked' | 'ok' = 'blocked') {
+  external.length = 0; tiles.length = 0; // each case counts its own requests
   const context = await browser.newContext({ viewport: { width: view.w, height: view.h }, colorScheme: view.scheme, locale: locale === 'de' ? 'de-CH' : 'en-GB', ...(view.touch ? { hasTouch: true, isMobile: true } : {}) });
   // Nothing may reach the real map site: answer every request there ourselves and record it.
   // Map tiles are blocked on purpose: the failed tiles show the fallback notice, which must not touch the credit links.
-  await context.route(/tile\.openstreetmap\.org/i, (route) => { tiles.push(route.request().url()); return route.abort('blockedbyclient'); });
+  await context.route(/tile\.openstreetmap\.org/i, (route) => { tiles.push(route.request().url()); return tileMode === 'ok' ? route.fulfill({ status: 200, contentType: 'image/png', body: TILE }) : route.abort('blockedbyclient'); });
   await context.route(/^https?:\/\/(?!tile\.)[^/]*(openstreetmap\.org|fossgis|overpass)/i, (route) => { external.push(route.request().url()); return route.fulfill({ status: 200, contentType: 'text/html', body: '<title>stub</title>' }); });
   const page = await context.newPage();
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
@@ -59,7 +72,11 @@ async function open(view: View, locale: 'de' | 'en', age: number) {
     [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, features: normalizeGameFeatures(f), lastSaved: now }), WHATS_NEW_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW[0].id, LOCALE_STORAGE_KEY, locale]);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' });
   await page.locator('.travel-attribution').waitFor({ state: 'attached', timeout: 15000 });
-  await page.locator('.travel-map-fallback').waitFor({ state: 'visible', timeout: 15000 });
+  if (tileMode === 'blocked') await page.locator('.travel-map-fallback').waitFor({ state: 'visible', timeout: 15000 });
+  else { // success tiles: wait until the answered tile requests have stopped coming (bounded), then the failure banner must not exist
+    let last = -1; for (let i = 0; i < 20 && tiles.length !== last; i++) { last = tiles.length; await page.waitForTimeout(500); }
+    assert.ok(tiles.length > 0, 'the map asked for tiles (all answered locally)');
+  }
   await page.locator('.travel-attribution').evaluate((e) => e.scrollIntoView({ block: 'center' }));
   await page.waitForTimeout(300);
   return { page, context };
@@ -131,3 +148,28 @@ test('attribution on a mouse desktop keeps its overlay in the map corner', async
     // The mouse layout is deliberately untouched. (Known and not part of this change: its fallback box ends about 1.5 px below the top of the credit line.)
   } finally { await context.close(); }
 });
+
+// Success tiles: no fallback banner, so the credit line sits at the bottom edge of the rounded, clipping map card (12 px radius, overflow hidden). The whole rectangle of each link must stay visible,
+// i.e. all four corner points hit the link and not the card behind it. Tile requests are answered with a local PNG.
+for (const locale of ['de', 'en'] as const) for (const view of VIEWS) for (const [state, age] of STATES) {
+  test(`attribution links with loaded tiles, no fallback: whole rectangle hit ${locale} ${view.n} ${state}`, async () => {
+    const { page, context } = await open(view, locale, age, 'ok');
+    try {
+      assert.equal(await page.locator('.travel-map-fallback').count(), 0, 'no fallback banner when the tiles load');
+      const links = await rect(page, '.travel-attribution a');
+      assert.deepEqual(links.map((l) => l.href), ['https://www.openstreetmap.org/copyright', 'https://www.openstreetmap.org/fixthemap']);
+      for (const l of links) { assert.ok(l.w >= 43.5 && l.h >= 43.5, `${l.text} is ${l.w}x${l.h}`); assert.ok(l.l >= -0.5 && l.r <= view.w + 0.5, `${l.text} inside viewport`); }
+      const wrap = (await rect(page, '.travel-map-wrap'))[0];
+      for (const l of links) assert.ok(l.l >= wrap.l - 0.5 && l.r <= wrap.r + 0.5 && l.b <= wrap.b + 0.5, 'links stay inside the map card');
+      assert.ok(!overlap(links[0], links[1]), 'links do not overlap each other');
+      const credit = (await rect(page, '.travel-attribution'))[0];
+      for (const c of await rect(page, '.travel-map-controls button')) { assert.ok(!overlap(c, credit), 'map controls do not overlap the credit line'); assert.ok(c.w >= 43.5 && c.h >= 43.5, 'map controls keep 44 px'); }
+      const corners = await page.evaluate(() => Array.from(document.querySelectorAll('.travel-attribution a')).map((a) => { const r = a.getBoundingClientRect(); const pts = [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]];
+        return pts.map(([x, y]) => { const hit = document.elementFromPoint(x, y); return Boolean(hit && a.contains(hit)); }); }));
+      assert.deepEqual(corners, [[true, true, true, true], [true, true, true, true]], `all four corners of each link hit the link (${JSON.stringify(corners)})`);
+      assert.ok(tiles.every((u) => /^https:\/\/tile\.openstreetmap\.org\//.test(u)), 'only tile traffic, answered locally');
+      assert.deepEqual(external, [], 'no other outbound request left the test');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth <= 1), true, 'no horizontal overflow');
+    } finally { await context.close(); }
+  });
+}

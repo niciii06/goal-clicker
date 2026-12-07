@@ -131,7 +131,8 @@
   .starxi-filter-row button, .starxi-pagination button, .starxi-squad-tools .mode-secondary, .career-view-switch button, .bulk-options button, .club-choice-row button, .travel-map-controls button { min-width: 44px; min-height: 44px; }
   .season-hub-day-card > summary, .season-roadmap > summary, .season-overview > summary { min-height: 44px; }
   /* Travel map credits: «© OpenStreetMap» and «Kartenfehler melden» were 16 px high links on the map. On touch the credit line sits under the map (nothing is hidden), wraps, and each link has its own 44 x 44 px target; the focus ring runs inside the target because the map frame clips what lies outside. */
-  .travel-attribution { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; padding: 0 3px; }
+  /* The bottom inset keeps the whole 44 px rectangle of each link inside the rounded, clipping corners of the map card (12 px radius) when no fallback notice sits below. */
+  .travel-attribution { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; padding: 0 3px 6px; }
   .travel-attribution a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; }
   .travel-attribution a:focus-visible { outline-offset: -3px; }
   .travel-map-fallback { position: static; display: block; margin: 8px 10px 10px; }
