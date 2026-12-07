@@ -39,6 +39,10 @@ test('Deutsch: Seitenanzeige, Dauer, Zahlen und Ländernamen genau wie bisher', 
   for (const value of [0, 500, 58850, 1234567]) assert.equal(formatAlbumNumber(value), value.toLocaleString('de-CH'));
   for (const code of COUNTRIES) assert.equal(nationDisplayName(code), legacyNation(code), code);
   assert.equal(runtime.t('career.albumRewardScope'), ' aus allen verfügbaren Sammlungen, unabhängig von den Filtern.');
+  // Ohne abholbare Sammlung (Prämie 0, keine Dauer) wie bisher in app/career-panels.tsx (main 55ea024).
+  const noReward = `${formatAlbumNumber(0)} ${runtime.t('career.fragments')}${runtime.t('career.albumRewardScope')}`;
+  assert.equal(noReward, `${(0).toLocaleString('de-CH')} Fragmente aus allen verfügbaren Sammlungen, unabhängig von den Filtern.`);
+  assert.equal(noReward, '0 Fragmente aus allen verfügbaren Sammlungen, unabhängig von den Filtern.');
 });
 
 test('Englisch: Seitenanzeige, Sammelprämie mit Dauer und Ländernamen ohne deutsche Wörter', () => {
@@ -56,6 +60,7 @@ test('Englisch: Seitenanzeige, Sammelprämie mit Dauer und Ländernamen ohne deu
     const summary = `${formatAlbumNumber(58850)} ${runtime.t('career.fragments')}${runtime.t('career.incomeInGoals', { duration: formatAlbumDuration(13380) })}${runtime.t('career.albumRewardScope')}`;
     assert.equal(summary, '58,850 Fragments and 223 minutes of income in goals from all available collections, regardless of the filters.');
     assert.doesNotMatch(summary, /Minuten|Sekunde|aus allen|Filtern|'/);
+    assert.equal(`${formatAlbumNumber(0)} ${runtime.t('career.fragments')}${runtime.t('career.albumRewardScope')}`, '0 Fragments from all available collections, regardless of the filters.');
     assert.equal(nationDisplayName('AR'), 'Argentina');
     assert.equal(nationDisplayName('CH'), 'Switzerland');
     assert.equal(nationDisplayName('DE'), 'Germany');

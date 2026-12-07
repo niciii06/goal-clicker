@@ -96,8 +96,20 @@ async function goToAlbum(page: Page, locale: Locale) {
 const pagerText = (page: Page) => page.locator('.career-pagination span').innerText();
 const summaryText = async (page: Page) => (await page.locator('.career-note').filter({ hasText: /Fragment/ }).first().innerText()).replace(/\s+/g, ' ').trim();
 const cardNames = (page: Page) => page.locator('.career-album-grid > * strong').allInnerTexts();
-// Land aus der Kartenzeile «Positionen · Land»; andere <small> einer Karte (z.B. Meilenstein) zählen nicht.
-const cardCountries = (page: Page) => page.locator('.career-album-grid > *').evaluateAll((cards) => cards.map((card) => ([...card.querySelectorAll('small')].map((item) => (item as HTMLElement).innerText).find((text) => text.includes(' · ')) ?? '').split(' · ').slice(1).join(' · ')).filter(Boolean));
+// Land aus genau einer Zeile pro Karte: dem ersten <small> direkt in der Karte, «Positionen · Land». Statuszeile und
+// Meilensteine sind spätere <small> und zählen nicht. Jede angezeigte Karte muss ein Land liefern, keine fällt weg.
+const cardCountries = async (page: Page) => {
+  const countries = await page.locator('.career-album-grid > *').evaluateAll((cards) => cards.map((card) => {
+    const line = card.querySelector(':scope > small');
+    const text = line ? (line as HTMLElement).innerText.trim() : '';
+    const at = text.indexOf(' · ');
+    return at < 0 ? '' : text.slice(at + 3).trim();
+  }));
+  assert.ok(countries.length > 0, 'Album zeigt Karten');
+  const missing = countries.flatMap((country, index) => (country ? [] : [index]));
+  assert.deepEqual(missing, [], `jede Karte hat eine Landzeile, fehlt bei Karte ${missing.join(', ')}`);
+  return countries;
+};
 const nationOptions = (page: Page, locale: Locale) => page.getByRole('combobox', { name: UI[locale].nation, exact: true }).locator('option').evaluateAll((items) => items.map((item) => ({ value: (item as HTMLOptionElement).value, text: (item as HTMLOptionElement).text })));
 const digits = (text: string) => Number(text.split(' ')[0].replace(/\D/g, ''));
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
