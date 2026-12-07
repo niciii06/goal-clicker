@@ -15,6 +15,7 @@ import { getVisualFrame, getViewerEvents, eventLabel } from './match-visual-fram
 import type { Replay } from './match-visual-frame';
 import { t } from './i18n/runtime';
 import { eventText } from './i18n/data-text';
+import { viewerStatusText } from './viewer-status';
 export { getVisualFrame, getViewerEvents, eventLabel, clubAttacksRight, baseActors } from './match-visual-frame';
 export type { Actor, Replay, MatchEvent } from './match-visual-frame';
 type Phase = 'live' | 'team' | 'statistics';
@@ -95,7 +96,7 @@ export function LegacyLiveMatchViewer({ features, now, clubName, clubColor, disa
     {frame.recent && <div className="gc-viewer-caption" role="status"><time>{frame.recent.minute}′</time><strong>{eventText(eventLabel(frame.recent))} · {frame.recent.player}</strong>{frame.recent.assistId&&<span>{t("viewer.assist")} {getStarXIPlayer(frame.recent.assistId)?.name}</span>}</div>}
     <div className="gc-viewer-main">
       <div className="gc-viewer-pitch-shell">
-        <div className="gc-viewer-pitch-head"><span><i className="gc-live-dot" /> {activeReplay ? t("viewer.replayCaps") : frame.status}</span><span>{getStarFormation(features.starXI.formationId).label} · 2D</span></div>
+        <div className="gc-viewer-pitch-head"><span><i className="gc-live-dot" /> {activeReplay ? t("viewer.replayCaps") : viewerStatusText(frame.status)}</span><span>{getStarFormation(features.starXI.formationId).label} · 2D</span></div>
         {!cup.timedPause && halfTimeTransition && <div className="gc-viewer-half-time"><strong>{cup.phase === "extra-time" ? t("viewer.extraTime") : t("viewer.halftime")}</strong><span>{t("viewer.sidesSwitch")}</span></div>}
         {timedOverlay && <div className={`gc-timed-overlay ${pause.kind}`} role="status" style={{borderColor:goal?.side==='away'?colours.opponent:colours.club}}><span>{pause.kind==='halftime'?t("viewer.halftime"):t("viewer.goal")}</span><strong>{home} {visiting?cup.awayScore:cup.homeScore} : {visiting?cup.homeScore:cup.awayScore} {away}</strong>{goal?<><b>{goal.side==='home'?clubName:cup.opponent}</b><span>{goal.scorer} · {goal.minute}′</span>{goal.assistName&&<small>{t("viewer.assist")} {goal.assistName}</small>}</>:<><MatchStatistics features={features} clubName={clubName}/><small>{t("viewer.secondHalfIn")} {Math.max(1,Math.ceil((pause.endsAt-clock)/1000))} s</small></>}</div>}
         <MatchPitchCanvas features={features} now={now} replay={activeReplay} colours={colours} camera={camera} reducedMotion={reducedMotion} onSelect={setSelectedPlayer} onFps={setFps} />
