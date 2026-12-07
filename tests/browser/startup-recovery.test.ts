@@ -95,6 +95,7 @@ test('a signed in player: account, profile and save checks that never answer end
     await fresh.waitForSelector('.account-boot-ball');
     await pass(fresh, 10000);
     assert.match(await fresh.locator('.account-boot-status').innerText(), /dauert länger/, `${label}: after a few seconds the page says it is slow`);
+    assert.equal(await fresh.locator('.account-boot-status').evaluate((el) => el.getAttribute('role') === 'status' && el.closest('[aria-busy="true"]') === null), true, `${label}: the status is a polite live region without a busy ancestor`);
     assert.equal(await fresh.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${label}: the game is not open`);
     await pass(fresh, 50000);
     await retryView(fresh).waitFor({ timeout: 5000 });
