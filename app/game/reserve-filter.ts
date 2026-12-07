@@ -2,6 +2,7 @@
 import type { StarPosition } from "../fc26-player-pool";
 import { STAR_RATING_FILTERS } from "./constants";
 import { t } from "../i18n/runtime";
+import { positionLabelSearchText } from "../position-labels";
 
 /** FC27 lists LV, RV and ST where the slots say LAV, RAV and MS; both names find the same players. */
 const POSITION_EQUIVALENTS: Partial<Record<StarPosition, StarPosition>> = { LAV: "LV", RAV: "RV", MS: "ST" };
@@ -55,7 +56,7 @@ export function filterAndSortReserve<T extends ReserveEntry>(entries: readonly T
       && (type === "all" || entry.type === type)
       && (status === "all" || (status === "favorite" ? entry.favorite : status === "new" ? entry.isNew : (entry.status ?? "available") === status))
       && (!options.onlyCompatible || entry.compatible !== false)
-      && (!search || `${entry.name} ${entry.positions.join(" ")} ${entry.rating}`.toLocaleLowerCase("de-CH").includes(search)))
+      && (!search || `${entry.name} ${entry.positions.join(" ")} ${entry.rating}${positionLabelSearchText(entry.positions)}`.toLocaleLowerCase("de-CH").includes(search)))
     .sort((first, second) => {
       if (options.preferCompatible && Boolean(first.compatible) !== Boolean(second.compatible)) return first.compatible ? -1 : 1;
       if (sort === "name") return first.name.localeCompare(second.name, "de-CH") || second.rating - first.rating;
