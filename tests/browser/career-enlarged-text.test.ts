@@ -42,10 +42,15 @@ async function enlargeText(page: Page, factor: number) {
 async function open(route: string, width: number, height: number, factor: number) {
   const context = await browser.newContext({ viewport: { width, height }, locale: 'de-CH', deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.evaluate(([k, v, sk, sv, tk]) => { localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(sk, sv); localStorage.setItem(tk, JSON.stringify({ status: 'done' })); },
-    [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(initialGameFeatures(1000011)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY]);
-  await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle' }); await page.waitForTimeout(800);
+  // Deterministic start: seed the synthetic save before the first navigation (once per page, guarded by a sessionStorage flag), so the live app never
+  // races the writes and never measures the transient account screen. Then wait for the real controls before enlarging the text.
+  const seed = [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(initialGameFeatures(1000011)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY];
+  await page.addInitScript(([k, v, sk, sv, tk]) => {
+    try { if (sessionStorage.getItem('career-enlarged-seeded')) return; sessionStorage.setItem('career-enlarged-seeded', '1'); localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(sk, sv); localStorage.setItem(tk, JSON.stringify({ status: 'done' })); } catch { /* storage unavailable */ }
+  }, seed);
+  await page.goto(`${BASE}${route}`, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => { const visible = (el: Element | null) => { const r = el?.getBoundingClientRect(); return Boolean(r && r.width > 0 && r.height > 0); }; return location.pathname.startsWith('/karriere') ? visible(document.querySelector('.mode-switch button')) : visible(document.querySelector('.shop-tabs .tab-button')); }, undefined, { timeout: 30000 });
+  await page.waitForTimeout(500);
   await enlargeText(page, factor); await page.waitForTimeout(300);
   return { page, context };
 }
