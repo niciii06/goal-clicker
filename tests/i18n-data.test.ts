@@ -235,3 +235,24 @@ test('Spielarchiv: beide Anzeigen nutzen archiveEventLabel, die Live Meldung ble
   assert.doesNotMatch(panels, /\{e\.minute\}′ · \{e\.label\}/);
   assert.doesNotMatch(readFileSync('app/game-app.tsx', 'utf8'), /archiveEventLabel/);
 });
+
+// Zähler in Dribble Run, Lattenschiessen und Spieltipp: Deutsch wie bisher, Englisch übersetzt; Regeln, Punkte und Spielstand unberührt.
+test('mini game counters: Dribble Run, Crossbar and Match Prediction in German and English', async () => {
+  const { readFileSync: read } = await import('node:fs');
+  const page = read('app/game-app.tsx', 'utf8');
+  for (const literal of ['/ 6 Hütchen', '/ 5 Schüsse</span><strong>{crossbarGame', '/ 3 Tipps', 'wins} richtig']) assert.ok(!page.includes(literal), `no German literal left: ${literal}`);
+  assert.match(page, /t\("mini\.counterCones", \{ done: dribbleGame\.step, total: 6 \}\)/);
+  assert.match(page, /t\("mini\.counterShots", \{ done: crossbarGame\.shots, total: 5 \}\)/);
+  assert.match(page, /t\("mini\.counterPredictions", \{ done: predictionGame\.round, total: 3 \}\)/);
+  assert.match(page, /t\("mini\.counterCorrect", \{ count: predictionGame\.wins \}\)/);
+  german();
+  assert.deepEqual([runtime.t('mini.counterCones', { done: 2, total: 6 }), runtime.t('mini.counterShots', { done: 3, total: 5 }), runtime.t('mini.counterPredictions', { done: 1, total: 3 }), runtime.t('mini.counterCorrect', { count: 1 })],
+    ['2 / 6 Hütchen', '3 / 5 Schüsse', '1 / 3 Tipps', '1 richtig']);
+  english();
+  const en = [runtime.t('mini.counterCones', { done: 2, total: 6 }), runtime.t('mini.counterShots', { done: 3, total: 5 }), runtime.t('mini.counterPredictions', { done: 1, total: 3 }), runtime.t('mini.counterCorrect', { count: 1 })];
+  assert.deepEqual(en, ['2 / 6 cones', '3 / 5 shots', '1 / 3 predictions', '1 correct']);
+  // The new entries carry placeholders, so they add no general alias; a word that already exists elsewhere in the catalogue keeps its translation.
+  const existing = new Set(Object.values(de as unknown as Record<string, unknown>));
+  for (const word of ['Hütchen', 'Schüsse', 'Tipps', 'richtig']) if (!existing.has(word)) assert.equal(runtime.localizeText(word), word, `no general alias for ${word}`);
+  german();
+});
