@@ -248,5 +248,8 @@ test('Spielcode: Packkauf schreibt über starPackHistoryEntry, die Verlaufsliste
   const page = readFileSync('app/game-app.tsx', 'utf8');
   assert.match(page, /addHistory\(features, starPackHistoryEntry\(opening\)\);/);
   assert.doesNotMatch(page, /addHistory\([^\n]*formatStarXIPositions/);
-  assert.match(readFileSync('app/qol/history-panel.tsx', 'utf8'), /historyLine\(entry\.actor, localizeHistoryDetail\(entry\.detail\)\)/);
+  const panel = readFileSync('app/qol/history-panel.tsx', 'utf8');
+  assert.match(panel, /historyLine\(entry\.actor, localizeHistoryDetail\(entry\.detail\)\)/);
+  // memo mit unverändertem history Array: Die Liste folgt dem Sprachwechsel selbst (gemountet geprüft in tests/browser/history-locale.test.ts).
+  assert.match(panel, /export const HistoryPanel = memo\(function HistoryPanel\([^\n]*\n  useLocale\(\);/);
 });
