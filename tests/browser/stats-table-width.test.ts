@@ -68,12 +68,18 @@ const MEASURE = `(() => {
   const table = card && card.querySelector(':scope > table.gc-match-statistics');
   if (!card || !score || !table) return null;
   const cs = getComputedStyle(card), inner = card.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const text = (e) => (e.textContent || '').trim();
+  // The label of a row is a th inside tbody (not a td), the two values are its td neighbours.
+  const rows = [...table.querySelectorAll('tbody tr')].map((tr) => ({ label: text(tr.querySelector('th')), home: text(tr.querySelector('th').previousElementSibling), away: text(tr.querySelector('th').nextElementSibling), cx: box(tr.querySelector('th')).cx, cells: tr.children.length, w: [...tr.children].map((c) => Math.round(c.getBoundingClientRect().width * 100) / 100) }));
+  const heads = [...table.querySelectorAll('thead th')];
   return { inner, vw: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth, card: box(card), score: box(score), table: box(table),
-    rows: [...table.querySelectorAll('tbody tr')].map((tr) => (tr.querySelector('td:nth-child(2)') || {}).textContent || ''),
-    head: [...table.querySelectorAll('thead th')].length, hiddenRows: [...table.querySelectorAll('tbody tr')].filter((tr) => !tr.getClientRects().length).length,
-    fontSize: parseFloat(getComputedStyle(table.querySelector('td')).fontSize), clipped: [...table.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).length };
+    rows, headTexts: heads.map(text), headCx: heads.length === 3 ? box(heads[1]).cx : NaN, headWidths: heads.map((h) => h.getBoundingClientRect().width),
+    hiddenRows: [...table.querySelectorAll('tbody tr')].filter((tr) => !tr.getClientRects().length).length,
+    fontSize: parseFloat(getComputedStyle(table.querySelector('tbody td')).fontSize), clipped: [...table.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).length };
 })()`;
-type Measure = { inner: number; vw: number; overflow: number; card: { l: number; r: number; w: number; cx: number }; score: { cx: number }; table: { l: number; r: number; w: number; cx: number }; rows: string[]; head: number; hiddenRows: number; fontSize: number; clipped: number };
+type Row = { label: string; home: string; away: string; cx: number; cells: number; w: number[] };
+type Measure = { inner: number; vw: number; overflow: number; card: { l: number; r: number; w: number; cx: number }; score: { cx: number }; table: { l: number; r: number; w: number; cx: number }; rows: Row[]; headTexts: string[]; headCx: number; headWidths: number[]; hiddenRows: number; fontSize: number; clipped: number };
+const triples = (m: Measure) => m.rows.map((r) => [r.label, r.home, r.away]);
 
 let reference: string[] | undefined;
 for (const theme of ['light', 'dark'] as const) for (const [label, width, height] of [['phone 390', 390, 844], ['tablet 834', 834, 1194], ['desktop 1280', 1280, 900]] as const) for (const zoom of [100, 200]) {
@@ -85,25 +91,44 @@ for (const theme of ['light', 'dark'] as const) for (const [label, width, height
       await page.waitForTimeout(300);
       const now = await page.evaluate(MEASURE) as Measure;
       assert.ok(now, 'card, score and table are measurable');
-      assert.equal(now.head, 3, 'home, label, away header cells');
+      assert.equal(now.headTexts.length, 3, 'home, label, away header cells'); assert.ok(now.headTexts.every(Boolean), `all three header cells have text (${now.headTexts})`);
       assert.equal(now.rows.length, 11, 'all 11 statistics are present'); assert.equal(now.hiddenRows, 0, 'no statistic row is hidden');
-      reference ??= now.rows; assert.deepEqual(now.rows, reference, 'same rows in the same order everywhere');
+      for (const r of now.rows) { assert.equal(r.cells, 3, `row ${r.label} has label and two values`); assert.ok(r.label && r.home !== '' && r.away !== '', `row "${r.label}" has a label and both values (${r.home} / ${r.away})`); }
+      reference ??= now.rows.map((r) => r.label); assert.deepEqual(now.rows.map((r) => r.label), reference, 'same 11 labels in the same order everywhere (the values differ per random simulation, so pairs are compared before/after on the same paused page)');
       assert.ok(now.table.w <= MAX + 0.5, `table is at most ${MAX}px wide (is ${now.table.w})`);
       assert.ok(now.table.w >= Math.min(now.inner, MAX) - 1, `table uses the card content width up to ${MAX}px (is ${now.table.w} of ${now.inner})`);
       assert.ok(Math.abs(now.table.cx - now.score.cx) <= AXIS_TOLERANCE, `table centre ${now.table.cx} equals score centre ${now.score.cx}`);
+      assert.ok(Math.abs(now.headCx - now.score.cx) <= AXIS_TOLERANCE, `heading centre ${now.headCx} equals score centre ${now.score.cx}`);
+      for (const r of now.rows) assert.ok(Math.abs(r.cx - now.score.cx) <= AXIS_TOLERANCE, `label "${r.label}" centre ${r.cx} equals score centre ${now.score.cx}`);
+      assert.ok(Math.abs(now.headWidths[0] - now.headWidths[2]) <= 0.6, `side columns are balanced (${now.headWidths[0]} / ${now.headWidths[2]})`);
       assert.ok(now.table.l >= now.card.l - 0.5 && now.table.r <= now.card.r + 0.5, 'table stays inside the card');
       assert.equal(now.overflow, 0, 'no horizontal page overflow');
       assert.equal(now.clipped, 0, 'no clipped cell');
       assert.ok(now.fontSize >= 14.9 * (zoom / 100), `readable text (${now.fontSize}px)`);
-      if (zoom === 100 && width >= 834) {
-        // Before: the same page without the limit reproduces the old full card width.
-        await page.addStyleTag({ content: '.gc-interactive-match > .gc-match-statistics { max-width: none !important; }' });
+      if (zoom === 100) {
+        // Before: the same page without the fixed, balanced columns (the 560px limit stays, so this is the state the statistics had before this fix) reproduces the old picture.
+        await page.addStyleTag({ content: '.gc-interactive-match > .gc-match-statistics { table-layout: auto !important; }' + ' .gc-interactive-match > .gc-match-statistics th:first-child, .gc-interactive-match > .gc-match-statistics th:last-child { width: auto !important; }' });
         const before = await page.evaluate(MEASURE) as Measure;
-        assert.ok(before.table.w > MAX + 100, `without the limit the table fills the card (${before.table.w}px)`);
-        assert.ok(Math.abs(before.table.cx - before.score.cx) <= AXIS_TOLERANCE, 'the old table was centred as well');
-        assert.deepEqual(before.rows, now.rows, 'the limit changes no value');
-        console.log(`    ${label} ${theme}: before ${Math.round(before.table.w)}px, after ${Math.round(now.table.w)}px, axis offset ${Math.abs(now.table.cx - now.score.cx).toFixed(2)}px`);
+        assert.ok(Math.abs(before.table.cx - before.score.cx) <= AXIS_TOLERANCE, 'the old table frame was centred as well');
+        assert.deepEqual(triples(before), triples(now), 'the layout change touches no label or value');
+        assert.ok(Math.abs(before.headCx - before.score.cx) > 5, `before: the middle column sat off the score axis (${(before.headCx - before.score.cx).toFixed(2)}px)`);
+        console.log(`    ${label} ${theme}: middle axis offset before ${(before.headCx - before.score.cx).toFixed(2)}px, after ${(now.headCx - now.score.cx).toFixed(2)}px; table ${Math.round(now.table.w)}px`);
       }
+    } finally { await context.close(); }
+  });
+}
+
+for (const [label, width, height] of [['phone 390', 390, 844], ['desktop 1280', 1280, 900]] as const) {
+  test(`long team names wrap cleanly and keep the middle column on the score axis (${label})`, async () => {
+    const { context, page } = await open(width, height, 'light', match('paused'), 'stats');
+    try {
+      await page.waitForSelector('.gc-interactive-match > table.gc-match-statistics');
+      await page.evaluate(() => { const h = document.querySelectorAll('.gc-interactive-match > table.gc-match-statistics thead th'); h[0].textContent = 'Fussballclub Zuerich-Oerlikon Grossstadtmeister'; h[2].textContent = 'SC Unterstrasse-Wiedikon Hardturm-Quartier'; });
+      await page.waitForTimeout(200);
+      const m = await page.evaluate(MEASURE) as Measure;
+      assert.ok(Math.abs(m.headCx - m.score.cx) <= AXIS_TOLERANCE, `heading centre stays on the score axis (${m.headCx} / ${m.score.cx})`);
+      assert.ok(Math.abs(m.headWidths[0] - m.headWidths[2]) <= 0.6, 'side columns stay balanced');
+      assert.equal(m.clipped, 0, 'no clipped cell'); assert.equal(m.overflow, 0, 'no horizontal page overflow'); assert.equal(m.rows.length, 11, 'all 11 rows');
     } finally { await context.close(); }
   });
 }

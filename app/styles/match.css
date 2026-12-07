@@ -336,7 +336,11 @@
 /* The statistics tab: three columns stay comparable on a common axis with the score above instead of stretching over the whole card (1136px at 1280px).
    Only the table that sits directly in the match card or its tab panel is limited; the half time card and the timed overlay keep their own limits.
    Fluid below 560px, so phones keep the full card width. */
-.gc-interactive-match>.gc-match-statistics,.gc-viewer-tab-panel>.gc-match-statistics{max-width:560px;margin-inline:auto}
+/* Fixed layout with balanced side columns (30 / 40 / 30): the label column, and with it the heading, sits exactly under the score. With the automatic layout the team columns took
+   different widths (unequal team names) and the middle column was 35px (390px) to 58px (834px and wider) left of the score axis. Long names wrap instead of stretching a column. */
+.gc-interactive-match>.gc-match-statistics,.gc-viewer-tab-panel>.gc-match-statistics{max-width:560px;margin-inline:auto;table-layout:fixed}
+.gc-interactive-match>.gc-match-statistics thead th:first-child,.gc-interactive-match>.gc-match-statistics thead th:last-child,.gc-viewer-tab-panel>.gc-match-statistics thead th:first-child,.gc-viewer-tab-panel>.gc-match-statistics thead th:last-child{width:30%}
+.gc-interactive-match>.gc-match-statistics th,.gc-interactive-match>.gc-match-statistics td,.gc-viewer-tab-panel>.gc-match-statistics th,.gc-viewer-tab-panel>.gc-match-statistics td{overflow-wrap:anywhere;min-width:0}
 .gc-viewer-events{max-height:340px;overflow:auto}
 @media(max-width:1000px){.gc-viewer-main{grid-template-columns:1fr 1fr}.gc-viewer-pitch-shell{grid-column:1/-1;grid-row:1}.gc-team-list{grid-row:2}.gc-team-list button{padding:5px 0}.gc-viewer-tactics{grid-template-columns:1fr}.gc-viewer-player-detail{flex-wrap:wrap}}
 @media(max-width:500px){.gc-match-viewer.expanded{inset:5px}.gc-viewer-tools span{max-width:55%;overflow-wrap:anywhere}.gc-team-list strong{font-size: var(--text-caption2)}.gc-viewer-tools button{font-size: var(--text-caption2)}.gc-viewer-main{gap:5px}}
