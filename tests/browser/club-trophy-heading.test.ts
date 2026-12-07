@@ -56,7 +56,7 @@ function saveWith(trophies: boolean) {
   return JSON.stringify({ ...baseSave, features, lastSaved: Date.now() });
 }
 
-type Result = { fits: string[]; tally: string; tallyFont: number; titleFont: number; tallyContrast: number; wrapped: boolean; pageOverflow: number; stripOverflowX: string; gridInside: boolean };
+type Result = { baselineFits: boolean; tallyLines: number; fits: string[]; tally: string; tallyFont: number; titleFont: number; tallyContrast: number; wrapped: boolean; pageOverflow: number; stripOverflowX: string; gridInside: boolean };
 async function measureHeading(page: Page): Promise<Result> {
   return page.evaluate(() => {
     const card = document.querySelector('.trophy-room') as HTMLElement, heading = document.querySelector('.trophy-room-heading') as HTMLElement;
@@ -78,7 +78,16 @@ async function measureHeading(page: Page): Promise<Result> {
     const lum = (c: number[]) => { const f = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
     const fg = lum(norm(getComputedStyle(tally).color)), bg = lum(norm(getComputedStyle(tally).backgroundColor));
     const strip = document.querySelector('.feature-tabs > div') as HTMLElement;
-    return { fits, tally: (tally.textContent || '').trim(), tallyFont: parseFloat(getComputedStyle(tally).fontSize), titleFont: parseFloat(getComputedStyle(titleBlock.querySelector('h4')!).fontSize),
+    // A/B oracle: temporarily restore the original rules (one non wrapping row, nowrap tally, shrinking title block) and check whether that row fits the card.
+    // When it does, the refined layout has to keep that very row (no early wrapping, the tally stays on one line).
+    const saved = [heading.getAttribute('style'), titleBlock.getAttribute('style'), tally.getAttribute('style')];
+    heading.style.flexWrap = 'nowrap'; titleBlock.style.cssText += ';flex:0 1 auto;max-width:none;overflow-wrap:normal'; tally.style.cssText += ';flex-shrink:1;max-width:none;white-space:nowrap;overflow-wrap:normal';
+    const t0 = titleBlock.getBoundingClientRect(), y0 = tally.getBoundingClientRect();
+    const baselineFits = y0.right <= inner.right + 0.5 && t0.right <= inner.right + 0.5 && t0.right <= y0.left + 0.5 && titleBlock.scrollWidth <= titleBlock.clientWidth + 1;
+    [heading, titleBlock, tally].forEach((el, i) => { if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i]); });
+    const range = document.createRange(); range.selectNodeContents(tally);
+    const tallyLines = new Set(Array.from(range.getClientRects()).map((q) => Math.round(q.top))).size;
+    return { baselineFits, tallyLines, fits, tally: (tally.textContent || '').trim(), tallyFont: parseFloat(getComputedStyle(tally).fontSize), titleFont: parseFloat(getComputedStyle(titleBlock.querySelector('h4')!).fontSize),
       tallyContrast: (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05), wrapped: b.top >= a.bottom - 1, pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       stripOverflowX: getComputedStyle(strip).overflowX, gridInside: gr.left >= inner.left - 0.5 && gr.right <= inner.right + 0.5 };
   });
@@ -105,7 +114,7 @@ for (const viewport of VIEWPORTS) for (const scheme of ['light', 'dark'] as cons
         const label = `${viewport.name} ${scheme} x${factor}${manyTrophies ? ' many trophies' : ''}`;
         const r = await measureHeading(page);
         // TROPHY_HEADING_TABLE=1 prints one row per case and does not assert (used for the before and after comparison).
-        if (process.env.TROPHY_HEADING_TABLE) { console.log(`ROW ${label} | ${r.fits.length ? r.fits.join('; ') : 'fits'} | wrapped ${r.wrapped} | page overflow ${r.pageOverflow}px | tally ${r.tallyContrast.toFixed(2)}:1`); continue; }
+        if (process.env.TROPHY_HEADING_TABLE) { console.log(`ROW ${label} | ${r.fits.length ? r.fits.join('; ') : 'fits'} | original row fits ${r.baselineFits} | wrapped ${r.wrapped} | tally lines ${r.tallyLines} | page overflow ${r.pageOverflow}px | tally ${r.tallyContrast.toFixed(2)}:1`); continue; }
         assert.deepEqual(r.fits, [], `${label}: heading must fit its card`);
         assert.ok(r.tallyFont >= 13 * factor - 0.5 && r.titleFont >= 16 * factor - 0.5, `${label}: text keeps its enlarged size (${r.tallyFont}px, ${r.titleFont}px)`);
         assert.ok(r.tallyContrast >= 4.5, `${label}: tally contrast ${r.tallyContrast.toFixed(2)}`);
@@ -114,6 +123,9 @@ for (const viewport of VIEWPORTS) for (const scheme of ['light', 'dark'] as cons
         const digits = r.tally.replace(/\D/g, '');
         assert.equal(digits, manyTrophies ? String(TROPHIES_PER_CUP * TOURNAMENTS.length) : '0', `${label}: tally counts ${r.tally}`);
         if (factor === 1 && viewport.name === 'desktop 1280') assert.equal(r.wrapped, false, `${label}: normal desktop keeps one row`);
+        // Regression: wherever the original single row fits the card (390 normal, desktop), the refined layout keeps it, with a one line tally.
+        if (r.baselineFits) { assert.equal(r.wrapped, false, `${label}: the original row fits, so it must not wrap`); assert.equal(r.tallyLines, 1, `${label}: the tally keeps one line`); }
+        if (factor === 1 && viewport.width >= 390) assert.ok(r.baselineFits && !r.wrapped, `${label}: normal text at 390 and above stays one row`);
         assert.deepEqual(problems, []);
         // Not asserted, only reported: page level overflow can have other sources (the heading is not one of them when the checks above pass).
         if (r.pageOverflow > 0) console.log(`NOTE ${label}: page overflow ${r.pageOverflow}px (heading fits: ${r.fits.length === 0}, wrapped: ${r.wrapped})`);
