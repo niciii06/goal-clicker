@@ -50,8 +50,9 @@
   .season-hub-next .season-hub-day { grid-column: 1 / -1; }
 }
 .leaderboard-note { margin: 8px 0 0; color: var(--muted); font-size: var(--text-footnote); }
-.leaderboard-sorts { display: inline-flex; gap: 4px; margin-top: 14px; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: var(--surface-soft); }
-.leaderboard-sorts button { min-height: 44px; padding: 0 16px; border: 0; border-radius: var(--radius-pill); color: var(--soft); cursor: pointer; background: transparent; font-size: var(--fs-sm); font-weight: 700; }
+.leaderboard-sorts { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: 4px; margin-top: 14px; padding: 4px; border: 1px solid var(--line); border-radius: min(var(--radius-pill), 28px); background: var(--surface-soft); }
+/* Options stay in one pill row while they fit; with large text they wrap onto further rows and long labels may break (Apple HIG Typography). */
+.leaderboard-sorts button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; min-height: 44px; padding: 4px 16px; border: 0; border-radius: min(var(--radius-pill), 28px); color: var(--soft); cursor: pointer; background: transparent; font-size: var(--fs-sm); font-weight: 700; }
 .leaderboard-sorts button.active { color: var(--on-accent); background: var(--accent); }
 .leaderboard-list { display: grid; gap: 6px; margin: 14px 0 0; padding: 0; list-style: none; }
 .leaderboard-list li { display: grid; grid-template-columns: 34px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface-raised); }
