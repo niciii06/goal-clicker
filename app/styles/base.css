@@ -502,7 +502,14 @@
 .starxi-player-card.squad-drop-ready, .starxi-bank-slot.squad-drop-ready { background: color-mix(in srgb, #22c358 7%, var(--surface-raised)); }
 .starxi-pitch-slot.squad-drop-active { border-color: #fff; background: #218553; box-shadow: 0 0 0 4px rgba(52,199,89,.32), 0 13px 28px rgba(4,39,28,.34); transform: translate(-50%,calc(-50% - 3px)) scale(1.04); }
 .starxi-player-card.squad-drop-active, .starxi-bank-slot.squad-drop-active { border-style: solid; background: color-mix(in srgb, #22c358 10%, var(--surface-raised)); box-shadow: 0 0 0 4px rgba(52,199,89,.2), 0 12px 26px rgba(18,105,52,.14); transform: translateY(-2px) scale(1.01); }
-.starxi-pitch-slot.squad-drop-blocked, .starxi-player-card.squad-drop-blocked, .starxi-bank-slot.squad-drop-blocked { opacity: .5; filter: grayscale(.35); }
+/* A blocked drop target is still an enabled, focusable control, so the card is not dimmed (WCAG 1.4.3): labels keep their contrast. The state is told by shape, not by colour alone (1.4.1): dashed border,
+   not-allowed pointer and a small corner mark (the empty alternative text keeps the mark out of the accessible name). Pitch spots are already positioned; cards and bank slots get a positioning context. */
+.starxi-pitch-slot.squad-drop-blocked, .starxi-player-card.squad-drop-blocked, .starxi-bank-slot.squad-drop-blocked { border-style: dashed; cursor: not-allowed; filter: grayscale(.35); }
+.starxi-player-card.squad-drop-blocked, .starxi-bank-slot.squad-drop-blocked { position: relative; }
+.starxi-pitch-slot.squad-drop-blocked { background: rgba(3,28,20,.62); }
+.starxi-pitch-slot.squad-drop-blocked small, .starxi-pitch-slot.squad-drop-blocked strong { color: #fff; }
+.starxi-pitch-slot.squad-drop-blocked small { color: rgba(255,255,255,.92); }
+.starxi-pitch-slot.squad-drop-blocked::after, .starxi-player-card.squad-drop-blocked::after, .starxi-bank-slot.squad-drop-blocked::after { content: "\2298"; content: "\2298" / ""; position: absolute; top: 2px; right: -6px; display: grid; width: 14px; height: 14px; place-items: center; border-radius: 50%; color: #fff; background: rgba(0,0,0,.6); font-size: 11px; font-weight: 700; line-height: 1; pointer-events: none; }
 @keyframes goal-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes goal-card-pop { 0% { opacity: 0; transform: translateY(24px) scale(.84) rotate(-2deg); } 60% { transform: translateY(-5px) scale(1.025) rotate(.4deg); } 100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); } }
 @keyframes goal-text-bounce { 0% { transform: scale(.5) rotate(-7deg); } 58% { transform: scale(1.12) rotate(2deg); } 100% { transform: scale(1) rotate(0); } }
