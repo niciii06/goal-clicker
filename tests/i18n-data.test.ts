@@ -236,11 +236,12 @@ test('Spielarchiv: beide Anzeigen nutzen archiveEventLabel, die Live Meldung ble
   assert.doesNotMatch(readFileSync('app/game-app.tsx', 'utf8'), /archiveEventLabel/);
 });
 
-// Zähler in Dribble Run, Lattenschiessen und Spieltipp: Deutsch wie bisher, Englisch übersetzt; Regeln, Punkte und Spielstand unberührt.
-test('mini game counters: Dribble Run, Crossbar and Match Prediction in German and English', async () => {
+// Zähler in Penalty Challenge, Dribble Run, Lattenschiessen und Spieltipp: Deutsch wie bisher, Englisch übersetzt; Regeln, Punkte und Spielstand unberührt.
+test('mini game counters: Penalty Challenge, Dribble Run, Crossbar and Match Prediction in German and English', async () => {
   const { readFileSync: read } = await import('node:fs');
   const page = read('app/game-app.tsx', 'utf8');
-  for (const literal of ['/ 6 Hütchen', '/ 5 Schüsse</span><strong>{crossbarGame', '/ 3 Tipps', 'wins} richtig']) assert.ok(!page.includes(literal), `no German literal left: ${literal}`);
+  for (const literal of ['/ 6 Hütchen', '/ 5 Schüsse', '/ 3 Tipps', 'wins} richtig']) assert.ok(!page.includes(literal), `no German literal left: ${literal}`);
+  assert.match(page, /t\("mini\.counterShots", \{ done: penaltyGame\.shots, total: 5 \}\)/);
   assert.match(page, /t\("mini\.counterCones", \{ done: dribbleGame\.step, total: 6 \}\)/);
   assert.match(page, /t\("mini\.counterShots", \{ done: crossbarGame\.shots, total: 5 \}\)/);
   assert.match(page, /t\("mini\.counterPredictions", \{ done: predictionGame\.round, total: 3 \}\)/);
