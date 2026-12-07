@@ -21,25 +21,31 @@ function shownAnswer(answered: { questionId: string; answer: string }, cup: CupS
 
 const RESULT_GRACE_MS = 1500;
 
-/** A keyboard (or other non pointer) answer waiting for its result: the answer button that had focus and the match it belongs to. */
-type PendingFocus = { matchId: string; button: HTMLButtonElement; stop: () => void; timer?: number };
+/** What a local answer action reports once the game accepted it: exactly which answer it saved. Nothing (or a rejection) means nothing was saved by this action. */
+export type PressAck = { matchId: string; questionId: string; answerIndex: number };
 
-export function PressConferencePanel({ features, busy, reward, onAnswer, format }: { features: GameFeatures; busy: boolean; reward: number; onAnswer: (matchId: string, questionId: string, answerIndex: number) => void | Promise<unknown>; format: (value: number) => string }) {
+/** A keyboard (or other non pointer) answer waiting for its result. `expected` is the saved text of the answer that was pressed; `acked` is set only when the local action reported that it saved that answer. */
+type PendingFocus = { matchId: string; questionId: string; expected: string; acked: boolean; button: HTMLButtonElement; stop: () => void; timer?: number };
+
+export function PressConferencePanel({ features, busy, reward, onAnswer, format }: { features: GameFeatures; busy: boolean; reward: number; onAnswer: (matchId: string, questionId: string, answerIndex: number) => void | PressAck | null | Promise<PressAck | null | void>; format: (value: number) => string }) {
   const cup = features.cup, press = features.press, club = features.club.name;
   const conference = !cup.active && cup.careerMatchId ? getPressConference(press, cup, club) : null;
   const answered = !cup.active && cup.careerMatchId && press.last?.matchId === cup.careerMatchId ? press.last : undefined;
-  const showsResult = !conference && Boolean(answered);
   // Focus: when a keyboard answer succeeds, the answer button that had focus disappears and the focus would fall to the page. Then, and only then, it moves once to the answer shown here.
-  // Pointer and touch answers, failed answers, a reload and other matches never move focus; neither does an answer after the person already moved on.
-  const pending = useRef<PendingFocus | null>(null), resultRef = useRef<HTMLQuoteElement>(null);
+  // It moves only for the answer this very action saved: the local action must have reported it (same match, question and answer) and the shown result must be that answer. A result that came from
+  // elsewhere (another player, a poll), a failed or empty action, pointer and touch answers, a reload, other matches and a person who already moved on never move focus.
+  const pending = useRef<PendingFocus | null>(null), resultRef = useRef<HTMLQuoteElement>(null), latest = useRef({ answered, matchId: cup.careerMatchId });
   useEffect(() => () => pending.current?.stop(), []);
-  useEffect(() => {
-    const wait = pending.current;
-    if (!wait || !showsResult || wait.matchId !== cup.careerMatchId) return;
+  const check = () => {
+    const wait = pending.current, shown = latest.current.answered;
+    if (!wait || !shown || shown.matchId !== wait.matchId) return;
+    if (shown.questionId !== wait.questionId || shown.answer !== wait.expected) { pending.current = null; wait.stop(); return; } // another answer won
+    if (!wait.acked || latest.current.matchId !== wait.matchId) return; // the result is this answer, but this action has not reported it (yet)
     pending.current = null; wait.stop();
     const active = document.activeElement;
     if (!wait.button.isConnected && (!active || active === document.body || active === document.documentElement)) resultRef.current?.focus();
-  }, [showsResult, cup.careerMatchId]);
+  };
+  useEffect(() => { latest.current = { answered, matchId: cup.careerMatchId }; check(); });
   function activate(event: { detail: number; currentTarget: HTMLButtonElement }, matchId: string, questionId: string, answerIndex: number) {
     pending.current?.stop(); pending.current = null;
     const keyboard = event.detail === 0; // a click from Enter, Space or assistive technology has no pointer press count
@@ -48,11 +54,15 @@ export function PressConferencePanel({ features, busy, reward, onAnswer, format 
       const clear = () => { if (pending.current === wait) { pending.current = null; wait.stop(); } };
       const moved = (focusEvent: FocusEvent) => { if (focusEvent.relatedTarget) clear(); };
       button.addEventListener('blur', moved); document.addEventListener('pointerdown', clear, true);
-      const wait: PendingFocus = { matchId, button, stop: () => { button.removeEventListener('blur', moved); document.removeEventListener('pointerdown', clear, true); window.clearTimeout(wait.timer); } };
+      const source = PRESS_QUESTIONS.find((item) => item.id === questionId)?.answers[answerIndex];
+      const wait: PendingFocus = { matchId, questionId, expected: source ? fillPressText(source.text, cup, club) : '', acked: false, button, stop: () => { button.removeEventListener('blur', moved); document.removeEventListener('pointerdown', clear, true); window.clearTimeout(wait.timer); } };
       pending.current = wait;
-      // A rejected answer ends the wish at once. A call that ends without a visible result (nothing was saved) gets a short grace period for the screen to catch up, then the wish ends too.
-      const answerCall = Promise.resolve(onAnswer(matchId, questionId, answerIndex));
-      answerCall.then(() => { if (pending.current === wait) wait.timer = window.setTimeout(clear, RESULT_GRACE_MS); }, clear);
+      // A rejected action, or one that does not report this answer as saved, ends the wish at once. A reported answer whose result has not reached the screen yet gets a short grace period.
+      Promise.resolve(onAnswer(matchId, questionId, answerIndex)).then((ack) => {
+        if (pending.current !== wait) return;
+        if (!ack || ack.matchId !== matchId || ack.questionId !== questionId || ack.answerIndex !== answerIndex) { clear(); return; }
+        wait.acked = true; wait.timer = window.setTimeout(clear, RESULT_GRACE_MS); check();
+      }, clear);
       return;
     }
     void onAnswer(matchId, questionId, answerIndex);

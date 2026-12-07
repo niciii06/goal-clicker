@@ -3130,20 +3130,21 @@ export function App() {
   }
 
   async function answerPress(matchId: string, questionId: string, answerIndex: number) {
-    if (pressBusy) return;
+    if (pressBusy) return null;
     if (isCoopLive) {
       setPressBusy(true);
       try {
         const data = await sendCoopAction("press-answer", { matchId, questionId, answerIndex });
         if (data?.press) showToast(t("logic.mediaReward", { reward: formatNumber(data.press.reward), sign: data.press.mood >= 0 ? "+" : "", mood: data.press.mood }));
+        // Reports which answer this action saved (the press panel moves keyboard focus only for exactly that answer).
+        return data?.press ? { matchId, questionId, answerIndex } : null;
       } finally {
         setPressBusy(false);
       }
-      return;
     }
     const now = getCurrentTime();
     const preview = answerPressConference(game.features.press, game.features.cup, game.features.club.name, matchId, questionId, answerIndex, now);
-    if (!preview) return;
+    if (!preview) return null;
     const reward = getPressReward(getBasePassivePower(game.upgrades, game.stars, game.features), getBaseClickPower(game.upgrades, game.stars, game.features));
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
@@ -3155,6 +3156,7 @@ export function App() {
     });
     showToast(t("logic.mediaReward", { reward: formatNumber(reward), sign: preview.mood >= 0 ? "+" : "", mood: preview.mood }));
     playTone(523, 0.08, "triangle", 0.03);
+    return { matchId, questionId, answerIndex };
   }
 
   function openPrestigeDialog() {

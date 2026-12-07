@@ -15,7 +15,7 @@ import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
-import { advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
+import { advanceCupMatch, beginSeasonCupMatch, getStarXISelection, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
 import type { GameFeatures } from '../../app/feature-data.ts';
 import { prepareCareerMatch } from '../../app/career-data.ts';
 import { WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
@@ -51,13 +51,13 @@ const root = createRoot(document.getElementById('root'));
 const h = { features: null, calls: [], resolvers: [], mode: 'manual' };
 function render() {
   flushSync(() => root.render(React.createElement(PressConferencePanel, { features: h.features, busy: false, reward: 1200, format: String,
-    onAnswer: (matchId, questionId, index) => { h.calls.push([matchId, questionId, index]); if (h.mode === 'sync') return undefined; return new Promise((ok, fail) => h.resolvers.push({ ok, fail })); } })));
+    onAnswer: (matchId, questionId, index) => { h.calls.push([matchId, questionId, index]); if (h.mode === 'sync') return undefined; return new Promise((ok, fail) => h.resolvers.push({ ok, fail, call: [matchId, questionId, index] })); } })));
 }
 h.init = (features) => { h.features = features; h.calls = []; h.resolvers = []; render(); };
-h.save = (matchId) => { const f = h.features, c = h.calls[h.calls.length - 1], r = answerPressConference(f.press, f.cup, f.club.name, matchId ?? c[0], c[1], c[2], Date.now()); f.press = r.press; render(); };
+h.save = (matchId, shift) => { const f = h.features, c = h.calls[h.calls.length - 1], r = answerPressConference(f.press, f.cup, f.club.name, matchId ?? c[0], c[1], (c[2] + (shift ?? 0)) % 3, Date.now()); f.press = r.press; render(); };
 h.otherMatch = () => { const f = h.features, c = h.calls[h.calls.length - 1]; const r = answerPressConference(f.press, f.cup, f.club.name, c[0], c[1], c[2], Date.now());
   f.press = { ...r.press, last: { ...r.press.last, matchId: 'another-match' } }; f.cup = { ...f.cup, careerMatchId: 'another-match' }; render(); };
-h.settle = (how) => { const r = h.resolvers.shift(); how === 'ok' ? r.ok() : r.fail(new Error('answer failed')); };
+h.settle = (how) => { const r = h.resolvers.shift(); if (how === 'ok') r.ok({ matchId: r.call[0], questionId: r.call[1], answerIndex: r.call[2] }); else if (how === 'none') r.ok(undefined); else if (how === 'other') r.ok({ matchId: r.call[0], questionId: r.call[1], answerIndex: (r.call[2] + 1) % 3 }); else r.fail(new Error('answer failed')); };
 window.__h = h;
 `;
 
@@ -154,12 +154,40 @@ test('async success: focus stays until the answer is saved, then moves once to t
     await frames(page); assert.equal(await page.evaluate(() => (window as any).__focusEvents), 0, 'later renders do not move focus again');
   } finally { await context.close(); }
 });
-test('async success where the result arrives before the call settles', async () => {
+test('async success where the result arrives before the call settles: focus moves when the action reports it, not before', async () => {
   const { page, context } = await harness();
   try {
     await pressFirst(page, ' '); await page.evaluate(() => (window as any).__h.save()); await frames(page);
-    assert.equal((await focusNow(page)).onQuote, true, 'Space answer: focus on the answer');
-    await page.evaluate(() => (window as any).__h.settle('ok')); await frames(page); assert.equal((await focusNow(page)).onQuote, true);
+    assert.equal((await focusNow(page)).onQuote, false, 'the result is on screen, but this action has not reported it yet');
+    await page.evaluate(() => (window as any).__h.settle('ok')); await frames(page);
+    assert.equal((await focusNow(page)).onQuote, true, 'Space answer: focus on the answer once the action reported it');
+  } finally { await context.close(); }
+});
+test('another answer wins (co-op, same match and question, other index) before the local call is rejected: no focus move', async () => {
+  const { page, context } = await harness();
+  try {
+    await pressFirst(page, 'Enter'); await frames(page);
+    await page.evaluate(() => (window as any).__h.save(undefined, 1)); await frames(page);
+    assert.equal((await focusNow(page)).onQuote, false, 'before the rejection: a result for the same question but another answer must not take focus');
+    await page.evaluate(() => (window as any).__h.settle('fail')); await frames(page, 6);
+    assert.equal((await focusNow(page)).onQuote, false, 'after the rejection: still no focus move');
+  } finally { await context.close(); }
+});
+test('another answer wins and the local call then reports success or nothing: no focus move', async () => {
+  for (const how of ['ok', 'none']) {
+    const { page, context } = await harness();
+    try {
+      await pressFirst(page, 'Enter'); await page.evaluate(() => (window as any).__h.save(undefined, 2)); await frames(page);
+      await page.evaluate((h) => (window as any).__h.settle(h), how); await frames(page, 6);
+      assert.equal((await focusNow(page)).onQuote, false, `the shown answer is not the pressed one (call reported ${how})`);
+    } finally { await context.close(); }
+  }
+});
+test('a call that reports another answer than the pressed one never moves focus', async () => {
+  const { page, context } = await harness();
+  try {
+    await pressFirst(page, 'Enter'); await page.evaluate(() => (window as any).__h.settle('other')); await page.evaluate(() => (window as any).__h.save()); await frames(page, 6);
+    assert.equal((await focusNow(page)).onQuote, false);
   } finally { await context.close(); }
 });
 test('async failure: no focus move, and a later result from elsewhere does not steal focus', async () => {
@@ -179,7 +207,15 @@ test('async failure: no focus move, and a later result from elsewhere does not s
     } finally { await second.context.close(); }
   } finally { await context.close(); }
 });
-test('a call that ends without saving: after the grace period a result from elsewhere does not take focus', async () => {
+test('a call that reports nothing: a result from elsewhere does not take focus, before or after the call settles', async () => {
+  const { page, context } = await harness();
+  try {
+    await pressFirst(page, 'Enter'); await page.evaluate(() => (window as any).__h.settle('none')); await frames(page);
+    await page.evaluate(() => (window as any).__h.save()); await frames(page);
+    assert.equal((await focusNow(page)).onQuote, false, 'the action reported nothing, so the wish has ended');
+  } finally { await context.close(); }
+});
+test('a reported answer whose result never arrives: after the grace period nothing takes focus', async () => {
   const { page, context } = await harness();
   try {
     await pressFirst(page, 'Enter'); await page.evaluate(() => (window as any).__h.settle('ok')); await page.waitForTimeout(1800);
