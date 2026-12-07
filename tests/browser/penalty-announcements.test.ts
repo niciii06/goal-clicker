@@ -29,8 +29,9 @@ before(async () => {
 });
 after(async () => { await browser?.close(); if (server?.pid) { try { process.kill(-server.pid, 'SIGTERM'); } catch { server.kill('SIGTERM'); } } });
 
-/** A synthetic season match in the shoot-out: 2:2 after 120 minutes, 1:1 in penalties after two each, the club shoots (`home`) or keeps (`away`). */
-function shootout(turn: 'home' | 'away'): GameFeatures {
+type Start = { score: [number, number]; taken: [number, number] };
+/** A synthetic season match in the shoot-out: 2:2 after 120 minutes, 1:1 in penalties after two each (or `level`), the club shoots (`home`) or keeps (`away`). */
+function shootout(turn: 'home' | 'away', level: Start = { score: [1, 1], taken: [2, 2] }): GameFeatures {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the synthetic save is built field by field
   const f: any = initialGameFeatures(1000011);
   for (const p of STAR_XI_PLAYERS.filter((x) => x.potential)) f.career.players[p.id] = { ...emptyPlayerStats(), points: 200 };
@@ -38,19 +39,20 @@ function shootout(turn: 'home' | 'away'): GameFeatures {
   f.nextEventAt = Date.now() + 1e9; f.nextVarAt = Date.now() + 1e9; f.transferSaga.nextAt = Date.now() + 1e9;
   const start = Date.now() - 120000;
   f.cup = beginSeasonCupMatch(f.cup, f.seasonMode, start, getStarXISelection(f.starXI.ownedIds, f.starXI.lineupIds), f.starXI.formationPositions, f.starXI.lineupIds, f.starXI.benchIds); prepareCareerMatch(f);
-  f.cup = { ...f.cup, phase: 'penalties', homeScore: 2, awayScore: 2, penaltyHomeScore: 1, penaltyAwayScore: 1, penaltyHomeTaken: 2, penaltyAwayTaken: 2, penaltyTurn: turn, penaltyEvents: [], penaltyMessage: 'Synthetischer Test.', matchPaused: false };
+  f.cup = { ...f.cup, phase: 'penalties', homeScore: 2, awayScore: 2, penaltyHomeScore: level.score[0], penaltyAwayScore: level.score[1], penaltyHomeTaken: level.taken[0], penaltyAwayTaken: level.taken[1], penaltyTurn: turn, penaltyEvents: [], penaltyMessage: 'Synthetischer Test.', matchPaused: false };
   return f;
 }
 
-async function open(width: number, height: number, touch: boolean, locale: 'de' | 'en', turn: 'home' | 'away') {
+async function open(width: number, height: number, touch: boolean, locale: 'de' | 'en', turn: 'home' | 'away', level?: Start) {
   const context = await browser.newContext({ viewport: { width, height }, locale: locale === 'de' ? 'de-CH' : 'en-GB', ...(touch ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
   await page.goto(BASE, { waitUntil: 'domcontentloaded' }); await page.waitForFunction((k) => Boolean(localStorage.getItem(k)), SAVE_KEY);
   await page.evaluate(([k, v, seen, id, tut, lk, loc]) => { localStorage.clear(); localStorage.setItem(k, v); localStorage.setItem(seen, id); localStorage.setItem(tut, JSON.stringify({ status: 'done' })); localStorage.setItem(lk, loc); },
-    [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(shootout(turn)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY, LOCALE_STORAGE_KEY, locale]);
+    [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, seasons: 14, features: normalizeGameFeatures(shootout(turn, level)), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id, TUTORIAL_STORAGE_KEY, LOCALE_STORAGE_KEY, locale]);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'networkidle' }); await page.locator('.cup-penalty-takeover').waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
   return { page, context };
 }
+const GERMAN_WORDS = /\b(Tor|nach|trifft|verwandelt|scheitert|Torwart|Keeper ist|gewonnen|verloren|Elfmeterschiessen|Als Nächstes|verschiesst|hält|Du )\b/;
 const CASES = [['desktop 1280', 1280, 900, false], ['phone 390', 390, 844, true]] as const;
 const GROUP = { de: 'Richtung wählen', en: 'Choose a direction' } as const;
 const SIZES: Record<number, [number, number]> = { 1280: [211, 184], 390: [106, 142] };
@@ -86,10 +88,13 @@ for (const [label, w, h, touch] of CASES) for (const locale of ['de', 'en'] as c
       for (const [i, how] of (['keyboard', 'pointer'] as const).entries()) {
         await press(page, touch, how);
         const state = await region.evaluate((e) => ({ id: (e as Counted).__id, adds: (e as Counted).__adds, text: (e.textContent ?? '').trim() }));
-        const visible = await page.evaluate(() => ({ message: (document.querySelector('.cup-penalty-prompt p') as HTMLElement).textContent!.trim(), role: (document.querySelector('.cup-penalty-prompt > span') as HTMLElement).textContent!.trim() }));
+        const visible = await page.evaluate(() => (document.querySelector('.cup-penalty-prompt > span') as HTMLElement).textContent!.trim());
         assert.equal(state.id, 7, 'the very same region element persists');
         assert.equal(state.adds, i + 1, `exactly one announcement after press ${i + 1} (${how})`);
-        assert.ok(state.text.includes(visible.message) && state.text.includes(visible.role), `the announcement carries the outcome and the next role: "${state.text}" vs "${visible.message}" / "${visible.role}"`);
+        // The sentence is written from the structured event in the player's language: it names the next role (matching what the dialog now shows) and no German leaks into English.
+        assert.match(state.text, locale === 'de' ? /Als Nächstes (bist du im Tor|schiesst du)\.$/ : /You (are in goal|shoot) next\.$/, `the announcement ends with the next role: "${state.text}"`);
+        assert.equal(/IM TOR|IN GOAL/.test(visible), /im Tor\.$|in goal next\.$/.test(state.text), `the announced next role matches the dialog ("${visible}" vs "${state.text}")`);
+        if (locale === 'en') assert.doesNotMatch(state.text, GERMAN_WORDS, `no German in the English announcement: "${state.text}"`);
         assert.ok(state.text.length < 220, 'concise');
       }
       await page.waitForTimeout(2500);
@@ -107,5 +112,75 @@ test('focus order, ring and focus position are unchanged after a penalty', async
     assert.deepEqual(order.map((t) => t.split(' ')[0].slice(0, 1)), ['↙', '↓', '↘', '↙'], `focus cycles left, centre, right, back to left (${order.join(' | ')})`);
     await page.keyboard.press('Enter'); await page.waitForTimeout(500);
     const after = await where(); assert.ok(after.inGroup && after.ring === 'solid 3px', `focus stays on a direction button after the penalty (${JSON.stringify(after)})`);
+  } finally { await context.close(); }
+});
+
+// ---- The kick that decides the shoot-out: the dialog disappears with it, the persistent region outside takes over (WCAG 4.1.3) ----
+// Math.random decides the outcome of a kick. For one click the page's generator returns one constant, chosen with the pressed button so that the outcome is certain
+// whatever else calls Math.random meanwhile (keeper or shot direction = floor(3 * value): 0 is left, 0.7 and 0.99 are right; a goal needs value < goalChance, a save needs the same
+// direction and goalChance <= value < 0.9, a miss is any other non-goal): goal 0 with the right button, save 0.7 with the right button, miss 0.99 with the left button. The announcement
+// text then proves the forcing worked.
+const FORCE = { goal: { value: 0, button: 2 }, save: { value: 0.7, button: 2 }, miss: { value: 0.99, button: 0 } } as const;
+async function pressForced(page: Page, touch: boolean, outcome: keyof typeof FORCE) {
+  await page.evaluate((value) => { const original = Math.random; (window as unknown as { __restoreRandom: () => void }).__restoreRandom = () => { Math.random = original; }; Math.random = () => value; }, FORCE[outcome].value);
+  const button = page.locator('.cup-penalty-goal button').nth(FORCE[outcome].button);
+  if (touch) await button.tap(); else await button.click();
+  await page.waitForTimeout(600);
+  await page.evaluate(() => (window as unknown as { __restoreRandom?: () => void }).__restoreRandom?.());
+}
+type Watched = HTMLElement & { __log?: string[] };
+const CLINCH = [
+  // [name, turn, start, forced outcome, expected sentence per locale]
+  ['the club keeper saves and the club wins', 'away', { score: [3, 1], taken: [4, 3] }, 'save', { de: /^Dein Torwart hält! .*Elfmeterschiessen gewonnen, 3:1\.$/, en: /^Your keeper saves! .*Penalty shoot-out won, 3:1\.$/ }],
+  ['the club taker misses and the club loses', 'home', { score: [1, 3], taken: [3, 3] }, 'miss', { de: /setzt den Ball neben das Tor\. Elfmeterschiessen verloren, 1:3\.$/, en: /shoots wide\. Penalty shoot-out lost, 1:3\.$/ }],
+  ['the club taker scores and the club wins', 'home', { score: [3, 1], taken: [3, 3] }, 'goal', { de: /^Tor! .* verwandelt nach rechts\. Elfmeterschiessen gewonnen, 4:1\.$/, en: /^Goal! .* scores to the right\. Penalty shoot-out won, 4:1\.$/ }],
+] as const;
+
+for (const [name, turn, start, outcome, expected] of CLINCH) for (const locale of ['de', 'en'] as const) {
+  test(`deciding kick, ${name}: one result announcement outside the vanished dialog, localized, no next role (${locale})`, async () => {
+    const { page, context } = await open(1280, 900, false, locale, turn, start as unknown as Start);
+    try {
+      // Two regions exist before the kick: one in the dialog, one persistent outside it; both empty, so opening the dialog announced nothing.
+      assert.equal(await page.locator('[data-penalty-announcer]').count(), 2, 'one region inside the dialog and one persistent region outside');
+      assert.equal(await page.locator('.cup-penalty-takeover [data-penalty-announcer="kick"]').count(), 1);
+      assert.equal(await page.locator('[data-penalty-announcer="result"]').count(), 1);
+      assert.deepEqual(await page.locator('[data-penalty-announcer]').evaluateAll((all) => all.map((e) => (e.textContent ?? '').trim())), ['', ''], 'nothing is announced when the dialog opens');
+      // Record every non-empty text either region ever receives, and keep a handle on the persistent one.
+      await page.evaluate(() => { document.querySelectorAll<Watched>('[data-penalty-announcer]').forEach((r, i) => { r.__log = []; r.setAttribute('data-probe', i === 0 ? 'first' : 'second');
+        new MutationObserver(() => { const t = (r.textContent ?? '').trim(); if (t && r.__log!.at(-1) !== t) r.__log!.push(t); }).observe(r, { childList: true, subtree: true, characterData: true }); }); });
+      const outside = await page.evaluate(() => { const all = [...document.querySelectorAll<Watched>('[data-penalty-announcer]')]; return all.findIndex((e) => !e.closest('.cup-penalty-takeover')); });
+      assert.ok(outside >= 0, 'a region outside the dialog');
+      await pressForced(page, false, outcome);
+      assert.equal(await page.locator('.cup-penalty-takeover').count(), 0, 'the dialog is gone: the shoot-out is decided');
+      const logs = await page.evaluate((o) => [...document.querySelectorAll<Watched>('[data-penalty-announcer]')].map((r) => r.__log ?? []).map((l, i) => ({ i, l, outside: i === o })), outside);
+      const persistent = logs.find((x) => x.outside)!.l, inDialog = logs.filter((x) => !x.outside).flatMap((x) => x.l);
+      assert.equal(persistent.length, 1, `exactly one result announcement from the persistent region (${JSON.stringify(logs)})`);
+      assert.match(persistent[0], expected[locale], `localized final sentence: "${persistent[0]}"`);
+      assert.deepEqual(inDialog, [], 'the dialog region said nothing for the deciding kick: one announcement per decision');
+      assert.doesNotMatch(persistent[0], locale === 'de' ? /Als Nächstes/ : /\bnext\b/i, 'no invented next role');
+      if (locale === 'en') assert.doesNotMatch(persistent[0], GERMAN_WORDS, `no German in the English announcement: "${persistent[0]}"`);
+      // No replay on later renders and ticks.
+      await page.waitForTimeout(3000);
+      assert.equal((await page.evaluate(() => [...document.querySelectorAll<Watched>('[data-penalty-announcer]')].reduce((n, r) => n + (r.__log?.length ?? 0), 0))), 1, 'still exactly one announcement after unrelated ticks');
+      // Reload: the shoot-out is over and saved; nothing is announced on load.
+      await page.reload({ waitUntil: 'networkidle' }); await page.waitForTimeout(1000);
+      assert.equal(await page.locator('.cup-penalty-takeover').count(), 0);
+      assert.deepEqual(await page.locator('[data-penalty-announcer]').evaluateAll((all) => all.map((e) => (e.textContent ?? '').trim())), [''], 'reload announces nothing');
+    } finally { await context.close(); }
+  });
+}
+
+test('reload in the middle of a shoot-out announces nothing on load and the next kick still announces once', async () => {
+  const { page, context } = await open(1280, 900, false, 'en', 'home');
+  try {
+    await pressForced(page, false, 'goal'); await pressForced(page, false, 'miss'); // the away kick is random: a goal or a miss, either way the shoot-out stays open
+    await page.waitForTimeout(4000); // let the autosave run
+    await page.reload({ waitUntil: 'networkidle' }); await page.locator('.cup-penalty-takeover').waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
+    assert.ok((await page.locator('.cup-penalty-dots i:not(.pending)').count()) >= 2, 'the saved kicks are back after the reload');
+    assert.deepEqual(await page.locator('[data-penalty-announcer]').evaluateAll((all) => all.map((e) => (e.textContent ?? '').trim())), ['', ''], 'nothing is announced on load');
+    await page.evaluate(() => { const r = document.querySelector('.cup-penalty-takeover [data-penalty-announcer]') as Watched; r.__log = []; new MutationObserver(() => { const t = (r.textContent ?? '').trim(); if (t) r.__log!.push(t); }).observe(r, { childList: true, subtree: true, characterData: true }); });
+    await pressForced(page, false, 'goal');
+    const log = await page.evaluate(() => (document.querySelector('.cup-penalty-takeover [data-penalty-announcer]') as Watched).__log);
+    assert.equal(log?.length, 1, `exactly one announcement for the next kick (${JSON.stringify(log)})`);
   } finally { await context.close(); }
 });
