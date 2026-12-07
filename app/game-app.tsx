@@ -3130,20 +3130,21 @@ export function App() {
   }
 
   async function answerPress(matchId: string, questionId: string, answerIndex: number) {
-    if (pressBusy) return;
+    if (pressBusy) return null;
     if (isCoopLive) {
       setPressBusy(true);
       try {
         const data = await sendCoopAction("press-answer", { matchId, questionId, answerIndex });
         if (data?.press) showToast(t("logic.mediaReward", { reward: formatNumber(data.press.reward), sign: data.press.mood >= 0 ? "+" : "", mood: data.press.mood }));
+        // Reports which answer this action saved (the press panel moves keyboard focus only for exactly that answer).
+        return data?.press ? { matchId, questionId, answerIndex } : null;
       } finally {
         setPressBusy(false);
       }
-      return;
     }
     const now = getCurrentTime();
     const preview = answerPressConference(game.features.press, game.features.cup, game.features.club.name, matchId, questionId, answerIndex, now);
-    if (!preview) return;
+    if (!preview) return null;
     const reward = getPressReward(getBasePassivePower(game.upgrades, game.stars, game.features), getBaseClickPower(game.upgrades, game.stars, game.features));
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
@@ -3155,6 +3156,7 @@ export function App() {
     });
     showToast(t("logic.mediaReward", { reward: formatNumber(reward), sign: preview.mood >= 0 ? "+" : "", mood: preview.mood }));
     playTone(523, 0.08, "triangle", 0.03);
+    return { matchId, questionId, answerIndex };
   }
 
   function openPrestigeDialog() {
@@ -3776,7 +3778,7 @@ export function App() {
       {gazetteAnnouncement && <div ref={gazetteCardRef} className={`inline-gazette ${gazetteAnnouncement.tone}`}  aria-label={`Goal Gazette: ${gazetteFront?.headline}`}><article className="gazette-front-page"><header><span>GOAL GAZETTE</span><b>{t("club.specialEdition")}</b></header><div className="gazette-dateline"><span>{dataText(getTournament(gazetteAnnouncement.tournamentId)?.label) || t("club.tournamentCaps")}</span><strong>{displayClubName} {gazetteAnnouncement.homeScore}:{gazetteAnnouncement.awayScore} {gazetteAnnouncement.opponent}</strong></div><h2>{gazetteFront?.headline}</h2><h3>{gazetteFront?.strapline}</h3><p>{gazetteFront?.body}</p><footer><span>{gazetteAnnouncement.tieBreak ? t("games.shootoutDecides") : t("games.roundDone", { completedRound: gazetteAnnouncement.completedRound })}</span><button className="event-takeover-dismiss" onClick={dismissGazetteAnnouncement}>{t("club.closePaper")}</button></footer></article></div>}
             </div>}
             {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PostMatchSummary features={displayGame.features} onCareer={()=>openFeatureTab("career")} onContinue={()=>openFeatureTab("squad")} next={nextMatchAction} />}
-            {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PressConferencePanel features={displayGame.features} busy={pressBusy || coopBusy} reward={getPressReward(getBasePassivePower(displayGame.upgrades, displayGame.stars, displayGame.features), getBaseClickPower(displayGame.upgrades, displayGame.stars, displayGame.features))} onAnswer={(matchId, questionId, index) => { void answerPress(matchId, questionId, index); }} format={formatNumber} />}
+            {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PressConferencePanel features={displayGame.features} busy={pressBusy || coopBusy} reward={getPressReward(getBasePassivePower(displayGame.upgrades, displayGame.stars, displayGame.features), getBaseClickPower(displayGame.upgrades, displayGame.stars, displayGame.features))} onAnswer={(matchId, questionId, index) => answerPress(matchId, questionId, index)} format={formatNumber} />}
 
             {(() => { const opponent = displayGame.features.cup.active ? displayGame.features.cup.opponent : getSeasonModeNextOpponent(displayGame.features.seasonMode, displayClubName).name; const rival = displayGame.features.career.rivals[rivalryKey(opponent)]; return rival?.active ? <div className="career-derby-banner"><strong>{t("games.derbyAgainst")} {rival.opponent}</strong>{rival.wins} Siege · {rival.draws} Remis · {rival.losses} Niederlagen. Die Kurve zählt auf dich. Sieg: 400 Fragmente, Remis: 150.</div> : null; })()}
             <div className="feature-panel-heading"><div><p className="eyebrow">{t("games.seasonModeStar")}</p><h3>{t("games.everyMatchCounts")}</h3></div><span className="feature-stat">{starXIRating} OVR</span></div>
