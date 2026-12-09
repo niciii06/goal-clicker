@@ -20,13 +20,20 @@
 
 /* Device settings in the Club tab */
 .device-settings { display: grid; gap: 12px; margin-top: 16px; padding: 16px; border: 1px solid var(--line-soft); border-radius: 18px; background: var(--surface-soft); }
-.device-settings > div:first-child { display: grid; gap: 4px; }
+/* Large text (Apple HIG Typography: let text wrap instead of widening the layout). The single grid track no longer grows to the widest unbreakable item, so
+   the heading words, the language options, the toggle texts and the news button wrap inside the card; with enough room nothing changes. */
+.device-settings { grid-template-columns: minmax(0, 1fr); }
+.device-settings > div:first-child { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.device-settings .language-picker { min-width: 0; }
+.device-settings .language-picker > div { flex-wrap: wrap; max-width: 100%; border-radius: min(var(--radius-pill), 28px); }
+.device-settings .language-picker button { min-width: 0; max-width: 100%; padding-block: 4px; overflow-wrap: anywhere; border-radius: min(var(--radius-pill), 28px); }
 .device-settings-rows { display: grid; gap: 10px; }
 .device-toggle { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .device-toggle input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); flex-shrink: 0; }
 .device-toggle span { display: grid; gap: 2px; min-width: 0; }
 .device-toggle small { color: var(--soft); }
-.device-settings > button { justify-self: start; }
+.device-toggle strong, .device-toggle small { overflow-wrap: anywhere; }
+.device-settings > button { justify-self: start; min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 
 .whats-new-archive { display: grid; gap: 14px; max-height: min(60vh, 520px); overflow-y: auto; }
 .whats-new-archive h3 { margin: 2px 0 6px; font-size: 17px; }
