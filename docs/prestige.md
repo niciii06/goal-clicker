@@ -41,3 +41,5 @@ Nach der Hall of Fame startet «Prestige starten» unter «Spiele» einen neuen 
 Pfuschi, GOAT Nicu, Champ Simu, Flurin Fabrice und Mätthu haben `countryCode: "CH"`. Gesammelte Karten lesen ihre Daten über die ID aus dem Katalog und zeigen die Schweiz sofort an.
 
 Tests: `tests/prestige.test.ts`, `tests/prestige-reset.test.ts` (die elf Regressionstests der neuen Regeln) und der Browser Test «Prestige opens from the Hall of Fame …» in `tests/browser/smoke.test.ts`.
+
+Abnahme von Hand auf iPhone und iPad (Safari), mit zwei synthetischen Testspielständen: `docs/qa/prestige-safari.md`.

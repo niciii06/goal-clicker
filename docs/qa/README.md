@@ -17,6 +17,7 @@ Stand 12. November 2026. Abgleich zum Ticket «Repository-Hygiene». Es wurde ni
 | `final-audit/` + `final-audit.md` | Abschlussprüfung | historischer Nachweis, behalten |
 | `match-canvas.png` | Kontaktbild Match Canvas | von `docs/match-realism-report.md` und `docs/match-realism-implementation.md` verlinkt |
 | `perf-baseline.md`, `hosting-delivery.md` | aktuelle Messungen | lebendig, werden bei Messungen erneuert |
+| `prestige-safari.md` + `prestige-safari/` | Checkliste und zwei synthetische Testspielstände für Prestige auf iPhone und iPad | lebendig, Ergebnisse je Gerät dort eintragen |
 
 ## Doppelte Dateien (gleicher Git Blob)
 
