@@ -152,3 +152,86 @@ test('the squad tools (pin, fill gaps, best bench) come from the catalogue in bo
   german();
   assert.deepEqual([runtime.t('squad.pin'), runtime.t('squad.fillGapsCount', { count: 2 }), runtime.t('logic.bestBench')], ['Fixieren', 'Lücken füllen (2)', 'Beste Bank']);
 });
+
+// Spielarchiv: gespeicherte Ereignisse «🟥 Name · Grund» und «🩹 Name · Grund» zeigen auf Englisch nur einen der genauen Gründe übersetzt, die das Spiel schreibt.
+// Zeichen, Name (auch mit « · »), Minute und alle anderen Texte bleiben wie gespeichert, Deutsch Zeichen für Zeichen; der Spielstand wird nie umgeschrieben.
+const { archiveEventLabel, ARCHIVE_RED_CARD_REASONS, ARCHIVE_INJURY_REASONS } = await import('../app/archive-events.ts');
+const { normalizeGameFeatures } = await import('../app/feature-data.ts');
+const { MatchRatingsPanel } = await import('../app/career-panels.tsx');
+const React = (await import('react')).default;
+const { renderToStaticMarkup } = await import('react-dom/server');
+const { readFileSync } = await import('node:fs');
+const archiveRows = (features: unknown) => (renderToStaticMarkup(React.createElement(MatchRatingsPanel, { features } as never)).match(/<li>[^<]*<\/li>/g) ?? []).map((row) => row.replace(/<[^>]+>/g, ''));
+const OLD_EVENTS = [
+  { id: 'e1', minute: 12, label: '⚽ Mara Keller' },
+  { id: 'e2', minute: 40, label: '🟥 Jon Weber · Notbremse' },
+  { id: 'e3', minute: 55, label: '🩹 Lea Graf · die Wade zugemacht' },
+  { id: 'e4', minute: 61, label: '🟥 Jean · Paul · Tätlichkeit' },
+  { id: 'e5', minute: 63, label: '🟥 Notbremse · Gelb-Rote Karte' },
+  { id: 'e6', minute: 66, label: '🟥 Tim Roth · Ellbogencheck' },
+  { id: 'e7', minute: 70, label: 'substitution · Ben Ott' },
+  { id: 'e8', minute: 75, label: '🩹 Muskelverletzung' },
+  { id: 'e9', minute: 80, label: '🩹 Eva Kern · musste verletzt vom Platz' },
+];
+const oldSave = () => normalizeGameFeatures(JSON.parse(JSON.stringify({ career: { reports: [{ id: 'r1', opponent: 'FC Basel', homeScore: 2, awayScore: 1, mode: 'season', createdAt: 1_700_000_000_000, motmId: null, derby: false, derbyReward: 0, players: [], competition: 'Saison 3', events: OLD_EVENTS }] } })));
+
+test('Spielarchiv: jeder Grund, den das Spiel schreibt, hat eine Übersetzung, Deutsch gleich dem gespeicherten Text', () => {
+  const sources = readFileSync('app/feature-data.ts', 'utf8') + readFileSync('app/interactive-match.ts', 'utf8');
+  const arrays = (name: string) => [...(sources.slice(sources.indexOf(`function ${name}(`), sources.indexOf('return reasons', sources.indexOf(`function ${name}(`))).matchAll(/"([^"]+)"/g))].map((m) => m[1]).filter((s) => !['TW', 'IV', 'LV', 'LAV', 'RV', 'RAV', 'ZDM'].includes(s));
+  for (const reason of [...arrays('getRedCardReason'), 'zweites verwarnungswürdiges Foul', 'Grobes Foulspiel', 'Gelb-Rote Karte']) assert.ok(reason in ARCHIVE_RED_CARD_REASONS, reason);
+  for (const reason of [...arrays('getInjuryReason'), 'Muskelverletzung', 'musste verletzt vom Platz']) assert.ok(reason in ARCHIVE_INJURY_REASONS, reason);
+  for (const [reason, key] of [...Object.entries(ARCHIVE_RED_CARD_REASONS), ...Object.entries(ARCHIVE_INJURY_REASONS)]) {
+    assert.equal((de as unknown as Record<string, string>)[key], `{player} · ${reason}`, key);
+    assert.ok(sources.includes(`'${reason}'`) || sources.includes(`"${reason}"`), `vom Spiel geschrieben: ${reason}`);
+  }
+});
+
+test('Spielarchiv alt gespeichert, Englisch: nur bekannte Gründe übersetzt, Name, Zeichen und Minute unverändert', () => {
+  const features = oldSave();
+  assert.deepEqual(features.career.reports[0].events, OLD_EVENTS);
+  english();
+  assert.deepEqual(archiveRows(features), [
+    '12′ · ⚽ Mara Keller',
+    '40′ · 🟥 Jon Weber · professional foul',
+    '55′ · 🩹 Lea Graf · calf tightened up',
+    '61′ · 🟥 Jean · Paul · violent conduct',
+    '63′ · 🟥 Notbremse · Second yellow card',
+    '66′ · 🟥 Tim Roth · Ellbogencheck',
+    '70′ · substitution · Ben Ott',
+    '75′ · 🩹 Muskelverletzung',
+    '80′ · 🩹 Eva Kern · had to leave the pitch injured',
+  ]);
+  assert.deepEqual(features.career.reports[0].events, OLD_EVENTS);
+  german();
+});
+
+test('Spielarchiv: Deutsch Zeichen für Zeichen, Sprachwechsel hin und zurück, Neuladen', () => {
+  const features = oldSave();
+  german();
+  const de = archiveRows(features);
+  assert.deepEqual(de, OLD_EVENTS.map((e) => `${e.minute}′ · ${e.label}`));
+  english();
+  const en = archiveRows(features);
+  german();
+  assert.deepEqual(archiveRows(features), de);
+  english();
+  assert.deepEqual(archiveRows(normalizeGameFeatures(JSON.parse(JSON.stringify(features)))), en);
+  german();
+  for (const e of OLD_EVENTS) assert.equal(archiveEventLabel(e.label), e.label);
+});
+
+test('Spielarchiv: die Gründe werden nirgends sonst übersetzt, auch nicht als Club oder Gegnername', () => {
+  english();
+  for (const reason of [...Object.keys(ARCHIVE_RED_CARD_REASONS), ...Object.keys(ARCHIVE_INJURY_REASONS)]) {
+    assert.equal(runtime.localizeText(reason), reason);
+    assert.equal(runtime.localizeText(`${reason} gewinnt ${reason}.`), `${reason} win the ${reason}.`);
+  }
+  german();
+});
+
+test('Spielarchiv: beide Anzeigen nutzen archiveEventLabel, die Live Meldung bleibt unverändert', () => {
+  const panels = readFileSync('app/career-panels.tsx', 'utf8');
+  assert.equal(panels.split('{e.minute}′ · {archiveEventLabel(e.label)}').length - 1, 2);
+  assert.doesNotMatch(panels, /\{e\.minute\}′ · \{e\.label\}/);
+  assert.doesNotMatch(readFileSync('app/game-app.tsx', 'utf8'), /archiveEventLabel/);
+});

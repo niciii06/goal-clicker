@@ -16,6 +16,8 @@ import { FootballGraphic, Icon, StarXIPositionBadges } from "./game/ui";
 import { LiveMatchViewer } from "./match-viewer";
 import { AccountButton, AccountLink } from "./account-panel";
 import { ConfirmDialog, useDialogFocus } from "./confirm-dialog";
+import { PenaltyAnnouncer } from "./penalty-announcer";
+import { penaltyPromptText } from "./penalty-speech";
 import { PrestigeDialog, PrestigeVoteDialog, prestigeBonusLabel, prestigeBonusPercent } from "./prestige-dialog";
 import { HomeCityCard } from "./home-city-picker";
 import { FeedbackPanel } from "./feedback-panel";
@@ -34,6 +36,7 @@ import { gameAudioContext, playPackReveal } from "./match-audio";
 import { MatchAudio } from "./match-audio-player";
 import { AccountContext, GuestContext } from "./account-gate";
 import { FLUSH_SAVE_EVENT } from "./cloud-sync";
+import { starPackHistoryEntry } from "./game/pack-history";
 import { resolveSquadTap, SquadBenchCard, SquadBenchPanel, SquadBenchSlot, SquadPitchPanel, SquadPitchSlot, formatStarXIPositions, useSquadDrag } from "./squad-board";
 import type { SquadPick } from "./squad-board";
 import { SEASON_MILESTONES, getSeasonMilestone } from "./season-roadmap";
@@ -2049,10 +2052,8 @@ export function App() {
       if (!opening.duplicate) features.starXI = addStarXIPlayer(features.starXI, opening.player.id, getBestXIUnavailablePlayerIds(features));
       if (opening.duplicate) {
         features.starXI.fragments += opening.fragmentCompensation;
-        addHistory(features, { title: `Doppelter Star: ${opening.player.name}`, detail: `+${formatNumber(opening.fragmentCompensation)} Fragmente · nur für Custom-Karten.`, tone: "neutral" });
-      } else {
-        addHistory(features, { title: `${opening.player.name} in die Star XI gezogen`, detail: `${formatStarXIPositions(opening.player)} · Rating ${opening.player.rating}`, tone: "positive" });
       }
+      addHistory(features, starPackHistoryEntry(opening));
       return { ...current, goals: current.goals - pack.price, features };
     });
   }
@@ -3130,20 +3131,21 @@ export function App() {
   }
 
   async function answerPress(matchId: string, questionId: string, answerIndex: number) {
-    if (pressBusy) return;
+    if (pressBusy) return null;
     if (isCoopLive) {
       setPressBusy(true);
       try {
         const data = await sendCoopAction("press-answer", { matchId, questionId, answerIndex });
         if (data?.press) showToast(t("logic.mediaReward", { reward: formatNumber(data.press.reward), sign: data.press.mood >= 0 ? "+" : "", mood: data.press.mood }));
+        // Reports which answer this action saved (the press panel moves keyboard focus only for exactly that answer).
+        return data?.press ? { matchId, questionId, answerIndex } : null;
       } finally {
         setPressBusy(false);
       }
-      return;
     }
     const now = getCurrentTime();
     const preview = answerPressConference(game.features.press, game.features.cup, game.features.club.name, matchId, questionId, answerIndex, now);
-    if (!preview) return;
+    if (!preview) return null;
     const reward = getPressReward(getBasePassivePower(game.upgrades, game.stars, game.features), getBaseClickPower(game.upgrades, game.stars, game.features));
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
@@ -3155,6 +3157,7 @@ export function App() {
     });
     showToast(t("logic.mediaReward", { reward: formatNumber(reward), sign: preview.mood >= 0 ? "+" : "", mood: preview.mood }));
     playTone(523, 0.08, "triangle", 0.03);
+    return { matchId, questionId, answerIndex };
   }
 
   function openPrestigeDialog() {
@@ -3776,7 +3779,7 @@ export function App() {
       {gazetteAnnouncement && <div ref={gazetteCardRef} className={`inline-gazette ${gazetteAnnouncement.tone}`}  aria-label={`Goal Gazette: ${gazetteFront?.headline}`}><article className="gazette-front-page"><header><span>GOAL GAZETTE</span><b>{t("club.specialEdition")}</b></header><div className="gazette-dateline"><span>{dataText(getTournament(gazetteAnnouncement.tournamentId)?.label) || t("club.tournamentCaps")}</span><strong>{displayClubName} {gazetteAnnouncement.homeScore}:{gazetteAnnouncement.awayScore} {gazetteAnnouncement.opponent}</strong></div><h2>{gazetteFront?.headline}</h2><h3>{gazetteFront?.strapline}</h3><p>{gazetteFront?.body}</p><footer><span>{gazetteAnnouncement.tieBreak ? t("games.shootoutDecides") : t("games.roundDone", { completedRound: gazetteAnnouncement.completedRound })}</span><button className="event-takeover-dismiss" onClick={dismissGazetteAnnouncement}>{t("club.closePaper")}</button></footer></article></div>}
             </div>}
             {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PostMatchSummary features={displayGame.features} onCareer={()=>openFeatureTab("career")} onContinue={()=>openFeatureTab("squad")} next={nextMatchAction} />}
-            {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PressConferencePanel features={displayGame.features} busy={pressBusy || coopBusy} reward={getPressReward(getBasePassivePower(displayGame.upgrades, displayGame.stars, displayGame.features), getBaseClickPower(displayGame.upgrades, displayGame.stars, displayGame.features))} onAnswer={(matchId, questionId, index) => { void answerPress(matchId, questionId, index); }} format={formatNumber} />}
+            {!displayGame.features.cup.active && displayGame.features.cup.matchStartedAt > 0 && <PressConferencePanel features={displayGame.features} busy={pressBusy || coopBusy} reward={getPressReward(getBasePassivePower(displayGame.upgrades, displayGame.stars, displayGame.features), getBaseClickPower(displayGame.upgrades, displayGame.stars, displayGame.features))} onAnswer={(matchId, questionId, index) => answerPress(matchId, questionId, index)} format={formatNumber} />}
 
             {(() => { const opponent = displayGame.features.cup.active ? displayGame.features.cup.opponent : getSeasonModeNextOpponent(displayGame.features.seasonMode, displayClubName).name; const rival = displayGame.features.career.rivals[rivalryKey(opponent)]; return rival?.active ? <div className="career-derby-banner"><strong>{t("games.derbyAgainst")} {rival.opponent}</strong>{rival.wins} Siege · {rival.draws} Remis · {rival.losses} Niederlagen. Die Kurve zählt auf dich. Sieg: 400 Fragmente, Remis: 150.</div> : null; })()}
             <div className="feature-panel-heading"><div><p className="eyebrow">{t("games.seasonModeStar")}</p><h3>{t("games.everyMatchCounts")}</h3></div><span className="feature-stat">{starXIRating} OVR</span></div>
@@ -3929,6 +3932,7 @@ export function App() {
         </section>
       </main>}
 
+      {hydrated && <PenaltyAnnouncer key={isCoopLive ? `coop-${activeCoopCode}` : "solo"} events={displayGame.features.cup.penaltyEvents} scope="result" />}
       {displayGame.features.cup.active && displayGame.features.cup.phase === "penalties" && <div ref={penaltyDialogRef} className={`cup-penalty-takeover ${displayGame.features.cup.penaltyTurn}`} role="dialog" aria-modal="true" aria-label={t("shootout.control")}>
         <div className="cup-penalty-panel">
           <div className="cup-penalty-topline"><span>{displayGame.features.cup.mode === "season" ? t("shootout.eyebrow") : t("shootout.cupEyebrow")}</span><b>{cupPenaltyIsSuddenDeath ? "SUDDEN DEATH" : "BEST OF FIVE"}</b></div>
@@ -3938,9 +3942,10 @@ export function App() {
             <em>:</em>
             <div><small>{t("game.opponent")}</small><strong>{displayGame.features.cup.penaltyAwayScore}</strong><div className="cup-penalty-dots">{Array.from({ length: cupPenaltySlotCount }, (_, index) => { const event = cupPenaltyAwayEvents[index]; return <i className={!event ? "pending" : event.outcome === "goal" ? "goal" : "miss"} key={`away-penalty-${index}`}>{!event ? "" : event.outcome === "goal" ? "✓" : "×"}</i>; })}</div></div>
           </div>
-          <div className="cup-penalty-prompt"><span>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.youShoot") : t("shootout.youKeep")}</span><h2>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.whereShoot") : t("shootout.whereDive")}</h2><p>{displayGame.features.cup.penaltyMessage}</p><small className="cup-penalty-rules">{cupPenaltyIsSuddenDeath ? t("shootout.suddenDeathRule") : t("shootout.rules")} {t("mini.keysHint")}</small></div>
-          <div className="cup-penalty-goal" aria-label={t("shootout.chooseDirection")}><div className="cup-penalty-net" aria-hidden="true" />{(["left", "center", "right"] as CupPenaltyDirection[]).map((direction) => <button key={direction} className={direction} onClick={() => void takeCupPenalty(direction)} disabled={coopBusy}><span>{direction === "left" ? "↙" : direction === "right" ? "↘" : "↓"}</span><strong>{direction === "left" ? t("mini.left") : direction === "right" ? t("mini.right") : t("mini.middle")}</strong><small>{displayGame.features.cup.penaltyTurn === "home" ? t("mini.shoot") : t("mini.dive")}</small></button>)}</div>
-          <div className="cup-penalty-footer"><span>{coopBusy ? t("shootout.taking") : isCoopLive ? t("shootout.firstInputCounts") : t("shootout.alternate")}</span><b>{displayGame.features.cup.penaltyHomeTaken + displayGame.features.cup.penaltyAwayTaken + 1}. VERSUCH</b></div>
+          <div className="cup-penalty-prompt"><span>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.youShoot") : t("shootout.youKeep")}</span><h2>{displayGame.features.cup.penaltyTurn === "home" ? t("shootout.whereShoot") : t("shootout.whereDive")}</h2><p>{penaltyPromptText(displayGame.features.cup)}</p><small className="cup-penalty-rules">{cupPenaltyIsSuddenDeath ? t("shootout.suddenDeathRule") : t("shootout.rules")} {t("mini.keysHint")}</small></div>
+          <div className="cup-penalty-goal" role="group" aria-label={t("shootout.chooseDirection")}><div className="cup-penalty-net" aria-hidden="true" />{(["left", "center", "right"] as CupPenaltyDirection[]).map((direction) => <button key={direction} className={direction} onClick={() => void takeCupPenalty(direction)} disabled={coopBusy}><span>{direction === "left" ? "↙" : direction === "right" ? "↘" : "↓"}</span><strong>{direction === "left" ? t("mini.left") : direction === "right" ? t("mini.right") : t("mini.middle")}</strong><small>{displayGame.features.cup.penaltyTurn === "home" ? t("mini.shoot") : t("mini.dive")}</small></button>)}</div>
+          <PenaltyAnnouncer events={displayGame.features.cup.penaltyEvents} scope="kick" />
+          <div className="cup-penalty-footer"><span>{coopBusy ? t("shootout.taking") : isCoopLive ? t("shootout.firstInputCounts") : t("shootout.alternate")}</span><b>{t("shootout.attempt", { n: displayGame.features.cup.penaltyHomeTaken + displayGame.features.cup.penaltyAwayTaken + 1 })}</b></div>
         </div>
       </div>}
 

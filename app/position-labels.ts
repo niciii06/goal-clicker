@@ -2,8 +2,8 @@
 // shows the usual English codes (GK, CB, CAM, ...). The canonical codes stay everywhere else: saves, line-ups,
 // formations, filter values, card data and every comparison. Only text a player reads or hears goes through here.
 import type { StarPosition } from "./fc26-player-pool";
-import type { MessageKey } from "./i18n/messages/de";
-import { t } from "./i18n/runtime";
+import { de, type MessageKey } from "./i18n/messages/de";
+import { localizeText, t } from "./i18n/runtime";
 
 /** One catalogue entry per canonical position, in the canonical order of STAR_POSITIONS. */
 const POSITION_LABEL_KEYS: Record<StarPosition, MessageKey> = {
@@ -31,4 +31,53 @@ export function formatPositions(positions: readonly string[], separator = " / ")
 export function positionLabelSearchText(positions: readonly string[]) {
   const shown = positions.map((position) => formatPosition(position));
   return shown.some((label, index) => label !== positions[index]) ? `\n${shown.join(" ")}` : "";
+}
+
+const CANONICAL_POSITIONS = new Set<string>(Object.keys(POSITION_LABEL_KEYS));
+
+/**
+ * Positions as a history entry saved them (canonical codes joined by " / ", or the German texts for bench only and all
+ * positions) in the current language. Anything else returns null and stays as it was saved, for example older entries
+ * that were written with English codes: they are never guessed back or rewritten.
+ */
+export function historyPositionsLabel(text: string): string | null {
+  if (text === "Alle Positionen") return t("board.allPositions");
+  const bench = /^(?:(.+) )?Nur Bank$/.exec(text);
+  if (bench) return bench[1] ? t("board.benchOnly", { symbol: bench[1] }) : t("ui.benchOnly");
+  const parts = text.split(" / ");
+  return parts.every((part) => CANONICAL_POSITIONS.has(part)) ? formatPositions(parts) : null;
+}
+
+/** A duplicate from an earned pack (openEarnedPack): only a bare "+" and digits, nothing before or after. */
+const EARNED_FRAGMENTS = /^\+(\d+) Fragmente$/;
+
+const POSITIONS_RATING = /^(Willkommen im Club! )?(.+) · Rating (\d+)$/;
+
+/**
+ * The detail line of a history entry for display. "{positions} · Rating {rating}", also with the greeting of the welcome
+ * pack in front, shows its positions in the current language, and the bare "+{digits} Fragmente" of a duplicate from an
+ * earned pack its word (the number exactly as saved); every other detail goes through localizeText as before.
+ * The saved entry itself is never changed.
+ */
+export function localizeHistoryDetail(detail: string | null | undefined): string {
+  const fragments = detail ? EARNED_FRAGMENTS.exec(detail) : null;
+  if (fragments) return t("packs.historyFragments", { fragments: fragments[1] });
+  const match = detail ? POSITIONS_RATING.exec(detail) : null;
+  const positions = match ? historyPositionsLabel(match[2]) : null;
+  if (!match || positions === null) return localizeText(detail);
+  return t(match[1] ? "history.welcomePackDetail" : "history.positionsRating", { positions, rating: match[3] });
+}
+
+/** The labels of the earned packs (tournament reward tiers and the special card pack), exactly as openEarnedPack writes them. */
+const EARNED_PACK_KEYS = ["data.pack.reward1", "data.pack.reward2", "data.pack.reward3", "data.pack.reward4", "data.pack.reward5", "data.pack.reward6", "data.pack.special"] as const;
+const EARNED_PACK_TITLES = EARNED_PACK_KEYS.map((key) => ({ key, prefix: `${de[key]}: ` }));
+
+/**
+ * The title of a history entry for display. "{earned pack label}: {player name}" shows the label in the current language
+ * and the name exactly as saved, even when a name happens to equal a catalogue text; every other title goes through
+ * localizeText as before. The saved entry itself is never changed.
+ */
+export function localizeHistoryTitle(title: string | null | undefined): string {
+  const earned = title ? EARNED_PACK_TITLES.find(({ prefix }) => title.startsWith(prefix) && title.length > prefix.length) : undefined;
+  return earned && title ? `${t(earned.key)}: ${title.slice(earned.prefix.length)}` : localizeText(title);
 }
