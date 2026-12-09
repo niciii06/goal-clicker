@@ -136,6 +136,9 @@
 .career-album-rewards + button { margin-top: 14px; }
 .career-section button:focus-visible, .career-section summary:focus-visible, .career-section select:focus-visible, .career-section input:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 1000px) { .career-album-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .career-album-filters > input, .career-album-filters > .career-album-switch { grid-column: 1/-1; } .career-milestone-grid, .career-award-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+/* Ordinary milestone cards at large text: the column count follows the text size (a card keeps about eleven footnote text sizes of width, 143px at normal text), so two columns stay at normal text on a phone and one column takes over when the text grows or the screen is very narrow. Long words wrap inside the card instead of running out of it; nothing is hidden or cut. The awards grid is not touched. */
+@media (max-width: 1000px) { .career-milestone-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(calc(var(--text-footnote) * 11), calc(50% - 5px))), 1fr)); } }
+.career-milestone-card { min-width: 0; overflow-wrap: anywhere; }
 .career-pitch-badge { position: absolute; right: -5px; top: -7px; padding: 2px 4px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 7%, var(--surface-raised)); color: color-mix(in oklab, #253144, var(--text) var(--tone-mix)); font-size: var(--text-footnote); font-weight: 800; white-space: nowrap; box-shadow: 0 2px 5px rgba(0,0,0,.15); }
 .career-pitch-badge.special { background: var(--career-accent); }
 .career-pitch-badge.unhappy { background: color-mix(in srgb, #e60022 14%, var(--surface-raised)); }
