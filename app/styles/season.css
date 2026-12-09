@@ -315,3 +315,38 @@
 .home-city-choices:disabled label { cursor: default; opacity: .7; }
 .home-city-choices input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .prestige-dialog .home-city-choices legend { margin-top: 16px; font-size: var(--text-headline, 15px); font-weight: 700; }
+
+/* Home bei vergrößerter Schrift: Zeilen dürfen umbrechen und stapeln, nichts wird abgeschnitten (HIG Layout und Typography). Bei normaler Schrift ändert sich das Layout nicht. */
+.mode-switch { flex-wrap: wrap; }
+.mode-switch button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.season-chip { flex-wrap: wrap; max-width: 100%; }
+@media (max-width: 540px) { .career-badges { flex-wrap: wrap; } }
+.shop-header { flex-wrap: wrap; }
+.shop-header > div:first-child { min-width: 0; }
+.shop-balance { white-space: normal; overflow-wrap: anywhere; }
+.production-item > div { min-width: 0; overflow-wrap: anywhere; }
+.daily-reward-head { flex-wrap: wrap; }
+.daily-streak { flex: 0 1 auto; max-width: 100%; }
+.shop-header .eyebrow, .shop-subtitle { overflow-wrap: anywhere; }
+.side-column-stack-season, .side-column-stack-rank { grid-template-columns: minmax(0, 1fr); }
+.side-card { min-width: 0; }
+.side-card-heading > div { min-width: 0; }
+.side-card-heading .eyebrow { overflow-wrap: break-word; }
+.achievement-count { white-space: normal; }
+.shop-tabs, .feature-tabs > div { flex-wrap: wrap; }
+.shop-tabs .tab-button, .feature-tabs button { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.season-unlocks > span { overflow-wrap: anywhere; }
+.season-table-row small { white-space: normal; overflow-wrap: anywhere; }
+.season-table-heading span:last-child { overflow-wrap: anywhere; }
+.season-stat > * { min-width: 0; overflow-wrap: anywhere; }
+.coach-note > div { min-width: 0; overflow-wrap: anywhere; }
+.achievement-row { grid-template-columns: 24px minmax(0, 1fr) auto; }
+.achievement-row > div { min-width: 0; overflow-wrap: anywhere; }
+.achievement-row em { text-align: right; }
+.shop-header h2 { overflow-wrap: anywhere; hyphens: auto; }
+.rank-badge strong { width: max-content; white-space: normal; overflow-wrap: anywhere; }
+/* Kurzes Touch Querformat (iPhone SE und kleiner quer): die sticky Kopfzeile und die feste Tab Leiste liessen bei 150 und 200 % Text weniger als 44 px Inhalt frei, ein Shop Tab war nicht tippbar. Hier scrollt die Kopfzeile mit; Hochformat, Tablet und Desktop bleiben sticky. */
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) { .topbar { position: static; } }
+/* The season roadmap summary at large text: a long label wraps instead of pushing the plus sign off the screen. */
+.season-roadmap summary { gap: 8px; overflow-wrap: anywhere; }
+.season-roadmap summary span { flex: none; }
