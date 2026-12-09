@@ -185,6 +185,7 @@ export const gameEn = {
   "career.last10": "Last 10 matches",
   "career.last5": "LAST 5 MATCHES",
   "career.league": "League",
+  "career.leagueChampion": "{league} champions",
   "career.leagueMatchesThisSeason": "League matches of the current season.",
   "career.legendary": "Legendary",
   "career.loss": "Loss",

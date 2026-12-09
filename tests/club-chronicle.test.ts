@@ -217,3 +217,49 @@ test('co-op: a finished league match on the server enters the chronicle once', a
   const again = await action('cup-tick');
   assert.equal(again.data.room.game.features.chronicle.totals.matches, 1);
 });
+
+// Titles in English (Notion P1 413aff63): only the league-champion title is shown translated, the league part as "League N" or the
+// stored league name. Hall of Fame, tournament, custom and unknown titles and every German label stay exactly as stored; nothing saved changes.
+const i18n = await import('../app/i18n/runtime.ts');
+const { recordChronicleSeason, recordChronicleTournamentTitle } = await import('../app/club-chronicle.ts');
+const { chronicleTitleLabel } = await import('../app/chronicle-title.ts');
+const tableRow = (id: string, name: string) => ({ id, name, played: 10, points: 25, wins: 8, draws: 1, losses: 1, goalsFor: 30, goalsAgainst: 8 });
+function titledClub() {
+  const f = club();
+  const season = (id: string, leagueLabel: string, seasonOutcome: string, at: number) => recordChronicleSeason(f, { id, season: 1, topScorer: null, bestPlayerId: null, at, leagueLabel, entry: { seasonOutcome, division: 1, finalTable: [tableRow('club', f.club.name), tableRow('o1', 'FC Rivalen')] } as never });
+  season('s-chaos', 'Chaosliga', 'promoted', START + 1000);
+  season('s-liga', 'Liga 15', 'promoted', START + 2000);
+  season('s-hof', 'Liga 1', 'hall-of-fame', START + 3000);
+  recordChronicleTournamentTitle(f, 'run-1', 'stadium', 'Stadionpokal', START + 4000);
+  f.chronicle.titles.push({ id: 'league:custom', kind: 'league', label: 'Meisterschaft der Herzen', at: START + 5000, prestige: 0 }, { id: 'custom:1', kind: 'tournament', label: 'Meister Chaosliga', at: START + 6000, prestige: 0 });
+  return normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+}
+const shownTitles = (f: GameFeatures) => [...renderToStaticMarkup(React.createElement(ClubChroniclePanel, { features: f })).matchAll(/<ol class="chronicle-titles">(.*?)<\/ol>/g)].flatMap((m) => [...m[1].matchAll(/<strong>([^<]*)<\/strong>/g)].map((s) => s[1].replace(/&amp;/g, '&')));
+
+test('chronicle titles: league champion in English, German and every other title exactly as stored, DE → EN → DE and reload', () => {
+  const f = titledClub();
+  const stored = f.chronicle.titles.map((t) => [t.id, t.kind, t.label]);
+  assert.deepEqual(stored.map((s) => s[2]), ['Meister Chaosliga', 'Meister Liga 15', 'Hall of Fame', 'Stadionpokal', 'Meisterschaft der Herzen', 'Meister Chaosliga']);
+  i18n.resetLocaleForTests();
+  const de = shownTitles(f);
+  assert.deepEqual(de, ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadionpokal', 'Hall of Fame', 'Meister Liga 15', 'Meister Chaosliga']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(shownTitles(f), ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadionpokal', 'Hall of Fame', 'League 15 champions', 'Chaosliga champions']);
+  const reloaded = normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+  assert.deepEqual(shownTitles(reloaded), shownTitles(f));
+  i18n.resetLocaleForTests();
+  assert.deepEqual(shownTitles(f), de);
+  assert.deepEqual(f.chronicle.titles.map((t) => [t.id, t.kind, t.label]), stored, 'stored ids, kinds and labels unchanged');
+  assert.deepEqual(reloaded.chronicle.titles.map((t) => [t.id, t.kind, t.label]), stored);
+});
+
+test('chronicle titles: only a known league-champion title is translated, no general alias', () => {
+  i18n.chooseLocale('en');
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister ' }), 'Meister ');
+  assert.equal(chronicleTitleLabel({ id: 'other:x', kind: 'league', label: 'Meister Chaosliga' }), 'Meister Chaosliga');
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister Zürcher Quartierliga' }), 'Zürcher Quartierliga champions');
+  assert.equal(i18n.localizeText('Meister Chaosliga'), 'Meister Chaosliga');
+  assert.equal(i18n.localizeText('Meister Liga 15'), 'Meister Liga 15');
+  i18n.resetLocaleForTests();
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister Liga 15' }), 'Meister Liga 15');
+});
