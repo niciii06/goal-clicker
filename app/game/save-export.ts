@@ -117,14 +117,23 @@ export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys, o
     // Other open tabs still hold the replaced game and must not save it back. Last, so a failure before leaves the revision alone.
     bumpSaveRevision(storage);
   } catch (error) {
-    for (const [key, value] of previous) {
-      try {
-        if (value === null) storage.removeItem(key);
-        else if (storage.getItem(key) !== value) storage.setItem(key, value);
-      } catch { /* keep restoring the rest */ }
+    // Put every touched key back; one that refuses is tried once more. Only when each of them reads back as before is it "restored".
+    const differing = () => [...previous].filter(([key, value]) => { try { return storage.getItem(key) !== value; } catch { return true; } });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      for (const [key, value] of differing()) {
+        try {
+          if (value === null) storage.removeItem(key);
+          else storage.setItem(key, value);
+        } catch { /* keep restoring the rest */ }
+      }
     }
-    throw error;
+    throw new ReplaceFailed(error, differing().length === 0);
   }
+}
+
+/** The replacement failed. `restored`: every touched key reads back exactly as it was before. */
+export class ReplaceFailed extends Error {
+  constructor(readonly original: unknown, readonly restored: boolean) { super(original instanceof Error ? original.message : "Der Spielstand konnte nicht geladen werden."); }
 }
 
 // ---- The game as it was on screen, kept in this browser before a file replaces it -------------------------------------------------------
@@ -151,45 +160,71 @@ export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: str
 
 export type ImportOutcome =
   | { ok: true }
-  /** `recovery`: the game on screen could not be stored first, nothing was replaced. `storage`: the replacement was undone (`restored`: the stored game is exactly as before). */
-  | { ok: false; reason: "recovery" | "storage"; restored: boolean };
+  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. Nothing was replaced in all three cases. */
+  | { ok: false; reason: "recovery" | "storage" | "changed"; restored: boolean };
 
 type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date };
 
 /**
  * Replaces the game with `incoming`. The game on screen (with its companion keys) is stored under its own key first and read
- * back; if that fails nothing is replaced. Then the replacement is one outcome (see replaceLocalSave). The copy stays after a
- * success, so the import can be taken back (restoreImportRecovery); after an undone replacement it is put back as it was.
+ * back; if that fails (or the game cannot even be read or serialized) nothing is replaced. Then the replacement is one outcome (see
+ * replaceLocalSave). The copy stays after a success, so the import can be taken back (restoreImportRecovery). After an undone
+ * replacement the previous copy is put back only when every key was verified to be as before; otherwise the new copy stays, it is the way back.
  */
 export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys, options: ImportOptions): ImportOutcome {
-  const current = collectSaveKeys(storage, options.currentGame);
-  const previousRecovery = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY);
-  const previousMain = storage.getItem(STORAGE_KEY);
-  const putRecoveryBack = () => { try { if (previousRecovery === null) storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); else storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, previousRecovery); } catch { /* keep going */ } };
-  // Only a game that the start would load needs protecting; an empty main save loses nothing.
-  if (isLoadableGame(current[STORAGE_KEY])) {
-    const record: RecoveryRecord = { version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys: JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys };
-    const text = JSON.stringify(record);
-    let stored = false;
-    try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, text); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === text; } catch { stored = false; }
-    if (!stored) { putRecoveryBack(); return { ok: false, reason: "recovery", restored: true }; }
+  let previousRecovery: string | null;
+  try {
+    const current = collectSaveKeys(storage, options.currentGame);
+    previousRecovery = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY);
+    // Only a game that the start would load needs protecting; an empty main save loses nothing.
+    if (isLoadableGame(current[STORAGE_KEY])) {
+      const record: RecoveryRecord = { version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys: JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys };
+      const text = JSON.stringify(record);
+      let stored = false;
+      try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, text); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === text; } catch { stored = false; }
+      if (!stored) { putRecoveryBack(storage, previousRecovery); return { ok: false, reason: "recovery", restored: true }; }
+    }
+  } catch {
+    return { ok: false, reason: "recovery", restored: true };
   }
   try {
     replaceLocalSave(storage, incoming, options);
     return { ok: true };
-  } catch {
-    const restored = storage.getItem(STORAGE_KEY) === previousMain;
-    // When even the undo did not fully work, the copy of the game on screen is the way back and must stay.
-    if (restored) putRecoveryBack();
+  } catch (error) {
+    const restored = error instanceof ReplaceFailed && error.restored;
+    if (restored) putRecoveryBack(storage, previousRecovery);
     return { ok: false, reason: "storage", restored };
   }
 }
 
-/** Takes the last import back: the stored copy becomes the game again, and the game it replaces becomes the new copy (so this can be undone too). */
-export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions): ImportOutcome {
+function putRecoveryBack(storage: ReplaceStorage, previous: string | null) {
+  try { if (previous === null) storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); else storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, previous); } catch { /* keep going */ }
+}
+
+/** The raw text of the stored copy, to remember which copy a confirmation dialog showed. */
+export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
+  try { return storage.getItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { return null; }
+}
+
+/**
+ * Takes the last import back: the stored copy becomes the game again, and the game it replaces becomes the new copy (so this can be
+ * undone too). `confirmedRaw` is the copy the player confirmed; if the stored copy is another one by now (another tab imported or restored),
+ * nothing is applied.
+ */
+export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
+  if (options.confirmedRaw !== undefined && readImportRecoveryRaw(storage) !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
   const recovery = readImportRecovery(storage, options.owner);
   if (!recovery) return { ok: false, reason: "recovery", restored: true };
   return importSaveKeys(storage, recovery.keys, options);
+}
+
+/** Runs a replacement with autosave suspended. It is resumed whenever the replacement did not happen, also when running it threw. */
+export function runReplacement(run: () => ImportOutcome, hooks: { suspend: () => void; resume: () => void }): ImportOutcome {
+  hooks.suspend();
+  let outcome: ImportOutcome;
+  try { outcome = run(); } catch { outcome = { ok: false, reason: "recovery", restored: true }; }
+  if (!outcome.ok) hooks.resume();
+  return outcome;
 }
 
 /** Offers the save as a file download in the browser. Returns false where the browser refused. */

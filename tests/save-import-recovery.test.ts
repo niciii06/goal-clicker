@@ -18,7 +18,7 @@ Object.assign(globalThis, {
 });
 const { STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, LAYOUT_STORAGE_KEY, ALBUM_MILESTONES_STORAGE_KEY, TUTORIAL_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY } = await import('../app/game/constants.ts');
 const { initialGame, readStoredGame, persistLocalGame, markLocalSaveLoaded, resumeLocalPersistence } = await import('../app/game/storage.ts');
-const { buildSaveFile, collectSaveKeys, importSaveKeys, parseSaveFile, readImportRecovery, replaceLocalSave, restoreImportRecovery } = await import('../app/game/save-export.ts');
+const { buildSaveFile, collectSaveKeys, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, replaceLocalSave, restoreImportRecovery, runReplacement } = await import('../app/game/save-export.ts');
 const { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMeta, readCloudMetaOwner } = await import('../app/cloud-sync.ts');
 const { SAVE_REVISION_KEY, readSaveRevision } = await import('../app/game/save-revision.ts');
 
@@ -172,4 +172,72 @@ test('3: genuine recovery at start stays: a missing or corrupt main save still f
   reset({ [BACKUP_STORAGE_KEY]: raw(game(500)) });
   assert.equal(readStoredGame().saved?.totalGoals, 500);
   const keys = collectSaveKeys(localStorage); assert.equal(keys[STORAGE_KEY], undefined);
+});
+
+// ---- Review of 3ff1efe: a partial undo must not drop the stored copy of what was on screen --------------------------------------
+
+test('partial undo: the metadata write and the restoring write of a companion key fail; the copy of B stays and is no longer called restored', () => {
+  accountSetup();
+  const incoming = importFile({ [STORAGE_KEY]: raw(C), [LAYOUT_STORAGE_KEY]: '["c"]' });
+  failWrite = (key, value) => (key === CLOUD_META_KEY && value.includes('"played":true')) || (key === LAYOUT_STORAGE_KEY && value === '["a"]');
+  const outcome = importSaveKeys(localStorage, incoming, { currentGame: B, ...account });
+  assert.deepEqual(outcome, { ok: false, reason: 'storage', restored: false }, 'the undo did not complete, so it says so');
+  failWrite = null;
+  assert.equal(mainGoals(), 1000, 'the game is A');
+  assert.equal(store.get(LAYOUT_STORAGE_KEY), '["c"]', 'the layout is the one that could not be put back');
+  assert.equal(readSaveRevision(localStorage), 8); assert.equal(readCloudMeta('user-1')!.played, false);
+  const copy = readImportRecovery(localStorage, 'user-1');
+  assert.ok(copy, 'the verified copy of the screen is still stored');
+  assert.equal(copy.summary.totalGoals, 5000, 'it is B');
+  assert.equal(copy.keys[LAYOUT_STORAGE_KEY], '["a"]');
+  // And it works: restoring brings B and its layout back.
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: A, ...account }), { ok: true });
+  assert.equal(mainGoals(), 5000); assert.equal(store.get(LAYOUT_STORAGE_KEY), '["a"]');
+});
+
+test('partial undo: a refusing key that accepts the second attempt still counts as fully restored (verified by reading every key back)', () => {
+  accountSetup();
+  const before = dump();
+  let refused = 0;
+  failWrite = (key, value) => { if (key === CLOUD_META_KEY && value.includes('"played":true')) return true; if (key === LAYOUT_STORAGE_KEY && value === '["a"]' && refused++ < 1) return true; return false; };
+  const outcome = importSaveKeys(localStorage, importFile({ [STORAGE_KEY]: raw(C), [LAYOUT_STORAGE_KEY]: '["c"]' }), { currentGame: A, ...account });
+  failWrite = null;
+  assert.deepEqual(outcome, { ok: false, reason: 'storage', restored: true });
+  assert.equal(dump(), before);
+});
+
+test('early exceptions (unreadable storage, a game that cannot be serialized) replace nothing and never leave autosave suspended', () => {
+  accountSetup();
+  const before = dump();
+  const circular: Record<string, unknown> = { totalGoals: 5 }; circular.self = circular;
+  assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: circular, ...account }), { ok: false, reason: 'recovery', restored: true });
+  const real = localStorage.getItem.bind(localStorage);
+  (localStorage as Storage).getItem = () => { throw new Error('SecurityError'); };
+  assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: A, ...account }).ok, false);
+  (localStorage as Storage).getItem = real;
+  assert.equal(dump(), before);
+  const calls: string[] = [];
+  const hooks = { suspend: () => calls.push('suspend'), resume: () => calls.push('resume') };
+  assert.equal(runReplacement(() => { throw new Error('before the first write'); }, hooks).ok, false);
+  assert.deepEqual(calls, ['suspend', 'resume'], 'resumed after a throw');
+  calls.length = 0;
+  assert.equal(runReplacement(() => ({ ok: false, reason: 'storage', restored: false }), hooks).ok, false);
+  assert.deepEqual(calls, ['suspend', 'resume'], 'resumed after a failed replacement');
+  calls.length = 0;
+  assert.equal(runReplacement(() => ({ ok: true }), hooks).ok, true);
+  assert.deepEqual(calls, ['suspend'], 'stays suspended only when the replacement happened (the page reloads)');
+});
+
+test('a restore applies only the copy that was confirmed; a copy changed meanwhile applies nothing', () => {
+  reset({ [STORAGE_KEY]: raw(A) });
+  assert.equal(importSaveKeys(localStorage, importFile({ [STORAGE_KEY]: raw(C) }), { currentGame: B, owner: null }).ok, true);
+  const confirmed = readImportRecoveryRaw(localStorage)!; // the dialog showed B
+  // Another tab imports again meanwhile: the stored copy is now C.
+  assert.equal(importSaveKeys(localStorage, importFile({ [STORAGE_KEY]: raw(game(70)) }), { currentGame: C, owner: null }).ok, true);
+  assert.notEqual(readImportRecoveryRaw(localStorage), confirmed);
+  const before = dump();
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: game(70), owner: null, confirmedRaw: confirmed }), { ok: false, reason: 'changed', restored: true });
+  assert.equal(dump(), before, 'nothing applied');
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: game(70), owner: null, confirmedRaw: readImportRecoveryRaw(localStorage)! }), { ok: true });
+  assert.equal(mainGoals(), 40, 'the confirmed copy (C) is applied');
 });

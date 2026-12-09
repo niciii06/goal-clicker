@@ -49,7 +49,7 @@ async function open(save: Save, companions: Record<string, string> = COMPANIONS_
   await page.addInitScript(([key, value, others]) => {
     try { if (sessionStorage.getItem('import-seeded')) return; sessionStorage.setItem('import-seeded', '1'); localStorage.clear(); localStorage.setItem(key, value); for (const [k, v] of Object.entries(others)) localStorage.setItem(k, v); } catch { /* storage unavailable */ }
     const original = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (k: string, v: string) { const rule = (window as unknown as { __rule?: { key: string; contains?: string } | null }).__rule; if (rule && this === localStorage && k === rule.key && (!rule.contains || String(v).includes(rule.contains))) throw new DOMException('Quota exceeded', 'QuotaExceededError'); return original.call(this, k, v); };
+    Storage.prototype.setItem = function (k: string, v: string) { const rules = (window as unknown as { __rule?: { key: string; contains?: string }[] | null }).__rule; if (rules && this === localStorage && rules.some((rule) => k === rule.key && (!rule.contains || String(v).includes(rule.contains)))) throw new DOMException('Quota exceeded', 'QuotaExceededError'); return original.call(this, k, v); };
   }, [SAVE_KEY, JSON.stringify(save), companions] as const);
   const problems: string[] = []; let loads = 0, downloads = 0;
   page.on('pageerror', (e) => problems.push(e.message)); page.on('load', () => { loads += 1; }); page.on('download', () => { downloads += 1; });
@@ -60,7 +60,7 @@ async function open(save: Save, companions: Record<string, string> = COMPANIONS_
 }
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? 'null') as { clicks: number; totalGoals: number; features: { seasonMode: { prestigeCount: number } } } | null, SAVE_KEY);
 const dump = (page: Page) => page.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map((k) => [k, localStorage.getItem(k)])));
-const rule = (page: Page, value: { key: string; contains?: string } | null) => page.evaluate((v) => { (window as unknown as { __rule: unknown }).__rule = v; }, value);
+const rule = (page: Page, value: { key: string; contains?: string } | { key: string; contains?: string }[] | null) => page.evaluate((v) => { (window as unknown as { __rule: unknown }).__rule = v === null ? null : Array.isArray(v) ? v : [v]; }, value);
 const clubTab = async (page: Page) => { if (!(await page.locator('.save-file-controls').isVisible())) await page.getByRole('button', { name: 'Club & Mehr', exact: true }).first().click({ timeout: 10000 }); await page.locator('.save-file-controls').waitFor({ state: 'visible' }); };
 const pick = (page: Page, text: string) => page.locator('.save-file-controls input[type=file]').setInputFiles({ name: 'spielstand.json', mimeType: 'application/json', buffer: Buffer.from(text) });
 const dialog = (page: Page, name: string) => page.getByRole('alertdialog', { name });
@@ -198,5 +198,32 @@ test('5: a second tab that loaded the old game cannot bring it back after an imp
     await second.waitForTimeout(7000);
     const now = await stored(page);
     assert.equal(now!.features.seasonMode.prestigeCount, 2, 'the imported game is still the stored game after the old tab played');
+  } finally { await context.close(); }
+});
+
+test('6: a partly failed undo (the game and a companion key refuse) keeps the copy of B, says so, does not reload, and B can be restored', async () => {
+  const { context, page, counts } = await open(A());
+  try {
+    const layoutA = await page.evaluate((key) => localStorage.getItem(key)!, LAYOUT_STORAGE_KEY);
+    await playOnScreenOnly(page, 8);
+    await clubTab(page);
+    // The game of file C cannot be written, and putting the old layout back is refused as well: the undo is incomplete.
+    await rule(page, [{ key: SAVE_KEY, contains: '"prestigeCount":2' }, { key: LAYOUT_STORAGE_KEY, contains: layoutA }]);
+    await pick(page, fileOf(C(), { [LAYOUT_STORAGE_KEY]: '["c-layout"]' }));
+    const confirm = dialog(page, 'Spielstand aus Datei laden?'); await confirm.waitFor();
+    await confirm.getByRole('button', { name: 'Spielstand ersetzen' }).click();
+    await toast(page, /nicht ganz zurückgesetzt/);
+    await rule(page, null);
+    assert.equal(counts().loads, 1, 'no reload');
+    const copy = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { keys: Record<string, string> }, IMPORT_RECOVERY_STORAGE_KEY);
+    assert.equal(JSON.parse(copy.keys[SAVE_KEY]).clicks, 308, 'the verified copy of the screen (300 + 8 clicks) is still stored');
+    assert.equal(copy.keys[LAYOUT_STORAGE_KEY], layoutA);
+    // After a reload the copy is offered and brings B and its layout back.
+    await page.reload({ waitUntil: 'networkidle' }); await clubTab(page);
+    await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();
+    const restore = dialog(page, 'Vorherigen Stand wiederherstellen?'); await restore.waitFor();
+    await restore.getByRole('button', { name: 'Wiederherstellen' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    assert.ok((await stored(page))!.clicks >= 308, 'B is back'); assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), layoutA);
   } finally { await context.close(); }
 });

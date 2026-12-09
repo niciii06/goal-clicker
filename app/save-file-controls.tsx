@@ -7,7 +7,7 @@ import { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMetaOwner } from "./cloud
 import { summarizeSave } from "./cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "./cloud-save-rules";
 import { IMPORT_RECOVERY_STORAGE_KEY } from "./game/constants";
-import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, restoreImportRecovery } from "./game/save-export";
+import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
 import { currentIntlTag, t } from "./i18n/runtime";
@@ -28,11 +28,9 @@ type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: st
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
 function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void) {
-  suspendLocalPersistence();
-  const outcome = run();
+  const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   if (outcome.ok) { window.location.reload(); return; }
-  resumeLocalPersistence();
-  onMessage(outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : t("saveFile.rollbackFailed"));
+  onMessage(outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : t("saveFile.rollbackFailed"));
 }
 
 function subscribeStorage(onChange: () => void) {
@@ -46,7 +44,8 @@ function readStoredCopy() {
 export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknown; onMessage: (text: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
-  const [restoring, setRestoring] = useState(false);
+  // The stored copy the restore dialog showed; restoring applies exactly this one or nothing.
+  const [restoring, setRestoring] = useState<string | null>(null);
   // The copy from before the last import lives in this browser's storage (nothing on the server), read as an external value.
   const storedCopy = useSyncExternalStore(subscribeStorage, readStoredCopy, () => null);
   const recovery = useMemo(() => (storedCopy === null ? null : readImportRecovery({ getItem: () => storedCopy }, readCloudMetaOwner())), [storedCopy]);
@@ -83,24 +82,27 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
   }
 
   function confirmRestore() {
-    setRestoring(false);
-    replaceGame(() => restoreImportRecovery(localStorage, options()), onMessage);
+    const confirmedRaw = restoring;
+    setRestoring(null);
+    if (confirmedRaw === null) return;
+    replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;
-  const recoveredAt = recovery ? new Date(recovery.savedAt) : null;
+  const shown = useMemo(() => (restoring === null ? null : readImportRecovery({ getItem: () => restoring }, readCloudMetaOwner())), [restoring]);
+  const recoveredAt = shown ? new Date(shown.savedAt) : null;
   return <div className="save-file-controls" style={{ display: "flex", flexWrap: "wrap", gap: 9 }}>
     <button type="button" className="mode-secondary" onClick={exportSave}>{t("saveFile.saveAs")}</button>
     <button type="button" className="mode-secondary" onClick={() => inputRef.current?.click()}>{t("saveFile.load")}</button>
-    {recovery && <button type="button" className="mode-secondary" onClick={() => setRestoring(true)}>{t("saveFile.restore")}</button>}
+    {recovery && <button type="button" className="mode-secondary" onClick={() => setRestoring(storedCopy)}>{t("saveFile.restore")}</button>}
     <input ref={inputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void chooseFile(event)} />
     {pending && <ConfirmDialog title={t("saveFile.loadTitle")} confirmLabel={t("saveFile.replace")} onCancel={() => setPending(null)} onConfirm={confirmImport}>
       <p>{t("saveFile.file")}{exportedAt && !Number.isNaN(exportedAt.getTime()) ? t("saveFile.from", { date: exportedAt.toLocaleString(currentIntlTag()) }) : ""}: {describe(pending.summary)}.</p>
       <p>{t("saveFile.current")} {describe(pending.current)}.</p>
       <p>{t("saveFile.loadBody")}</p>
     </ConfirmDialog>}
-    {restoring && recovery && <ConfirmDialog title={t("saveFile.restoreTitle")} confirmLabel={t("saveFile.restoreConfirm")} onCancel={() => setRestoring(false)} onConfirm={confirmRestore}>
-      <p>{t("saveFile.restoreCopy")}{recoveredAt && !Number.isNaN(recoveredAt.getTime()) ? t("saveFile.from", { date: recoveredAt.toLocaleString(currentIntlTag()) }) : ""}: {describe(recovery.summary)}.</p>
+    {shown && <ConfirmDialog title={t("saveFile.restoreTitle")} confirmLabel={t("saveFile.restoreConfirm")} onCancel={() => setRestoring(null)} onConfirm={confirmRestore}>
+      <p>{t("saveFile.restoreCopy")}{recoveredAt && !Number.isNaN(recoveredAt.getTime()) ? t("saveFile.from", { date: recoveredAt.toLocaleString(currentIntlTag()) }) : ""}: {describe(shown.summary)}.</p>
       <p>{t("saveFile.current")} {describe(summarizeSave(collectSaveKeys(localStorage, getGame())))}.</p>
       <p>{t("saveFile.restoreBody")}</p>
     </ConfirmDialog>}
