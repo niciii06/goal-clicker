@@ -1072,9 +1072,11 @@ button { font: inherit; }
 .press-effect, .press-hint { margin: 8px 0 0; color: var(--soft); font-size: var(--text-footnote); }
 /* Club passport inside the club page. */
 .club-passport { margin: 0 0 18px; padding: 15px; border: 1px solid var(--line-soft); border-radius: 17px; background: var(--surface-raised); }
-.club-passport-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.club-passport-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; }
+/* The badge keeps its line and its place on the right while the title block's longest word fits next to it; otherwise it drops below the title (Apple HIG Typography: allow multiple lines instead of truncating). */
+.club-passport-heading > div { flex: 1 1 min-content; min-width: 0; max-width: 100%; overflow-wrap: break-word; }
 .club-passport-heading h4 { margin: 2px 0 0; color: var(--text); font-size: 16px; font-weight: 740; letter-spacing: -.045em; }
-.club-passport-heading > span { padding: 6px 9px; border-radius: 980px; color: var(--accent); background: var(--accent-soft); font-size: var(--text-footnote); font-weight: 850; letter-spacing: .08em; white-space: nowrap; }
+.club-passport-heading > span { padding: 6px 9px; border-radius: 980px; color: var(--accent); background: var(--accent-soft); font-size: var(--text-footnote); font-weight: 850; letter-spacing: .08em; flex-shrink: 0; max-width: 100%; overflow-wrap: anywhere; }
 .club-passport .club-passport-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; font-size: var(--text-footnote); color: var(--muted); }
 .club-passport .club-passport-stats span { padding: 10px; border: 1px solid var(--line-soft); border-radius: 13px; background: var(--surface-soft); min-width: 0; }
 .club-passport .club-passport-stats b { display: block; color: var(--accent); font-size: 20px; font-weight: 760; letter-spacing: -.05em; }
