@@ -102,7 +102,10 @@ export async function signOutOfAuth(timeoutMs?: number) {
   const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
   let answered = true;
   try {
-    await fetch(AUTH_SIGNOUT_PATH, { method: "POST", credentials: "same-origin", redirect: "manual", signal: controller?.signal });
+    const response = await fetch(AUTH_SIGNOUT_PATH, { method: "POST", credentials: "same-origin", redirect: "manual", signal: controller?.signal });
+    // The real route answers with a redirect, which a manual fetch shows as an opaque redirect (not an error). A resolved
+    // fetch with an HTTP error status (4xx, 5xx) is no confirmation: the session may still be open at the server.
+    answered = response.type === "opaqueredirect" || (response.status >= 200 && response.status < 400);
   } catch {
     answered = false;
   } finally {

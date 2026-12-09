@@ -273,50 +273,88 @@ const REFUSED = { status: 409, contentType: 'application/json', body: JSON.strin
 const EXPIRED = { status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'expired' }) };
 
 for (const [label, firstPath, firstMethod, answer] of [['a profile answer 401', '**/api/profile', 'GET', EXPIRED], ['a refused account', '**/api/account', 'POST', REFUSED]] as const) {
-  test(`a rejected session (${label}): a fast sign out opens the sign in view; a sign out that never answers does too, after its own limit, without claiming a sign out`, { skip }, async () => {
-    const { context, saved } = await registered(label === 'a refused account' ? 'StartR6' : 'StartR5', 'Start R5');
-    const route = (fast: boolean) => async (page: Page) => {
+  test(`a rejected session (${label}): a sign out that is answered with success or the real redirect is confirmed; an HTTP error, a rejection or no answer is not; the login stays available and the gate closed`, { skip }, async () => {
+    const user = label === 'a refused account' ? 'StartR6' : 'StartR5';
+    const { context, saved: first } = await registered(user, 'Start R5');
+    let saved = first; // the baseline moves on once the player's own game ran again (after the sign in below)
+    type Mode = 'ok' | 'http500' | 'http403' | 'reject' | 'hang' | 'real';
+    const setup = async (page: Page, mode: Mode) => {
       await page.route(firstPath, (r) => r.request().method() === firstMethod ? r.fulfill(answer) : r.continue());
-      await page.route(`**${SIGNOUT}`, (r) => fast ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : undefined); // undefined: never answered
+      await page.route(`**${SIGNOUT}`, (r) => {
+        if (mode === 'ok') return r.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+        if (mode === 'http500') return r.fulfill({ status: 500, contentType: 'text/plain', body: 'synthetic server error' });
+        if (mode === 'http403') return r.fulfill({ status: 403, contentType: 'text/plain', body: 'synthetic refusal' });
+        if (mode === 'reject') return r.abort('connectionreset');
+        if (mode === 'real') return r.continue();
+        return undefined; // never answered
+      });
     };
     const profileHits = label === 'a refused account' ? 0 : 1;
-    // Control: the sign out answers at once.
+    const guarded = async (page: Page, what: string) => {
+      assert.equal(await countOf(page, 'POST', SIGNOUT), 1, `${what}: one sign out request`);
+      assert.equal(await countOf(page, 'GET', '/api/save'), 0, `${what}: no save fetch for a rejected session`);
+      assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${what}: the gate stays closed`);
+      assert.deepEqual(content(await page.evaluate((key) => localStorage.getItem(key), SAVE)), content(saved), `${what}: the local save is unchanged`);
+    };
+    // Controls: a normal 200 and the real route (an observable opaque redirect that clears the cookies) are confirmed sign outs.
     const quick = await trackedPage(context, false);
-    await route(true)(quick);
+    await setup(quick, 'ok');
     await quick.goto(BASE, { waitUntil: 'domcontentloaded' });
     await LOGIN_TAB(quick).waitFor({ timeout: 15000 });
-    assert.equal(await countOf(quick, 'POST', SIGNOUT), 1, 'fast: one sign out request');
     assert.equal((await lastHit(quick, 'POST', SIGNOUT)).outcome, '200');
-    assert.doesNotMatch(await quick.locator('.account-card').innerText(), /nicht bestätigt/, 'fast: the sign out is not reported as unconfirmed');
-    assert.equal(await quick.getByRole('button', { name: 'Fussball anklicken' }).count(), 0);
+    assert.doesNotMatch(await quick.locator('.account-card').innerText(), /nicht bestätigt/, '200: not reported as unconfirmed');
+    await guarded(quick, '200');
     await quick.close();
+    // Fast HTTP errors and a rejected request: the existing notice appears at once (no waiting for the deadline), login stays available.
+    for (const [mode, outcome] of [['http500', '500'], ['http403', '403'], ['reject', 'error']] as const) {
+      const page = await trackedPage(context, false);
+      await setup(page, mode);
+      await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+      await LOGIN_TAB(page).waitFor({ timeout: 15000 });
+      assert.equal((await lastHit(page, 'POST', SIGNOUT)).outcome, outcome, `${mode}: the request itself failed with ${outcome}`);
+      assert.ok((await lastHit(page, 'POST', SIGNOUT)).t1! - (await lastHit(page, 'POST', SIGNOUT)).t0 < 5000, `${mode}: answered fast, not by the deadline`);
+      assert.match(await page.locator('.account-card').innerText(), /Abmeldung wurde nicht bestätigt/, `${mode}: the unconfirmed notice is shown`);
+      assert.doesNotMatch(await page.locator('.account-card').innerText(), /Du wurdest abgemeldet|erfolgreich abgemeldet|Abmeldung erfolgreich/, `${mode}: no success claim`);
+      assert.equal(await page.getByRole('textbox', { name: 'Benutzername' }).isEnabled(), true, `${mode}: the login form is available`);
+      await guarded(page, mode);
+      await page.close();
+    }
     // The sign out never answers.
     const slow = await trackedPage(context);
-    await route(false)(slow);
+    await setup(slow, 'hang');
     await slow.goto(BASE, { waitUntil: 'domcontentloaded' });
     await slow.waitForFunction((p) => (window as unknown as { __hits: Hit[] }).__hits.some((hit) => hit.method === 'POST' && hit.path === p && hit.outcome === 'pending'), SIGNOUT);
     const pending = await lastHit(slow, 'POST', SIGNOUT);
     assert.equal(await countOf(slow, 'GET', '/api/profile'), profileHits, 'the earlier request was a fast answer, not a wait');
-    assert.equal(await countOf(slow, 'GET', '/api/save'), 0, 'no save fetch for a rejected session');
     assert.equal(await LOGIN_TAB(slow).count(), 0, 'while the sign out is pending the page still waits');
-    assert.equal(await slow.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'the game stays closed');
     const elapsed = await stepUntil(slow, LOGIN_TAB(slow), pending, 11000);
     const ended = await lastHit(slow, 'POST', SIGNOUT);
     assert.equal(ended.outcome, 'abort', 'the sign out request itself was given up');
     assert.ok(ended.t1! - ended.t0 >= 7900 && ended.t1! - ended.t0 < 9000, `given up ${ended.t1! - ended.t0} ms after it started (limit 8000)`);
     assert.ok(elapsed >= 7900 && elapsed <= 10000, `the sign in view showed ${elapsed} ms after the sign out request started`);
-    const card = await slow.locator('.account-card').innerText();
-    assert.match(card, /Abmeldung wurde nicht bestätigt/, 'the page says the sign out was not confirmed');
-    assert.doesNotMatch(card, /Du wurdest abgemeldet|erfolgreich abgemeldet|Abmeldung erfolgreich/, 'no success claim');
-    assert.equal(await slow.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'the gate stays closed');
+    assert.match(await slow.locator('.account-card').innerText(), /Abmeldung wurde nicht bestätigt/);
     assert.equal(await slow.getByRole('textbox', { name: 'Benutzername' }).isEnabled(), true, 'the sign in form is reachable');
-    assert.deepEqual(content(await slow.evaluate((key) => localStorage.getItem(key), SAVE)), content(saved), 'the local save is unchanged');
+    await guarded(slow, 'timeout');
     // The way back works: once the answers are real again the same account signs in.
     await slow.unroute(firstPath); await slow.unroute(`**${SIGNOUT}`); await slow.clock.resume();
-    await slow.getByRole('textbox', { name: 'Benutzername' }).fill(label === 'a refused account' ? 'StartR6' : 'StartR5');
+    await slow.getByRole('textbox', { name: 'Benutzername' }).fill(user);
     await slow.getByLabel('Passwort', { exact: true }).fill('sicheres-passwort-9');
     await slow.getByRole('button', { name: 'Anmelden', exact: true }).last().click();
     await slow.getByRole('button', { name: 'Fussball anklicken' }).waitFor({ timeout: 30000 });
+    await slow.waitForTimeout(2500);
+    saved = (await slow.evaluate((key) => localStorage.getItem(key), SAVE))!;
+    await slow.close();
+    // The real sign out route (mock auth behind it): an opaque redirect, no notice, and the auth cookies are gone afterwards.
+    const real = await trackedPage(context, false);
+    const authCookies = (await context.cookies()).map((cookie) => cookie.name);
+    assert.ok(authCookies.length > 0, 'the signed in context holds cookies before the real sign out');
+    await setup(real, 'real');
+    await real.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await LOGIN_TAB(real).waitFor({ timeout: 15000 });
+    assert.equal((await lastHit(real, 'POST', SIGNOUT)).outcome, '0', 'a manual fetch of the real route is an opaque redirect (status 0), not an error');
+    assert.doesNotMatch(await real.locator('.account-card').innerText(), /nicht bestätigt/, 'real redirect: confirmed, no notice');
+    assert.deepEqual((await context.cookies()).filter((cookie) => cookie.name.includes('neon') || authCookies.includes(cookie.name)).map((cookie) => cookie.name), [], 'the auth cookies were removed by the real route');
+    await guarded(real, 'real redirect');
     await context.close();
   });
 }
