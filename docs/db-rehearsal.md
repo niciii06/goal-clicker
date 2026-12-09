@@ -74,6 +74,15 @@ Laptop und Handy spielen abwechselnd auf einem Konto bis Version 3 (300 Tore). D
 
 Nicolas: Die Live-Datenbank `goalclicker-live` bleibt unverändert, 0009 wird dort vorerst nicht angewendet. Im Repository liegen dafür die Werkzeuge der Baseline-Strategie: `scripts/db-rehearsal/baseline-drizzle-journal.sql` (nicht angewendet), `scripts/db-rehearsal/schema-drift.mts` (nur lesend) und `tests/db-rehearsal.test.ts` (nur gegen einen lokalen Server, 6/6 auf main mit Merge `b23d4c8`). Der Test läuft bewusst nicht in der CI, weil er `pg_dump`/`pg_restore` und das Recht zum Anlegen von Datenbanken braucht.
 
+## Feedback: Rechte der Laufzeitrolle (0011, 3.12.2026, Entwurf)
+
+Befund auf einem neuen lokalen Wegwerf Cluster: Nach 0010 hat `goal_clicker_app` keinerlei Recht auf `feedback_reports` (RLS an, keine Policy, keine Grants). Die Rolle sieht die Tabelle nicht, das Formular bliebe also aus, und ein Insert scheitert mit «permission denied». Zusätzlich braucht `insert … returning id` das Leserecht.
+
+* `drizzle/0011_feedback_reports_runtime_insert.sql` (vorbereitet, nicht angewendet, nicht im Journal): genau `INSERT` und eine Insert Policy für `goal_clicker_app`. Kein Lesen, Ändern oder Löschen, keine Rechte für andere Rollen. 0010 bleibt unverändert. Ohne Tabelle oder Rolle ändert die Datei nichts und meldet das. Rollback steht im Kopf.
+* Reihenfolge von Hand: `runtime-role.sql`, 0010, 0011, wie bisher zuerst auf einer Kopie und nur nach Freigabe.
+* `insertFeedback` erzeugt die ID im Server und verzichtet auf `RETURNING`. Die Antwort bleibt `{ id }` mit Status 201.
+* `tests/db-rehearsal.test.ts` meldet sich dafür als `goal_clicker_app` am lokalen Server an (ohne Passwort, nur lokal): Bereitschaft, ein gültiger Eintrag, abgelehnte ungültige Eingaben, kein Lesen, Ändern, Löschen oder Leeren, exakter Rollback, 0011 vor 0010 und auf einem Stand mit 0010 allein. 8/8 auf einem neuen Cluster.
+
 ## Was offen bleibt (nur der Besitzer kann es prüfen)
 
 * **Echter Neon Restore:** auf einem Testbranch Zeitpunkt merken, Testdaten ändern, Restore in einen **neuen** Branch auf den gemerkten Zeitpunkt, dann `scripts/migration/verify-accounts.mts` auf beiden Branches vergleichen. Notieren: Verlaufsfenster des Plans, Dauer, ob Rollen und Passwörter der Laufzeitrolle mitkommen.

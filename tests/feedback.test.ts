@@ -90,4 +90,17 @@ test('panel: hidden until the server offers the form; nothing is sent by mail ye
   assert.match(migration, /CREATE TABLE IF NOT EXISTS "feedback_reports"/);
   const journal = JSON.parse(await readFile(new URL('../drizzle/meta/_journal.json', import.meta.url), 'utf8')) as { entries: { tag: string }[] };
   assert.equal(journal.entries.some((entry) => entry.tag.startsWith('0010')), false, 'applied by hand, not by db:migrate');
+  // 0011 gives the runtime role INSERT and nothing else (behaviour on a real server: tests/db-rehearsal.test.ts).
+  const access = await readFile(new URL('../drizzle/0011_feedback_reports_runtime_insert.sql', import.meta.url), 'utf8');
+  const statements = access.split('\n').filter((line) => !line.trim().startsWith('--')).join('\n');
+  assert.match(access, /PREPARED, NOT APPLIED/);
+  assert.deepEqual(statements.match(/\bGRANT\b[^;]*;/gi), ['GRANT INSERT ON public.feedback_reports TO goal_clicker_app;'], 'one grant: INSERT for the runtime role');
+  assert.deepEqual(statements.match(/\bCREATE POLICY\b[^;]*;/gi), ['CREATE POLICY goal_clicker_app_insert ON public.feedback_reports FOR INSERT TO goal_clicker_app WITH CHECK (true);'], 'one policy: INSERT for the runtime role');
+  assert.doesNotMatch(statements, /\b(ALTER DEFAULT PRIVILEGES|ALTER POLICY|BYPASSRLS)\b/i);
+  assert.equal(journal.entries.some((entry) => entry.tag.startsWith('0011')), false, 'applied by hand, not by db:migrate');
+  // The id comes from the server code, not from RETURNING (which needs SELECT); the answer stays { id }.
+  const store = await readFile(new URL('../db/index.ts', import.meta.url), 'utf8');
+  const insert = store.slice(store.indexOf('async insertFeedback'), store.indexOf('async hitRateLimit'));
+  assert.match(insert, /crypto\.randomUUID\(\)/);
+  assert.doesNotMatch(insert, /returning/i);
 });
