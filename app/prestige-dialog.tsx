@@ -7,6 +7,7 @@ import { PRESTIGE_GOAL_BONUS_PER_LEVEL, getPrestigeKeepCandidates, getPrestigeRe
 import type { GameFeatures } from "./feature-data";
 import { formatNumber } from "./game/format";
 import { t } from "./i18n/runtime";
+import { formatPositions } from "./position-labels";
 import { UPGRADES } from "./game/upgrades";
 import { getCareerCard } from "./career-data";
 import { getTravelTime } from "./game/clock";
@@ -72,7 +73,7 @@ export function PrestigeDialog({ features, goals, upgradeLevels, busy, error, on
       {candidates.length ? <fieldset className="prestige-choices" aria-label={t("prestige.keepNormal")}>
         {shown.map((player) => <label key={player.id} className={keepId === player.id ? "selected" : ""}>
           <input type="radio" name="prestige-keep" value={player.id} checked={keepId === player.id} onChange={() => setKeepId(player.id)} />
-          <b>{ratingOf(player)}</b><span>{player.name}</span><small>{getStarXIPositions(player).join(" / ")}{statusOf(player.id).map((status) => <em key={status} className="prestige-status-chip">{status}</em>)}</small>
+          <b>{ratingOf(player)}</b><span>{player.name}</span><small>{formatPositions(getStarXIPositions(player))}{statusOf(player.id).map((status) => <em key={status} className="prestige-status-chip">{status}</em>)}</small>
         </label>)}
       </fieldset> : <p>{t("prestige.noNormal")}</p>}
       <HomeCityPicker value={homeCity} onChange={setHomeCity} name="prestige-home-city" legend={t("prestige.homeCityLegend")} />
