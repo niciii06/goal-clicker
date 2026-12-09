@@ -157,3 +157,77 @@ test('at default text size the theme picker stays a single row', { skip, timeout
     for (const row of rows) assert.equal(row.distinctTops, 1, 'all segments sit on one line');
   } finally { await context.close(); }
 });
+
+// ---- Keyboard use of the two radio groups (Appearance, Language): conventional radio behaviour, one roving tab stop. ----
+const THEME_GROUP = '.account-dialog #theme-picker-label + [role="radiogroup"]', LANGUAGE_GROUP = '.account-dialog #language-picker-label + [role="radiogroup"]';
+const state = (page: Page, group: string) => page.evaluate((selector) => {
+  const radios = [...document.querySelectorAll<HTMLElement>(`${selector} [role="radio"]`)];
+  return { names: radios.map((r) => (r.textContent ?? '').trim()), checked: radios.findIndex((r) => r.getAttribute('aria-checked') === 'true'), focused: radios.findIndex((r) => r === document.activeElement), tabStops: radios.map((r) => r.tabIndex), theme: document.documentElement.dataset.theme ?? 'system', lang: document.documentElement.lang };
+}, group);
+
+for (const [width, height] of SIZES) {
+  for (const factor of [1, 2]) {
+    for (const flow of ['guest', 'account'] as const) {
+      test(`${flow} dialog: arrow keys, Home, End and Space choose Appearance and Language, Escape returns focus (${width}x${height}, ${Math.round(factor * 100)} % text)`, { skip, timeout: 150000 }, async () => {
+        const { page, context } = await device(width, height);
+        try {
+          if (flow === 'guest') await enterGuest(page); else await register(page);
+          if (factor !== 1) await enlargeText(page, factor);
+          const opener = flow === 'guest' ? '.account-signin-button' : '.account-button';
+          await page.focus(opener); await page.keyboard.press('Enter');
+          await page.locator('.account-dialog').waitFor();
+          // Appearance
+          let s = await state(page, THEME_GROUP);
+          const n = s.names.length; assert.ok(n >= 3, `three appearance options (${s.names})`);
+          assert.deepEqual(s.tabStops.map((t) => t === 0), s.tabStops.map((_, i) => i === s.checked), 'only the chosen option is a tab stop');
+          await page.locator(`${THEME_GROUP} [role="radio"]`).nth(s.checked).focus();
+          const start = s.checked;
+          await page.keyboard.press('ArrowRight'); s = await state(page, THEME_GROUP);
+          assert.equal(s.checked, (start + 1) % n, 'ArrowRight chooses the next option'); assert.equal(s.focused, s.checked, 'focus follows the choice');
+          assert.equal(s.tabStops[s.checked], 0, 'the tab stop moved with the choice');
+          if (s.names[s.checked] !== 'Automatisch') assert.equal(s.theme, ({ Hell: 'light', Dunkel: 'dark' } as Record<string, string>)[s.names[s.checked]], 'the choice is applied');
+          await page.keyboard.press('ArrowLeft'); s = await state(page, THEME_GROUP); assert.equal(s.checked, start, 'ArrowLeft goes back');
+          await page.keyboard.press('ArrowUp'); s = await state(page, THEME_GROUP); assert.equal(s.checked, (start - 1 + n) % n, 'ArrowUp chooses the previous option (wraps at the start)');
+          await page.keyboard.press('End'); s = await state(page, THEME_GROUP); assert.equal(s.checked, n - 1, 'End chooses the last option');
+          await page.keyboard.press('ArrowDown'); s = await state(page, THEME_GROUP); assert.equal(s.checked, 0, 'ArrowDown wraps to the first option');
+          await page.keyboard.press('Home'); s = await state(page, THEME_GROUP); assert.equal(s.checked, 0, 'Home chooses the first option');
+          await page.keyboard.press('ArrowRight'); const second = (await state(page, THEME_GROUP)).checked;
+          await page.keyboard.press('Space'); s = await state(page, THEME_GROUP); assert.equal(s.checked, second, 'Space keeps the focused choice');
+          await page.keyboard.press('Home'); // leave the preference as found enough for the next steps (first option)
+          await page.keyboard.press('Tab'); assert.equal(await page.evaluate((g) => Boolean(document.activeElement?.closest(g)), THEME_GROUP), false, 'one Tab leaves the group');
+          // Language
+          await page.locator(`${LANGUAGE_GROUP} [role="radio"]`).nth((await state(page, LANGUAGE_GROUP)).checked).focus();
+          s = await state(page, LANGUAGE_GROUP);
+          assert.deepEqual(s.tabStops.map((t) => t === 0), s.tabStops.map((_, i) => i === s.checked), 'language: only the chosen option is a tab stop');
+          assert.equal(s.names[s.checked], 'Deutsch'); const de = s.checked, count = s.names.length;
+          await page.keyboard.press('ArrowRight'); s = await state(page, LANGUAGE_GROUP);
+          assert.equal(s.checked, (de + 1) % count, 'ArrowRight chooses the next language'); assert.equal(s.focused, s.checked, 'focus stays on the chosen language');
+          assert.equal(s.lang, ({ Deutsch: 'de', English: 'en', Français: 'fr', Español: 'es' } as Record<string, string>)[s.names[s.checked]], 'the page language follows the choice');
+          if (s.names[s.checked] === 'English') {
+            assert.ok(await page.locator('.account-dialog').getByText('Appearance').count() >= 1, 'the dialog is translated');
+            await assertContained(page, `${flow} ${width}x${height} ${factor} English`);
+            for (const radio of await page.locator('.account-dialog [role="radio"]').all()) { await radio.scrollIntoViewIfNeeded(); assert.ok(await radio.isVisible(), 'every option is visible'); }
+          }
+          await page.keyboard.press('Home'); s = await state(page, LANGUAGE_GROUP); assert.equal(s.names[s.checked], 'Deutsch', 'Home returns to German'); assert.equal(s.lang, 'de');
+          await page.keyboard.press('Escape');
+          assert.equal(await page.locator('.account-dialog').count(), 0, 'Escape closes the dialog');
+          assert.equal(await page.evaluate((o) => document.activeElement?.matches(o) ?? false, opener), true, 'focus returns to the opener');
+        } finally { await context.close(); }
+      });
+    }
+  }
+}
+
+test('touch: a tap chooses Appearance and Language as before (guest, 320x568, 200 % text)', { skip, timeout: 120000 }, async () => {
+  const context = await browser.newContext({ viewport: { width: 320, height: 568 }, locale: 'de-CH', hasTouch: true });
+  const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
+  try {
+    await enterGuest(page); await enlargeText(page, 2);
+    await page.focus('.account-signin-button'); await page.keyboard.press('Enter'); await page.locator('.account-dialog').waitFor();
+    const dark = page.locator(THEME_GROUP).getByRole('radio', { name: 'Dunkel' }); await dark.scrollIntoViewIfNeeded(); await dark.tap();
+    assert.equal(await dark.getAttribute('aria-checked'), 'true'); assert.equal((await state(page, THEME_GROUP)).theme, 'dark');
+    const en = page.locator(LANGUAGE_GROUP).getByRole('radio', { name: 'English' }); await en.scrollIntoViewIfNeeded(); await en.tap();
+    assert.equal(await en.getAttribute('aria-checked'), 'true'); assert.equal((await state(page, LANGUAGE_GROUP)).lang, 'en');
+    await page.locator(LANGUAGE_GROUP).getByRole('radio', { name: 'Deutsch' }).tap();
+  } finally { await context.close(); }
+});

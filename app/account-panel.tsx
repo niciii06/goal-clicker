@@ -1,6 +1,7 @@
 "use client";
 // The signed in account in the game: the account button in the header with the profile settings, the link
 // between account and player ID, and the save file export/import in the club tab.
+import { handleRadioKeys } from "./radio-keys";
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import type { FormEvent } from "react";
@@ -236,8 +237,8 @@ function ThemePicker() {
   const [theme, setTheme] = useState<ThemePreference>(readThemePreference);
   return <div className="theme-picker">
     <span id="theme-picker-label">{t("settings.appearance")}</span>
-    <div role="radiogroup" aria-labelledby="theme-picker-label">
-      {THEME_OPTIONS.map((option) => <button key={option.value} type="button" role="radio" aria-checked={theme === option.value} className={theme === option.value ? "active" : ""} onClick={() => { setThemePreference(option.value); setTheme(option.value); }}>{t(`theme.${option.value}` as MessageKey)}</button>)}
+    <div role="radiogroup" aria-labelledby="theme-picker-label" onKeyDown={handleRadioKeys}>
+      {THEME_OPTIONS.map((option) => <button key={option.value} type="button" role="radio" aria-checked={theme === option.value} tabIndex={theme === option.value ? 0 : -1} className={theme === option.value ? "active" : ""} onClick={() => { setThemePreference(option.value); setTheme(option.value); }}>{t(`theme.${option.value}` as MessageKey)}</button>)}
     </div>
   </div>;
 }

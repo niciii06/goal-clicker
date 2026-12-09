@@ -21,7 +21,7 @@ export function useDialogFocus(open: boolean, dialogRef: RefObject<HTMLElement |
   useEffect(() => {
     if (!open) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const focusable = () => [...(dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex='-1'])") ?? [])].filter((element) => element.offsetParent !== null);
+    const focusable = () => [...(dialogRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), summary, [tabindex]:not([tabindex='-1'])") ?? [])].filter((element) => element.offsetParent !== null && element.tabIndex >= 0); // options of a radio group with a roving tab stop are not Tab stops
     const start = initialRef.current?.current;
     // preventScroll: a scrolling dialog keeps its top (kicker and heading) in view.
     if (start && dialogRef.current?.contains(start)) start.focus({ preventScroll: true });
