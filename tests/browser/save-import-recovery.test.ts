@@ -97,9 +97,9 @@ test('1: B (on screen, not stored) survives an import without any file download 
     assert.equal(copy.owner, null, 'a guest copy');
     assert.equal(JSON.parse(copy.keys[SAVE_KEY]).clicks, 300 + 12, 'the copy is B (300 + 12 clicks), not the stored A');
     assert.equal(copy.keys[ALBUM_MILESTONES_STORAGE_KEY], companionsA[ALBUM_MILESTONES_STORAGE_KEY]); assert.equal(copy.keys[LAYOUT_STORAGE_KEY], companionsA[LAYOUT_STORAGE_KEY]);
-    // The rotating backup is A (or older), no proof for B.
-    const backup = await page.evaluate(() => JSON.parse(localStorage.getItem('goalClickerSiteSaveBackupV3') ?? 'null') as { clicks: number } | null);
-    assert.ok(!backup || backup.clicks <= 300, 'the local backup does not contain B');
+    // The ordinary rotating backup is deliberately not asserted: autosave may legitimately put B there before the
+    // injected write failure is lifted. The recovery guarantee rests on the dedicated copy above, and the rotating
+    // backup is checked deterministically in tests/save-import-recovery.test.ts (A is not mistaken for B).
     // Restore B after the reload.
     await clubTab(page);
     await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();

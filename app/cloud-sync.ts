@@ -106,6 +106,14 @@ export function readLocalSaveKeys(): CloudSaveKeys {
   return keys;
 }
 
+function holdsOwnImportRecovery(userId: string): boolean {
+  if (!userId || readCloudMetaOwner() !== userId) return false;
+  try {
+    const record = JSON.parse(localStorage.getItem(IMPORT_RECOVERY_STORAGE_KEY) ?? "null") as { version?: unknown; owner?: unknown } | null;
+    return record?.version === 1 && record.owner === userId;
+  } catch { return false; }
+}
+
 /**
  * Replaces this browser's save with the cloud save. Backups and old save versions go too, otherwise the
  * game would pick an older local backup that looks more advanced.
@@ -114,7 +122,10 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   // A cloud answer without a game (a missing or broken row) must never wipe the game in this browser.
   const incoming = cleanCloudSaveKeys(save.keys);
   if (!incoming) throw new Error("Der Cloud Spielstand ist leer und wird nicht geladen.");
-  const keys = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+  // The verified screen copy of an import survives only for the very same account: the account metadata that was
+  // there before this call and the copy itself both name this authenticated owner. Guest or foreign copies go.
+  const keepImportCopy = holdsOwnImportRecovery(userId);
+  const keys = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...(keepImportCopy ? [] : [IMPORT_RECOVERY_STORAGE_KEY]), ...LEGACY_STORAGE_KEYS];
   const previous = keys.flatMap((key) => { const value = localStorage.getItem(key); return value === null ? [] : [[key, value] as const]; });
   try {
     for (const key of keys) localStorage.removeItem(key);

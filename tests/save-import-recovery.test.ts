@@ -95,6 +95,67 @@ test('1: another account or a guest does not see the copy; sign out and cloud lo
   assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'a cloud save of an account replaces everything of the previous owner');
 });
 
+// ---- same-owner cloud reload keeps the verified screen copy ---------------------------------------------------------------
+
+const cloudV4 = (n: number) => ({ version: 4, updatedAt: null, active: true, keys: { [STORAGE_KEY]: raw(game(n)) } });
+
+async function importThenCloud(metaOwner: string | null, copyOwner: string | null, cloudUser: string) {
+  reset({ [STORAGE_KEY]: raw(A), [SAVE_REVISION_KEY]: '8', ...companionA });
+  if (metaOwner) store.set(CLOUD_META_KEY, raw({ userId: metaOwner, version: 3, hash: 'h', played: false }));
+  assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: B, owner: copyOwner, extraKeys: [CLOUD_META_KEY], afterWrite: metaOwner ? markCloudMetaPlayed : undefined }).ok, true);
+  assert.ok(store.has(IMPORT_RECOVERY_STORAGE_KEY), 'the copy exists before the cloud load');
+  const { applyCloudSave } = await import('../app/cloud-sync.ts');
+  applyCloudSave(cloudUser, cloudV4(7));
+  return applyCloudSave;
+}
+
+test('same owner: a newer cloud save wins, but the verified copy B survives and can be restored', async () => {
+  await importThenCloud('user-1', 'user-1', 'user-1');
+  assert.equal(mainGoals(), 7, 'the cloud save won, selection rules unchanged');
+  assert.equal(readCloudMeta('user-1')!.version, 4);
+  const copy = readImportRecovery(localStorage, 'user-1');
+  assert.ok(copy, 'copy of B still offered to the same account');
+  assert.equal(restoreImportRecovery(localStorage, { currentGame: game(7), owner: 'user-1', extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed }).ok, true);
+  assert.equal(mainGoals(), 5000);
+});
+
+test('same owner control: another owner, missing metadata, a guest copy and a mismatched copy are all removed', async () => {
+  await importThenCloud('user-1', 'user-1', 'user-2');
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'other account signs in');
+  await importThenCloud(null, null, 'user-1');
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'no metadata: a guest copy never crosses into an account');
+  reset({ [STORAGE_KEY]: raw(A), [CLOUD_META_KEY]: raw({ userId: 'user-1', version: 3, hash: 'h', played: false }), [IMPORT_RECOVERY_STORAGE_KEY]: raw({ version: 1, savedAt: 1, owner: 'user-1', keys: { [STORAGE_KEY]: raw(B) } }) });
+  const { applyCloudSave } = await import('../app/cloud-sync.ts');
+  store.delete(CLOUD_META_KEY);
+  applyCloudSave('user-1', cloudV4(7));
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'copy with the right owner but no metadata is removed');
+  reset({ [STORAGE_KEY]: raw(A), [CLOUD_META_KEY]: raw({ userId: 'user-1', version: 3, hash: 'h', played: false }), [IMPORT_RECOVERY_STORAGE_KEY]: raw({ version: 1, savedAt: 1, owner: null, keys: { [STORAGE_KEY]: raw(B) } }) });
+  applyCloudSave('user-1', cloudV4(7));
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'guest copy beside account metadata is removed');
+  reset({ [STORAGE_KEY]: raw(A), [CLOUD_META_KEY]: raw({ userId: 'user-1', version: 3, hash: 'h', played: false }), [IMPORT_RECOVERY_STORAGE_KEY]: 'not json' });
+  applyCloudSave('user-1', cloudV4(7));
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false, 'unreadable copy is removed');
+});
+
+test('same owner: sign out and account deletion still forget the copy', async () => {
+  await importThenCloud('user-1', 'user-1', 'user-1');
+  assert.ok(store.has(IMPORT_RECOVERY_STORAGE_KEY));
+  const { clearLocalAccountData } = await import('../app/cloud-sync.ts');
+  clearLocalAccountData();
+  assert.equal(store.has(IMPORT_RECOVERY_STORAGE_KEY), false);
+});
+
+test('same owner: a cloud load that fails on storage puts the previous game and the copy back', async () => {
+  reset({ [STORAGE_KEY]: raw(A), [SAVE_REVISION_KEY]: '8', [CLOUD_META_KEY]: raw({ userId: 'user-1', version: 3, hash: 'h', played: false }), ...companionA });
+  assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: B, ...account }).ok, true);
+  const before = dump();
+  const { applyCloudSave } = await import('../app/cloud-sync.ts');
+  failWrite = (key, value) => key === STORAGE_KEY && value.includes('"totalGoals":7');
+  assert.throws(() => applyCloudSave('user-1', cloudV4(7)));
+  failWrite = null;
+  assert.equal(dump(), before, 'copy B and the imported game exactly as before');
+});
+
 // ---- 2: account: the replacement and its bookkeeping are one outcome ----------------------------------------------------------
 
 function accountSetup() {
