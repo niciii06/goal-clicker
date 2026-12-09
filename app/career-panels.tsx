@@ -2,6 +2,7 @@
 
 import { goalLabel } from './match-goals';
 import { archiveEventLabel } from './archive-events';
+import { chronicleTitleLabel } from './chronicle-title';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { getStarXIPlayer, getStarXIPositions, getUnavailableStarXIPlayerIds, STAR_POSITIONS, STAR_XI_PLAYERS, TOURNAMENTS, TRANSFER_UNHAPPY_PENALTY, transferUnhappyMatches } from './feature-data';
@@ -245,7 +246,7 @@ export function ClubChroniclePanel({ features }: { features: GameFeatures }) {
       </div>
     </section>
     <section className="career-section" aria-label={t("career.titles")}><div className="career-heading"><div><p className="eyebrow">{t("career.titlesDated")}</p><h4>{t("career.everyTrophy")}</h4></div><span className="feature-stat">{titles.length + undatedTitles.reduce((n, t) => n + t.count, 0)} {t("career.titlesCaps")}</span></div>
-      {titles.length ? <ol className="chronicle-titles">{[...titles].reverse().map((t) => <li key={t.id}><span aria-hidden="true">{t.kind === 'hall-of-fame' ? '🏛️' : t.kind === 'league' ? '🏆' : '🥇'}</span><strong>{t.label}</strong><small>{dateLabel(t.at)} · {runLabel(t.prestige)}</small></li>)}</ol> : <p className="career-empty">{t("career.firstTitle")}</p>}
+      {titles.length ? <ol className="chronicle-titles">{[...titles].reverse().map((t) => <li key={t.id}><span aria-hidden="true">{t.kind === 'hall-of-fame' ? '🏛️' : t.kind === 'league' ? '🏆' : '🥇'}</span><strong>{chronicleTitleLabel(t)}</strong><small>{dateLabel(t.at)} · {runLabel(t.prestige)}</small></li>)}</ol> : <p className="career-empty">{t("career.firstTitle")}</p>}
       {undatedTitles.length > 0 && <p className="career-note">{t("career.undatedWins")} {undatedTitles.map((t) => `${t.count}× ${t.label}`).join(', ')}.</p>}
     </section>
     <section className="career-section" aria-label={t("career.seasonArchive")}><div className="career-heading"><div><p className="eyebrow">{t("career.seasonArchiveCaps")}</p><h4>{t("career.everySeason")}</h4></div><span className="feature-stat">{seasons.length} {t("career.seasonsCaps")}</span></div>
