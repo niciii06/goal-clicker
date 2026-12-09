@@ -992,7 +992,7 @@ button { font: inherit; }
 @media (max-width: 600px) { .career-section { padding: 14px; } .career-heading h3, .career-heading h4 { font-size: 18px; } .career-heading select { width: 100%; } .career-album-rewards { grid-template-columns: 1fr; } .career-album-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; } .career-album-card { padding: 12px; } .career-rival-list article { flex-direction: column; gap: 8px; } .career-rival-record { text-align: left; } .career-rating-row em { display: block; margin: 4px 0 0; } .career-form-list > button { flex-wrap: wrap; } }
 .star-pack-card.scrap { background: color-mix(in srgb, #c37c22 14%, var(--surface-raised)); border-color: color-mix(in srgb, var(--text) 43%, var(--surface-raised)); }
 .star-pack-card.scrap .star-pack-icon { color: color-mix(in srgb, var(--text) 66%, var(--surface-raised)); filter: grayscale(1); }
-.card-notification{top:155px}
+.card-notification{top:155px;pointer-events:none}
 .match-archive{padding:16px}
 .inline-gazette{margin:12px 0;border:1px solid color-mix(in srgb, var(--surface-raised) 9%, transparent);border-radius:12px;padding:12px}
 .inline-gazette h2{font-size:20px}
