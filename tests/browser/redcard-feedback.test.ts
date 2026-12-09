@@ -95,6 +95,10 @@ async function frozen(width: number, height: number, theme: 'light' | 'dark', ex
     try { if (sessionStorage.getItem('redcard-seeded')) return; sessionStorage.setItem('redcard-seeded', '1'); localStorage.clear(); localStorage.setItem(key, value); localStorage.setItem(seenKey, seen); localStorage.setItem('goalClickerTutorialV1', JSON.stringify({ version: 1, status: 'done' })); } catch { /* blocked */ }
   }, [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, clicks: 12345, seasons: 14, achievements: ACHIEVEMENTS.map((a) => a.id), features: normalizeGameFeatures(features), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id] as const);
   await page.clock.install();
+  // Live region proof (W3C ARIA22): the node that later carries the red card is inserted into the page, and its text at that moment and every later text change are recorded.
+  await page.addInitScript(`(() => { window.__announce = { mountedTexts: [], texts: [] };
+    const find = (node) => node && node.nodeType === 1 ? (node.getAttribute('data-announce') === 'red-card' ? node : node.querySelector('[data-announce="red-card"]')) : null;
+    for (const name of ['appendChild', 'insertBefore']) { const real = Node.prototype[name]; Node.prototype[name] = function (child, ...rest) { const live = find(child); if (live && !live.__watched) { live.__watched = true; window.__announce.mountedTexts.push(live.textContent); window.__announce.node = live; new MutationObserver(() => window.__announce.texts.push(live.textContent)).observe(live, { childList: true, characterData: true, subtree: true }); } return real.call(this, child, ...rest); }; } })();`);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'domcontentloaded' });
   await page.locator('.gc-halftime-actions .primary').waitFor({ state: 'visible', timeout: 30000 });
   await page.clock.pauseAt(Date.now() + 2000);
@@ -228,3 +232,21 @@ for (const [label, width, height, theme, zoom] of MATRIX) {
     } finally { await context.close(); }
   });
 }
+
+test('live region (ARIA22): the same node that was mounted empty receives the red card text once; no second status, no populated status mounted', async () => {
+  const { context, page } = await frozen(390, 844, 'light', 0);
+  try {
+    await untilFeedback(page);
+    const first = await page.evaluate(() => { const a = (window as unknown as { __announce: { mountedTexts: string[]; texts: string[]; node: Element } }).__announce; const live = document.querySelector('[data-announce="red-card"]'); return { mounts: a.mountedTexts, same: a.node === live, text: live?.textContent ?? null, attrs: [live?.getAttribute('role'), live?.getAttribute('aria-live'), live?.getAttribute('aria-atomic')], count: document.querySelectorAll('[data-announce="red-card"]').length, hidden: live ? getComputedStyle(live).position === 'absolute' && live.getBoundingClientRect().width <= 1 : false, others: [...document.querySelectorAll('[role="status"]')].filter((e) => e !== live && /Notbremse/.test(e.textContent ?? '')).length }; });
+    assert.deepEqual(first.mounts, [''], 'the node was inserted empty, once, and was never re-created');
+    assert.equal(first.same, true, 'the node in the page is the one that was mounted empty'); assert.equal(first.count, 1, 'exactly one red card live region');
+    assert.match(first.text ?? '', /38′ · .* Notbremse.*/, 'the same node now carries the full message');
+    assert.deepEqual(first.attrs, ['status', 'polite', 'true']); assert.equal(first.hidden, true, 'visually hidden');
+    assert.equal(first.others, 0, 'no second status says the same thing (no double announcement)');
+    // After the announcement time the text is cleared on the same node, nothing is mounted again.
+    for (let i = 0; i < 40; i++) await page.clock.runFor(250);
+    const after = await page.evaluate(() => { const a = (window as unknown as { __announce: { mountedTexts: string[]; texts: string[]; node: Element } }).__announce; return { mounts: a.mountedTexts.length, texts: a.texts, same: a.node === document.querySelector('[data-announce="red-card"]') }; });
+    assert.equal(after.mounts, 1); assert.equal(after.same, true);
+    assert.equal(after.texts.filter(Boolean).length, 1, `the message was set exactly once (${JSON.stringify(after.texts)})`); assert.equal(after.texts.at(-1), '', 'and cleared again');
+  } finally { await context.close(); }
+});
