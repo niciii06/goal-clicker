@@ -141,6 +141,7 @@ export const de = {
   "gate.guestMoves": "Dein Gast Spielstand kommt in dein Konto. Hat dein Konto schon einen Spielstand, wählst du nach der Anmeldung, welcher weitergespielt wird.",
   "gate.checking": "Anmeldung wird geprüft …",
   "gate.checkingSlow": "Das dauert länger als üblich. Wir versuchen es weiter.",
+  "gate.signOutUnconfirmed": "Die Abmeldung wurde nicht bestätigt. Melde dich erneut an oder versuche es später nochmal.",
   "gate.loadingGame": "Spiel wird geladen …",
   "gate.newVersion": "Neue Version verfügbar",
   "gate.reload": "Neu laden",

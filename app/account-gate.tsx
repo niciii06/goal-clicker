@@ -115,6 +115,15 @@ async function readJson<T>(response: Response) {
 const START_REQUEST_TIMEOUT_MS = 20_000;
 /** The cloud save can be large; it gets longer before the retry view takes over. */
 const START_SAVE_TIMEOUT_MS = 45_000;
+/** A rejected session waits for its sign out only this long; the sign in view opens either way, never as a claimed sign out. */
+const START_SIGNOUT_TIMEOUT_MS = 8_000;
+/** The profile document, or the explicit null of a new account. Anything else (false, {}, a text) is a failed check. */
+function isProfileAnswer(value: unknown): value is PublicProfile | null {
+  if (value === null) return true;
+  if (typeof value !== "object" || Array.isArray(value)) return false;
+  const profile = value as Record<string, unknown>;
+  return typeof profile.username === "string" && profile.username.length > 0 && typeof profile.displayName === "string" && profile.displayName.length > 0;
+}
 async function startRequest<T>(url: string, init: RequestInit = {}) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), START_REQUEST_TIMEOUT_MS);
@@ -215,8 +224,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       }
       if (response.status === 410) { setPhase({ name: "deletion", message: body.error ?? "Dein Konto wird gerade gelöscht." }); return; }
       if (body.errorCode && REFUSED_LOGINS.has(body.errorCode)) {
-        await signOutOfAuth();
-        setPhase({ name: "signed-out", message: body.error });
+        const ended = await signOutOfAuth(START_SIGNOUT_TIMEOUT_MS);
+        setPhase({ name: "signed-out", message: ended ? body.error : `${body.error ?? ""} ${t("gate.signOutUnconfirmed")}`.trim() });
         return;
       }
       if (!response.ok || !body.accountId) throw new Error(body.error);
@@ -234,13 +243,13 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     try {
       const { response, body: profileBody } = await startRequest<{ profile: PublicProfile | null }>("/api/profile");
       if (response.status === 401) {
-        await signOutOfAuth();
-        setPhase({ name: "signed-out", message: "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an." });
+        const ended = await signOutOfAuth(START_SIGNOUT_TIMEOUT_MS);
+        setPhase({ name: "signed-out", message: ended ? "Deine Anmeldung ist abgelaufen. Bitte melde dich erneut an." : `Deine Anmeldung ist abgelaufen. ${t("gate.signOutUnconfirmed")}` });
         return;
       }
       // An answer that is not the profile document (a maintenance page, a broken proxy) is a failed check: only the
       // server's own "profile: null" means a new account without a profile.
-      if (!response.ok || !("profile" in profileBody)) throw new Error(profileBody.error);
+      if (!response.ok || !isProfileAnswer((profileBody as { profile?: unknown }).profile) || !("profile" in profileBody)) throw new Error(profileBody.error);
       profile = profileBody.profile;
     } catch {
       const cached = readProfileCache();

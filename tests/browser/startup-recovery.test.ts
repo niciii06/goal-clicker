@@ -79,30 +79,90 @@ const retryView = (page: Page) => page.getByRole('button', { name: 'Erneut versu
 /** Runs the page's timers forward in steps so a 20 to 45 second timeout passes in a moment. */
 async function pass(page: Page, ms: number) { for (let done = 0; done < ms; done += 1000) { await page.clock.runFor(Math.min(1000, ms - done)); await page.waitForTimeout(120); } }
 
-test('a signed in player: account, profile and save checks that never answer end in the retry view, the game never opens by itself', { skip }, async () => {
+// ---- measurement helpers: every request of the page is counted with method, path, start, end and outcome (no headers, cookies or bodies) ----
+type Hit = { method: string; path: string; t0: number; t1: number | null; outcome: string };
+const TRACK = `(() => { const real = window.fetch.bind(window); window.__hits = [];
+  window.fetch = (input, init) => { const url = new URL(typeof input === 'string' ? input : input instanceof Request ? input.url : String(input), location.href);
+    const method = String((init && init.method) || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+    const hit = { method, path: url.pathname, t0: Date.now(), t1: null, outcome: 'pending' }; window.__hits.push(hit);
+    return real(input, init).then((r) => { hit.t1 = Date.now(); hit.outcome = String(r.status); return r; }, (e) => { hit.t1 = Date.now(); hit.outcome = e && e.name === 'AbortError' ? 'abort' : 'error'; throw e; }); }; })();`;
+const hitsOf = (page: Page) => page.evaluate(() => (window as unknown as { __hits: Hit[] }).__hits);
+const countOf = async (page: Page, method: string, path: string) => (await hitsOf(page)).filter((hit) => hit.method === method && hit.path === path).length;
+const lastHit = async (page: Page, method: string, path: string) => (await hitsOf(page)).filter((hit) => hit.method === method && hit.path === path).at(-1)!;
+const fakeNow = (page: Page) => page.evaluate(() => Date.now());
+/** A signed in page with fake timers and the request counter; the running game of the registering page is closed first. */
+async function trackedPage(context: BrowserContext, fakeClock = true) {
+  const page = await context.newPage();
+  await page.addInitScript('globalThis.__name = (fn) => fn;');
+  page.on('pageerror', (error) => problems.push(error.message));
+  if (fakeClock) await page.clock.install();
+  await page.addInitScript(TRACK);
+  return page;
+}
+/** Runs the fake clock in one second steps until the target shows; returns how long (fake time) after the given request started. */
+async function stepUntil(page: Page, target: ReturnType<Page['locator']>, since: Hit, limitMs: number) {
+  for (let done = 0; done < limitMs; done += 1000) {
+    await page.clock.runFor(1000); await page.waitForTimeout(120);
+    if (await target.count()) return (await fakeNow(page)) - since.t0;
+  }
+  throw new Error(`the view did not show within ${limitMs} ms of fake time`);
+}
+const CHAIN = [['POST', '/api/account'], ['GET', '/api/profile'], ['GET', '/api/save']] as const;
+async function registered(username: string, displayName: string) {
   const { page, context } = await device(PHONE, 'light');
-  await register(page, 'StartR1', 'Start R1');
-  await page.waitForTimeout(3000);
-  const savedBefore = await page.evaluate((key) => localStorage.getItem(key), SAVE);
-  assert.ok(savedBefore, 'the player has a local save');
+  await register(page, username, displayName);
+  await page.getByRole('button', { name: 'Fussball anklicken' }).click();
+  await page.waitForTimeout(3500);
+  const saved = await page.evaluate((key) => localStorage.getItem(key), SAVE);
+  assert.ok(saved, 'the player has a local save');
   await page.close(); // the running game would keep saving; the start under test must be the only writer
-  for (const [label, pattern, method] of [['account', '**/api/account', 'POST'], ['profile', '**/api/profile', 'GET'], ['save', '**/api/save', 'GET']] as const) {
-    const fresh = await context.newPage();
-    await fresh.addInitScript('globalThis.__name = (fn) => fn;');
-    await fresh.clock.install();
-    await fresh.route(pattern, (route) => { if (route.request().method() === method) return; return route.continue(); });
+  return { context, saved: saved! };
+}
+const LOGIN_TAB = (page: Page) => page.getByRole('tab', { name: 'Konto erstellen' });
+
+test('each stalled start request ends in the retry view after ITS OWN time limit, measured from that request; retry hits it again, the local save never changes', { skip }, async () => {
+  const { context, saved: first } = await registered('StartR1', 'Start R1');
+  let saved = first; // the baseline of the next case: a case that ends in an open game lets that game save once more
+  for (const [k, label, limit] of [[0, 'account', 20000], [1, 'profile', 20000], [2, 'save', 45000]] as const) {
+    const [method, path] = CHAIN[k];
+    const fresh = await trackedPage(context);
+    const pattern = `**${path}`;
+    await fresh.route(pattern, (route) => route.request().method() === method ? undefined : route.continue()); // this method never answers, the rest does
     await fresh.goto(BASE, { waitUntil: 'domcontentloaded' });
     await fresh.waitForSelector('.account-boot-ball');
-    await pass(fresh, 10000);
-    assert.match(await fresh.locator('.account-boot-status').innerText(), /dauert länger/, `${label}: after a few seconds the page says it is slow`);
-    assert.equal(await fresh.locator('.account-boot-status').evaluate((el) => el.getAttribute('role') === 'status' && el.closest('[aria-busy="true"]') === null), true, `${label}: the status is a polite live region without a busy ancestor`);
-    assert.equal(await fresh.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${label}: the game is not open`);
-    await pass(fresh, 50000);
-    await retryView(fresh).waitFor({ timeout: 5000 });
-    assert.equal(await fresh.getByRole('heading', { name: 'Keine Verbindung' }).count(), 1, `${label}: the no connection view`);
-    assert.equal(await fresh.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${label}: still no game before the player decides`);
-    // The player's save is untouched by the failed start.
-    assert.deepEqual(content(await fresh.evaluate((key) => localStorage.getItem(key), SAVE)), content(savedBefore), `${label}: the local save is unchanged`);
+    // Attempts 1 and 2 stall (the route still hangs), attempt 3 is answered.
+    for (const attempt of [1, 2]) {
+      await fresh.waitForFunction(([m, p, n]) => (window as unknown as { __hits: Hit[] }).__hits.filter((hit) => hit.method === m && hit.path === p).length === n, [method, path, attempt] as const);
+      const stalled = await lastHit(fresh, method, path);
+      assert.equal(stalled.outcome, 'pending', `${label} attempt ${attempt}: the stalled request is in flight`);
+      if (attempt === 1) {
+        const status = fresh.locator('.account-boot-status');
+        await pass(fresh, 9000);
+        assert.match(await status.innerText(), /dauert länger/, `${label}: the page says it is slow`);
+        assert.equal(await status.evaluate((el) => el.getAttribute('role') === 'status' && el.closest('[aria-busy="true"]') === null), true, `${label}: polite live region without a busy ancestor`);
+      }
+      const elapsed = await stepUntil(fresh, retryView(fresh), stalled, limit + 3000);
+      const ended = await lastHit(fresh, method, path);
+      assert.equal(ended.outcome, 'abort', `${label} attempt ${attempt}: this very request was aborted`);
+      assert.ok(ended.t1! - ended.t0 >= limit - 100 && ended.t1! - ended.t0 < limit + 1000, `${label} attempt ${attempt}: aborted ${ended.t1! - ended.t0} ms after it started (limit ${limit})`);
+      assert.ok(elapsed >= limit - 100 && elapsed <= limit + 2000, `${label} attempt ${attempt}: the retry view showed ${elapsed} ms after that request started (limit ${limit})`);
+      assert.equal(await fresh.getByRole('heading', { name: 'Keine Verbindung' }).count(), 1);
+      assert.equal(await fresh.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${label}: the game never opens by itself`);
+      // Hit counts per method and path: everything before the stalled request was reached each time, nothing behind it.
+      for (const [i, [m, p]] of CHAIN.entries()) assert.equal(await countOf(fresh, m, p), i <= k ? attempt : 0, `${label} attempt ${attempt}: ${m} ${p} hit count`);
+      for (const hit of (await hitsOf(fresh)).filter((h) => !(h.method === method && h.path === path))) assert.ok(/^2/.test(hit.outcome), `${label}: earlier requests answered (${hit.method} ${hit.path} ${hit.outcome})`);
+      assert.deepEqual(content(await fresh.evaluate((key) => localStorage.getItem(key), SAVE)), content(saved), `${label} attempt ${attempt}: the local save is unchanged`);
+      if (attempt === 2) { await fresh.unroute(pattern); await fresh.clock.resume(); }
+      await retryView(fresh).click();
+      // The retry reaches the very same method and path again: a new request, not just a changed view.
+      await fresh.waitForFunction(([m, p, n]) => (window as unknown as { __hits: Hit[] }).__hits.filter((hit) => hit.method === m && hit.path === p).length === n, [method, path, attempt + 1] as const);
+    }
+    await fresh.getByRole('button', { name: 'Fussball anklicken' }).waitFor({ timeout: 30000 });
+    assert.equal((await lastHit(fresh, method, path)).outcome, '200', `${label}: the third request was answered and the game opened`);
+    assert.ok(await countOf(fresh, method, path) >= 3);
+    assert.ok(await fresh.evaluate(([key, before]) => JSON.parse(localStorage.getItem(key)!).clicks >= (before as number), [SAVE, JSON.parse(saved).clicks as number] as const), `${label}: the save did not go back`);
+    await fresh.waitForTimeout(2500);
+    saved = (await fresh.evaluate((key) => localStorage.getItem(key), SAVE))!;
     await fresh.close();
   }
   await context.close();
@@ -155,5 +215,123 @@ test('an invalid but successful profile answer is a failed check, not the user n
   await fresh.goto(BASE, { waitUntil: 'domcontentloaded' });
   await retryView(fresh).waitFor({ timeout: 15000 });
   assert.equal(await fresh.getByLabel('Benutzername').count(), 0, 'no user name form for an existing account');
+  await context.close();
+});
+
+const PROFILE_CACHE = 'goalClickerProfileCacheV1';
+const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+
+test('syntactically valid but invalid profile answers (false, {}) are a failed check: no profile creation, no cache or save write, no save fetch; null and a valid profile are the controls', { skip }, async () => {
+  const { context, saved } = await registered('StartR4', 'Start R4');
+  const seeded = await context.newPage();
+  await seeded.goto(BASE, { waitUntil: 'domcontentloaded' });
+  await seeded.evaluate((key) => localStorage.removeItem(key), PROFILE_CACHE); // so that a cache write by the start would be visible
+  await seeded.close();
+  const run = async (answer: unknown | 'real') => {
+    const page = await trackedPage(context, false);
+    await page.route('**/api/profile', (route) => route.request().method() === 'GET' && answer !== 'real' ? route.fulfill(json({ profile: answer })) : route.continue());
+    await page.goto(BASE, { waitUntil: 'domcontentloaded' });
+    return page;
+  };
+  const untouched = async (page: Page, label: string) => {
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), PROFILE_CACHE), null, `${label}: the profile cache was not written`);
+    assert.deepEqual(content(await page.evaluate((key) => localStorage.getItem(key), SAVE)), content(saved), `${label}: the local save is unchanged`);
+    assert.equal(await countOf(page, 'POST', '/api/profile'), 0, `${label}: no profile was created`);
+    assert.equal(await countOf(page, 'GET', '/api/save'), 0, `${label}: the cloud save was not fetched`);
+  };
+  for (const [label, answer] of [['false', false], ['{}', {}]] as const) {
+    const page = await run(answer);
+    await retryView(page).waitFor({ timeout: 15000 });
+    assert.equal(await page.getByRole('heading', { name: 'Keine Verbindung' }).count(), 1, `${label}: the no connection view`);
+    assert.equal(await page.getByLabel('Benutzername').count(), 0, `${label}: no user name form`);
+    assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${label}: the game is closed`);
+    assert.equal(await countOf(page, 'GET', '/api/profile'), 1, `${label}: the profile was asked once`);
+    await untouched(page, label);
+    await retryView(page).click();
+    await page.waitForFunction(() => (window as unknown as { __hits: Hit[] }).__hits.filter((hit) => hit.path === '/api/profile' && hit.method === 'GET').length === 2);
+    await retryView(page).waitFor({ timeout: 15000 });
+    assert.equal(await countOf(page, 'GET', '/api/profile'), 2, `${label}: the retry asked again and failed again`);
+    await untouched(page, `${label} after retry`);
+    await page.close();
+  }
+  // Control 1: an explicit null is the server's word for a new account without a profile: the user name form, still no write.
+  const fresh = await run(null);
+  await fresh.getByLabel('Benutzername').waitFor({ timeout: 15000 });
+  assert.equal(await retryView(fresh).count(), 0, 'null: no retry view');
+  await untouched(fresh, 'null');
+  await fresh.close();
+  // Control 2: the real, valid profile opens the game, writes the cache and fetches the cloud save.
+  const real = await run('real');
+  await real.getByRole('button', { name: 'Fussball anklicken' }).waitFor({ timeout: 30000 });
+  assert.ok(await real.evaluate((key) => localStorage.getItem(key), PROFILE_CACHE), 'a valid profile fills the cache');
+  assert.ok(await countOf(real, 'GET', '/api/save') >= 1, 'a valid profile continues to the cloud save');
+  await context.close();
+});
+
+const SIGNOUT = '/auth/signout';
+const REFUSED = { status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'Dieses Konto ist schon verknüpft.', errorCode: 'ACCOUNT_ALREADY_CLAIMED' }) };
+const EXPIRED = { status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'expired' }) };
+
+for (const [label, firstPath, firstMethod, answer] of [['a profile answer 401', '**/api/profile', 'GET', EXPIRED], ['a refused account', '**/api/account', 'POST', REFUSED]] as const) {
+  test(`a rejected session (${label}): a fast sign out opens the sign in view; a sign out that never answers does too, after its own limit, without claiming a sign out`, { skip }, async () => {
+    const { context, saved } = await registered(label === 'a refused account' ? 'StartR6' : 'StartR5', 'Start R5');
+    const route = (fast: boolean) => async (page: Page) => {
+      await page.route(firstPath, (r) => r.request().method() === firstMethod ? r.fulfill(answer) : r.continue());
+      await page.route(`**${SIGNOUT}`, (r) => fast ? r.fulfill({ status: 200, contentType: 'application/json', body: '{}' }) : undefined); // undefined: never answered
+    };
+    const profileHits = label === 'a refused account' ? 0 : 1;
+    // Control: the sign out answers at once.
+    const quick = await trackedPage(context, false);
+    await route(true)(quick);
+    await quick.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await LOGIN_TAB(quick).waitFor({ timeout: 15000 });
+    assert.equal(await countOf(quick, 'POST', SIGNOUT), 1, 'fast: one sign out request');
+    assert.equal((await lastHit(quick, 'POST', SIGNOUT)).outcome, '200');
+    assert.doesNotMatch(await quick.locator('.account-card').innerText(), /nicht bestätigt/, 'fast: the sign out is not reported as unconfirmed');
+    assert.equal(await quick.getByRole('button', { name: 'Fussball anklicken' }).count(), 0);
+    await quick.close();
+    // The sign out never answers.
+    const slow = await trackedPage(context);
+    await route(false)(slow);
+    await slow.goto(BASE, { waitUntil: 'domcontentloaded' });
+    await slow.waitForFunction((p) => (window as unknown as { __hits: Hit[] }).__hits.some((hit) => hit.method === 'POST' && hit.path === p && hit.outcome === 'pending'), SIGNOUT);
+    const pending = await lastHit(slow, 'POST', SIGNOUT);
+    assert.equal(await countOf(slow, 'GET', '/api/profile'), profileHits, 'the earlier request was a fast answer, not a wait');
+    assert.equal(await countOf(slow, 'GET', '/api/save'), 0, 'no save fetch for a rejected session');
+    assert.equal(await LOGIN_TAB(slow).count(), 0, 'while the sign out is pending the page still waits');
+    assert.equal(await slow.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'the game stays closed');
+    const elapsed = await stepUntil(slow, LOGIN_TAB(slow), pending, 11000);
+    const ended = await lastHit(slow, 'POST', SIGNOUT);
+    assert.equal(ended.outcome, 'abort', 'the sign out request itself was given up');
+    assert.ok(ended.t1! - ended.t0 >= 7900 && ended.t1! - ended.t0 < 9000, `given up ${ended.t1! - ended.t0} ms after it started (limit 8000)`);
+    assert.ok(elapsed >= 7900 && elapsed <= 10000, `the sign in view showed ${elapsed} ms after the sign out request started`);
+    const card = await slow.locator('.account-card').innerText();
+    assert.match(card, /Abmeldung wurde nicht bestätigt/, 'the page says the sign out was not confirmed');
+    assert.doesNotMatch(card, /Du wurdest abgemeldet|erfolgreich abgemeldet|Abmeldung erfolgreich/, 'no success claim');
+    assert.equal(await slow.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'the gate stays closed');
+    assert.equal(await slow.getByRole('textbox', { name: 'Benutzername' }).isEnabled(), true, 'the sign in form is reachable');
+    assert.deepEqual(content(await slow.evaluate((key) => localStorage.getItem(key), SAVE)), content(saved), 'the local save is unchanged');
+    // The way back works: once the answers are real again the same account signs in.
+    await slow.unroute(firstPath); await slow.unroute(`**${SIGNOUT}`); await slow.clock.resume();
+    await slow.getByRole('textbox', { name: 'Benutzername' }).fill(label === 'a refused account' ? 'StartR6' : 'StartR5');
+    await slow.getByLabel('Passwort', { exact: true }).fill('sicheres-passwort-9');
+    await slow.getByRole('button', { name: 'Anmelden', exact: true }).last().click();
+    await slow.getByRole('button', { name: 'Fussball anklicken' }).waitFor({ timeout: 30000 });
+    await context.close();
+  });
+}
+
+test('before the app script runs there is no in-app limit: the static start page stays, no request is made, no retry view', { skip }, async () => {
+  const { context } = await device(PHONE, 'light');
+  const page = await context.newPage();
+  const api: string[] = [];
+  page.on('request', (request) => { if (new URL(request.url()).pathname.startsWith('/api/')) api.push(`${request.method()} ${new URL(request.url()).pathname}`); });
+  await page.route(/\/_next\/static\/.*\.js/, () => { /* the script never arrives */ });
+  await page.goto(BASE, { waitUntil: 'commit' });
+  await page.waitForSelector('.account-boot-ball');
+  await page.waitForTimeout(4000);
+  assert.deepEqual(api, [], 'no account, profile or save request without the app script');
+  assert.equal(await retryView(page).count(), 0, 'no retry view: the time limits start only after the script ran');
+  assert.match(await page.locator('.account-boot-status').innerText(), /Anmeldung wird geprüft|Spiel wird geladen/, 'the static page shows its server rendered status');
   await context.close();
 });

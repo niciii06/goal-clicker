@@ -140,6 +140,7 @@ export const en = {
   "gate.guestMoves": "Your guest save moves into your account. If your account already has a save, you choose after signing in which one continues.",
   "gate.checking": "Checking sign in …",
   "gate.checkingSlow": "This is taking longer than usual. We keep trying.",
+  "gate.signOutUnconfirmed": "The sign out was not confirmed. Sign in again or try again later.",
   "gate.loadingGame": "Loading the game …",
   "gate.newVersion": "New version available",
   "gate.reload": "Reload",
