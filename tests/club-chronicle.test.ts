@@ -300,3 +300,33 @@ test('chronicle titles: canonical trophy names in English, controls and German a
   assert.deepEqual(shownTitles(g), de);
   assert.equal(JSON.stringify([g.chronicle.titles, g.cup.trophies]), stored, 'the save is not changed');
 });
+
+// Record hall: a record decided on penalties stores its score as "6:6 (5:4 i.E.)" (scoreLabel). The most goals card shows the shootout
+// suffix in the current language (career.afterPenalties); ordinary scores, other formats, the other cards, German and the save stay as stored.
+const { recordChronicleMatch } = await import('../app/club-chronicle.ts');
+const { chronicleRecordScoreLabel } = await import('../app/chronicle-record-score.ts');
+const recordCards = (f: GameFeatures) => [...renderToStaticMarkup(React.createElement(ClubChroniclePanel, { features: f })).matchAll(/<article class="career-award"><span>[^<]*<\/span><strong>([^<]*)<\/strong>/g)].map((m) => m[1]);
+
+test('record hall: shootout suffix of the most goals record in English, ordinary scores, controls and German as stored', () => {
+  const f = club();
+  recordChronicleMatch(f, { mode: 'season', opponent: 'FC Rivalen', homeScore: 5, awayScore: 0, competition: 'Liga 14', at: START + 1000, prestige: 0, won: true, draw: false, derby: false });
+  recordChronicleMatch(f, { mode: 'tournament', opponent: 'SC Nebel', homeScore: 6, awayScore: 6, penaltyScore: '5:4', competition: 'Stadionpokal', at: START + 2000, prestige: 0, won: true, draw: true, derby: false });
+  const g = normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+  assert.equal(g.chronicle.records.mostGoals?.score, '6:6 (5:4 i.E.)', 'the producer writes the German suffix');
+  const stored = JSON.stringify(g.chronicle);
+  i18n.resetLocaleForTests();
+  const de = recordCards(g);
+  assert.deepEqual(de.slice(0, 2), ['5:0', '6 Tore (6:6 (5:4 i.E.))']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(recordCards(g).slice(0, 2), ['5:0', '6 goals (6:6 (5:4 pens))']);
+  const reloaded = normalizeGameFeatures(JSON.parse(JSON.stringify(g)));
+  assert.deepEqual(recordCards(reloaded), recordCards(g));
+  // Only the exact generated format: ordinary scores and every near match stay as stored.
+  for (const score of ['5:1', '6:6', '6:6 (5:4)', '6:6 (5:4 n.V.)', '6:6 (5:4 i.E.) ', ' 6:6 (5:4 i.E.)', '6:6 (5:4 i. E.)', '6:6 (5:4 i.E.) Rekord', '6:6 (5:4 iE)', 'Meister (5:4 i.E.)', '6:6 (5:4 I.E.)', 'i.E.'])
+    assert.equal(chronicleRecordScoreLabel(score), score, score);
+  assert.equal(chronicleRecordScoreLabel('12:11 (10:9 i.E.)'), '12:11 (10:9 pens)');
+  i18n.resetLocaleForTests();
+  assert.deepEqual(recordCards(g), de);
+  assert.equal(chronicleRecordScoreLabel('6:6 (5:4 i.E.)'), '6:6 (5:4 i.E.)');
+  assert.equal(JSON.stringify(g.chronicle), stored, 'the save is not changed');
+});

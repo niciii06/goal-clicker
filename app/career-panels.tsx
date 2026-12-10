@@ -3,6 +3,7 @@
 import { goalLabel } from './match-goals';
 import { archiveEventLabel } from './archive-events';
 import { chronicleTitleLabel, trophyNameLabel } from './chronicle-title';
+import { chronicleRecordScoreLabel } from './chronicle-record-score';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { getStarXIPlayer, getStarXIPositions, getUnavailableStarXIPlayerIds, STAR_POSITIONS, STAR_XI_PLAYERS, TOURNAMENTS, TRANSFER_UNHAPPY_PENALTY, transferUnhappyMatches } from './feature-data';
@@ -240,7 +241,7 @@ export function ClubChroniclePanel({ features }: { features: GameFeatures }) {
     <section className="career-section" aria-label={t("career.clubRecords")}><div className="career-heading"><div><p className="eyebrow">{t("career.recordHall")}</p><h4>{t("career.clubBests")}</h4></div></div>
       <div className="career-award-grid chronicle-records">
         <RecordCard label={t("career.biggestWin")} record={records.biggestWin} value={(r) => r.score} empty={t("career.firstWinMark")} />
-        <RecordCard label={t("career.mostGoalsMatch")} record={records.mostGoals} value={(r) => `${r.value} ${r.value === 1 ? t('career.goalWord') : t('career.goalsWord')} (${r.score})`} empty={t("career.firstGoalMark")} />
+        <RecordCard label={t("career.mostGoalsMatch")} record={records.mostGoals} value={(r) => `${r.value} ${r.value === 1 ? t('career.goalWord') : t('career.goalsWord')} (${chronicleRecordScoreLabel(r.score)})`} empty={t("career.firstGoalMark")} />
         <RecordCard label={t("career.attendanceRecord")} record={records.recordCrowd} value={(r) => t("career.spectators", { count: r.value })} empty={t("career.homeLeagueOnly")} />
         <article className="career-award"><span>{t("career.streaks")}</span><strong>{t("career.unbeatenRun", { count: records.unbeaten.best })}</strong><small>{t("career.streakDetail", { unbeaten: records.unbeaten.current, bestWins: records.winning.best, currentWins: records.winning.current })}{records.unbeaten.bestAt ? t("career.recordSince", { date: dateLabel(records.unbeaten.bestAt) }) : ''}</small></article>
       </div>
