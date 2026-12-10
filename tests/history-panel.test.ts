@@ -43,3 +43,33 @@ test('the filters live in the panel, not in the game screen', async () => {
   assert.match(page, /<HistoryPanel history=\{displayGame\.features\.history\} \/>/);
   assert.doesNotMatch(page, /setHistoryTopic|setHistoryActor|filterHistory\(/);
 });
+
+// Club history, Fabrizio titles: a whole title "Fabrizio Romario · {headline}" with one of the fixed headlines the
+// transfer code writes shows the headline in English; German stays byte for byte. HERE WE GOAL, unknown headlines,
+// the bare words elsewhere and every description stay exactly as saved.
+const FABRIZIO_TITLES: [string, string][] = [
+  ['Leihe bestätigt', 'Loan confirmed'], ['Rückkehr', 'Back from loan'], ['Angebot auf dem Tisch', 'Offer on the table'],
+  ['Vertragsende', 'Contract ended'], ['Angebot abgelehnt', 'Offer declined'], ['Angebot verfallen', 'Offer expired'], ['Deal geplatzt', 'Deal collapsed'],
+];
+
+test('Fabrizio titles: each known headline in English, German unchanged, controls and descriptions as saved', async () => {
+  const { localizeHistoryTitle, localizeHistoryDetail } = await import('../app/position-labels.ts');
+  const source = await readFile(new URL('../app/feature-data.ts', import.meta.url), 'utf8');
+  const detail = 'Fabrizio Romario meldet: Mätthu wechselt auf Leihbasis zu FC Thun und fehlt deinem Club in der nächsten kompletten Saisonpartie. Danach kehrt er zurück.';
+  const controls = ['Fabrizio Romario · HERE WE GOAL', 'Fabrizio Romario · Gerüchteküche', 'Fabrizio Romario · Rückkehr!', 'Fabrizio Romario · rückkehr', 'Fabrizio Romario ·  Rückkehr', 'Rückkehr', 'Leihe bestätigt', 'Angebot abgelehnt', 'Mein Titel: Fabrizio Romario · Rückkehr'];
+  for (const [headline] of FABRIZIO_TITLES) assert.ok(source.includes(`"${headline}"`) || source.includes(`· ${headline}"`), `the transfer code writes «${headline}»`);
+  runtime.resetLocaleForTests();
+  runtime.chooseLocale('de');
+  for (const [headline] of FABRIZIO_TITLES) assert.equal(localizeHistoryTitle(`Fabrizio Romario · ${headline}`), `Fabrizio Romario · ${headline}`);
+  for (const title of controls) assert.equal(localizeHistoryTitle(title), title);
+  runtime.chooseLocale('en');
+  for (const [headline, english] of FABRIZIO_TITLES) assert.equal(localizeHistoryTitle(`Fabrizio Romario · ${headline}`), `Fabrizio Romario · ${english}`, headline);
+  for (const title of controls) assert.equal(localizeHistoryTitle(title), title, `${title} stays as saved`);
+  assert.equal(runtime.localizeText('Rückkehr'), 'Rückkehr', 'no general translation of the bare word');
+  assert.equal(localizeHistoryDetail(detail), detail, 'the description stays as saved');
+  assert.equal(localizeHistoryTitle('Mätthu ist wieder zufrieden'), 'Mätthu is happy again', 'other history titles as before');
+  const panel = renderToStaticMarkup(createElement(HistoryPanel, { history: [{ id: 'f', title: 'Fabrizio Romario · Vertragsende', detail, tone: 'negative', timestamp: 1_800_000_000_000, actor: 'Lea' }] as never[] }));
+  assert.match(panel, /<strong>Fabrizio Romario · Contract ended<\/strong>/);
+  assert.ok(panel.includes(`Lea · ${detail}`), 'actor and description as saved');
+  runtime.resetLocaleForTests();
+});

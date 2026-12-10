@@ -10,9 +10,10 @@ import "./styles/travel.css";
 import "./styles/season.css";
 import "./styles/coop.css";
 import "./qol/qol.css";
+import { headers } from "next/headers";
 import { PwaRegister } from "./pwa-register";
 import { THEME_BOOT_SCRIPT, THEME_COLORS } from "./theme";
-import { SITE_DESCRIPTION, SITE_TITLE, sitePageJsonLdText } from "./site-preview";
+import { HOME_PAGE_HEADER, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, sitePageJsonLdText, siteWebSiteJsonLdText } from "./site-preview";
 
 export const dynamic = 'force-dynamic';
 
@@ -29,7 +30,7 @@ export const metadata: Metadata = {
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
     url: "/",
-    siteName: "Goal Clicker",
+    siteName: SITE_NAME,
     locale: "de_CH",
     type: "website",
   },
@@ -52,11 +53,13 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The tab addresses (/kader, ...) render this same page; only the start page "/" names the site (proxy.ts marks it).
+  const homePage = (await headers()).get(HOME_PAGE_HEADER) === "1";
   return (
     // The boot script sets data-theme before React hydrates, so the attribute differs from the server HTML on purpose.
     <html lang="de" suppressHydrationWarning>
@@ -64,6 +67,8 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
         {/* The page and its preferred image for search (schema.org primaryImageOfPage); only text, no image request. */}
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: sitePageJsonLdText() }} />
+        {/* The preferred site name for search (schema.org WebSite), only on the start page. */}
+        {homePage && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteWebSiteJsonLdText() }} />}
       </head>
       <body className="antialiased">
         {children}

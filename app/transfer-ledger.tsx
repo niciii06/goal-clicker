@@ -4,13 +4,15 @@
 // Display only; the transfer rules stay in feature-data.
 import { memo, useMemo } from "react";
 import type { StarXIPlayer, TransferInsiderEvent, TransferLoan } from "./features/types";
+import { TRANSFER_SEVERAL_LOANS_CLUB } from "./feature-data";
 import { formatHistoryTime, formatNumber } from "./game/format";
 import { t } from "./i18n/runtime";
 
 const OUTCOME_SYMBOL: Partial<Record<TransferInsiderEvent["outcome"], string>> = { sale: "↗", return: "↙", declined: "✋" };
 
 function archiveLine(event: TransferInsiderEvent) {
-  if (event.outcome === "return") return t("fabrizio.backFrom", { club: event.club });
+  // Several loan players back at once store a marker instead of a club (saves old and new): its own text in every language.
+  if (event.outcome === "return") return event.club === TRANSFER_SEVERAL_LOANS_CLUB ? t("fabrizio.backFromLoans") : t("fabrizio.backFrom", { club: event.club });
   if (event.outcome === "declined") return t("fabrizio.keptWanted", { club: event.club });
   const action = event.outcome === "sale" ? t("fabrizio.soldTo", { club: event.club }) : t("fabrizio.loanedToClub", { club: event.club });
   return `${action}${event.fee > 0 ? t("fabrizio.feeSuffix", { fee: formatNumber(event.fee) }) : event.outcome === "sale" ? t("fabrizio.freeSuffix") : ""}`;
