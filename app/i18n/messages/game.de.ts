@@ -820,6 +820,7 @@ export const gameDe = {
   "event.plusGoals": "+{amount} TORE",
   "fabrizio.afterMatch": "Fällige Romario Meldungen werden direkt nach dem Saisonspiel ausgeführt.",
   "fabrizio.backFrom": "Zurück von {club}",
+  "fabrizio.backFromLoans": "Zurück von Leihstationen",
   "fabrizio.currentlyLoaned": "Aktuell verliehen",
   "fabrizio.deadlineBody": "Mehr Leihangebote bis das nächste Turnier wieder freigegeben wird.",
   "fabrizio.deadlineEyebrow": "DEADLINE DAY / ROMARIO LIVE",

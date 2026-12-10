@@ -3521,6 +3521,9 @@ export function activatePendingTransferLoans(value: GameFeatures, tournamentId: 
  * Ends the loans of the match that was just played. With `hallOfFameReached` (the league match that opened the
  * Hall of Fame) the loans still waiting for their match end as well: no league match follows, so they come back now.
  */
+/** The club of one return event for several loan players at once (a stored marker, not a club name; the ledger shows its own text). */
+export const TRANSFER_SEVERAL_LOANS_CLUB = "Leihstationen";
+
 export function finishActiveTransferLoans(value: GameFeatures, now = Date.now(), options: { hallOfFameReached?: boolean } = {}) {
   const features = normalizeGameFeatures(value);
   const ends = (loan: TransferLoan) => loan.status === "active" || (options.hallOfFameReached === true && loan.status === "pending");
@@ -3536,7 +3539,7 @@ export function finishActiveTransferLoans(value: GameFeatures, now = Date.now(),
     outcome: "return",
     playerId: returnedLoans.length === 1 ? returnedLoans[0].playerId : null,
     playerName: returnedNames.join(", ") || "Deine Leihspieler",
-    club: returnedLoans.length === 1 ? returnedLoans[0].club : "Leihstationen",
+    club: returnedLoans.length === 1 ? returnedLoans[0].club : TRANSFER_SEVERAL_LOANS_CLUB,
     headline: "Leihspieler zurück",
     message: `${returnedNames.join(", ") || "Deine Leihspieler"} ${returnedNames.length === 1 ? "ist" : "sind"} nach ${returnCompetition} wieder für deinen Club verfügbar.`,
     reason: "Leihe beendet",
