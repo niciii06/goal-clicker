@@ -77,11 +77,20 @@ const MEASURE = `(() => {
     fontSize: parseFloat(getComputedStyle(table.querySelector('tbody td')).fontSize), clipped: [...table.querySelectorAll('th, td')].filter((c) => c.scrollWidth > c.clientWidth + 1).length };
 })()`;
 
+/** One fixed moment for the saved game, the card and the page clock: nothing in the fixture depends on the wall clock of the test run. */
+const T0 = Date.UTC(2026, 11, 1, 12, 0, 0);
+/** Builds the fixture with a seeded random generator and a fixed Date.now, so the score, the scorers and with them the layout are the same in every run. */
+function seeded<T>(seed: number, build: () => T): T {
+  const realRandom = Math.random, realNow = Date.now; let a = seed >>> 0;
+  Math.random = () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  Date.now = () => T0;
+  try { return build(); } finally { Math.random = realRandom; Date.now = realNow; }
+}
 /** A halftime match with a red card for the club and enough scorers for the break card to be as tall as a real, busy half. */
 function redCardMatch(extraScorers: number) {
   const f = match('halftime');
   const player = STAR_XI_PLAYERS.find((p) => f.starXI.lineupIds.includes(p.id))!;
-  f.cup.cardEvents = [{ id: 'synthetic-red', side: 'home', playerId: player.id, player: player.name, reason: 'Notbremse', card: 'red', minute: 38, createdAt: Date.now() - 6000, homeScore: f.cup.homeScore, awayScore: f.cup.awayScore } as GameFeatures['cup']['cardEvents'][number]];
+  f.cup.cardEvents = [{ id: 'synthetic-red', side: 'home', playerId: player.id, player: player.name, reason: 'Notbremse', card: 'red', minute: 38, createdAt: T0 - 6000, homeScore: f.cup.homeScore, awayScore: f.cup.awayScore } as GameFeatures['cup']['cardEvents'][number]];
   const base = f.cup.matchEvents[0];
   for (let i = 0; i < extraScorers; i++) f.cup.matchEvents = [...f.cup.matchEvents, { ...base, id: `extra-${i}`, scorer: `Testspieler Nummer ${i + 1}`, minute: 3 + i } as typeof base];
   return f;
@@ -90,18 +99,22 @@ function redCardMatch(extraScorers: number) {
 async function frozen(width: number, height: number, theme: 'light' | 'dark', extra: number) {
   const context = await browser.newContext({ viewport: { width, height }, locale: 'de-CH', colorScheme: theme, reducedMotion: 'reduce', ...(width < 900 ? { hasTouch: true, isMobile: true } : {}) });
   const page = await context.newPage(); await page.addInitScript('globalThis.__name = (fn) => fn;');
-  const features = redCardMatch(extra);
+  const features = seeded(20261201, () => redCardMatch(extra));
   await page.addInitScript(([key, value, seenKey, seen]) => {
     try { if (sessionStorage.getItem('redcard-seeded')) return; sessionStorage.setItem('redcard-seeded', '1'); localStorage.clear(); localStorage.setItem(key, value); localStorage.setItem(seenKey, seen); localStorage.setItem('goalClickerTutorialV1', JSON.stringify({ version: 1, status: 'done' })); } catch { /* blocked */ }
-  }, [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, clicks: 12345, seasons: 14, achievements: ACHIEVEMENTS.map((a) => a.id), features: normalizeGameFeatures(features), lastSaved: Date.now() }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id] as const);
-  await page.clock.install();
+  }, [SAVE_KEY, JSON.stringify({ ...baseSave, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, clicks: 12345, seasons: 14, achievements: ACHIEVEMENTS.map((a) => a.id), features: normalizeGameFeatures(features), lastSaved: T0 }), WHATS_NEW_STORAGE_KEY, WHATS_NEW[0].id] as const);
+  // The page clock starts at the fixture's own moment and stands still: the red card (6 s old) is always inside the window in which the game announces it, however slowly the page loads. Time only moves in the small steps below.
+  await page.clock.install({ time: T0 });
+  await page.clock.pauseAt(T0 + 1000);
   // Live region proof (W3C ARIA22): the node that later carries the red card is inserted into the page, and its text at that moment and every later text change are recorded.
   await page.addInitScript(`(() => { window.__announce = { mountedTexts: [], texts: [] };
     const find = (node) => node && node.nodeType === 1 ? (node.getAttribute('data-announce') === 'red-card' ? node : node.querySelector('[data-announce="red-card"]')) : null;
     for (const name of ['appendChild', 'insertBefore']) { const real = Node.prototype[name]; Node.prototype[name] = function (child, ...rest) { const live = find(child); if (live && !live.__watched) { live.__watched = true; window.__announce.mountedTexts.push(live.textContent); window.__announce.node = live; new MutationObserver(() => window.__announce.texts.push(live.textContent)).observe(live, { childList: true, characterData: true, subtree: true }); } return real.call(this, child, ...rest); }; } })();`);
   await page.goto(`${BASE}/spiele`, { waitUntil: 'domcontentloaded' });
-  await page.locator('.gc-halftime-actions .primary').waitFor({ state: 'visible', timeout: 30000 });
-  await page.clock.pauseAt(Date.now() + 2000);
+  // Let the page start up with 2 ms of fake time per step (timers of 0 ms need a tick; the network runs in real time) until the break card is there.
+  const continueButton = page.locator('.gc-halftime-actions .primary');
+  let steps = 0;
+  while (!(await continueButton.isVisible())) { if (++steps > 1500) throw new Error('the halftime card did not appear'); await page.clock.runFor(2); await page.waitForTimeout(20); }
   return { context, page };
 }
 /** What is on top of each sampled point of the given element: counts points that are covered by red card feedback or anything else. */
@@ -145,7 +158,7 @@ for (const [height, scroll] of [[844, 220], [0, 0]] as const) {
       const seen = await observe(page, async () => {
         for (const sel of ['.gc-halftime-actions .primary', '.gc-halftime-actions button:not(.primary)']) {
           const c = await cover(page, sel);
-          assert.ok(c, `${sel} exists`); assert.equal(c.feedback, 0, `${sel}: no point is covered by red card feedback`); assert.equal(c.blocked, 0, `${sel}: every visible point reaches the button`);
+          assert.ok(c, `${sel} exists`); assert.equal(c.feedback, 0, `${sel}: no point is covered by red card feedback (${c.feedback} of ${c.visible}, by ${c.blockers})`); assert.equal(c.blocked, 0, `${sel}: every visible point reaches the button (${c.blocked} of ${c.visible} covered by ${c.blockers})`);
         }
         const score = await cover(page, '.gc-halftime-score b'); if (score && score.visible) assert.equal(score.feedback, 0, 'the visible score is not covered by red card feedback');
         const live = await cover(page, '.gc-viewer-score span'); if (live && live.visible) assert.equal(live.feedback, 0, 'the live score is not covered by red card feedback');
@@ -170,10 +183,15 @@ async function untilFeedback(page: Pg) {
 }
 /** The phone height at which the old bottom toast lies exactly over the centre of Continue (see above). */
 async function alignHeight(page: Pg) {
-  for (let i = 0; i < 3; i++) {
-    const mid = await page.evaluate(() => { const b = document.querySelector('.gc-halftime-actions .primary')!.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
-    await page.setViewportSize({ width: 390, height: Math.round(mid + 103) }); await page.waitForTimeout(300);
+  let mid = 0, height = 0;
+  for (let i = 0; i < 4; i++) {
+    mid = await page.evaluate(() => { const b = document.querySelector('.gc-halftime-actions .primary')!.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
+    height = Math.round(mid + 103);
+    if (page.viewportSize()?.height === height) break;
+    await page.setViewportSize({ width: 390, height }); await page.waitForTimeout(200);
   }
+  mid = await page.evaluate(() => { const b = document.querySelector('.gc-halftime-actions .primary')!.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
+  assert.ok(Math.abs(page.viewportSize()!.height - 103 - mid) <= 2, `the old toast zone lies over the centre of Continue (viewport ${page.viewportSize()!.height}, centre ${mid})`);
 }
 const resumed = async (page: Pg) => { await page.clock.runFor(3000); await page.waitForTimeout(200); return (await page.locator('.gc-halftime-cover').count()) === 0 && (await page.locator('.gc-halftime-actions').count()) === 0; };
 
@@ -185,7 +203,7 @@ test('actual tap while the red card feedback is present: the part the toast used
       const feedback = await untilFeedback(page);
       const b = (await cover(page, '.gc-halftime-actions .primary'))!;
       const x = b.left + (b.right - b.left) * fx, y = (b.top + b.bottom) / 2;
-      assert.equal(b.blocked, 0, `${label}: nothing intercepts Continue`);
+      assert.equal(b.blocked, 0, `${label}: nothing intercepts Continue (${b.blocked} of ${b.visible} points covered by ${b.blockers}; feedback now ${JSON.stringify(feedback)}, tap at ${x.toFixed(0)},${y.toFixed(0)})`);
       await page.touchscreen.tap(x, y);
       assert.equal(await resumed(page), true, `${label}: the tap at (${x.toFixed(0)}, ${y.toFixed(0)}) resumed the match while ${JSON.stringify(feedback)} was present`);
     } finally { await context.close(); }
