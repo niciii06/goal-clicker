@@ -249,6 +249,40 @@ function removeMarker() {
 }
 
 /**
+ * Makes sure this transaction's record is in the storage: already there, or written back where the marker is absent.
+ * A different record is never overwritten (and never removed): then this transaction no longer owns the lock and
+ * false is returned.
+ */
+function ensureMarker(text: string) {
+  try {
+    const current = localStorage.getItem(REPLACE_PENDING_KEY);
+    if (current === text) return true;
+    if (current !== null) return false;
+    localStorage.setItem(REPLACE_PENDING_KEY, text);
+    return localStorage.getItem(REPLACE_PENDING_KEY) === text;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The one way a replacement ends, for the successful exchange, the automatic rollback and the explicit recovery:
+ * 1. At the boundary the marker must still be exactly this transaction's record and every affected key must read back
+ *    as `expected`. Otherwise nothing is removed (a different record is never touched).
+ * 2. Only then this transaction's marker is removed, and the state is read back once more after the removal.
+ * 3. If that later verification cannot establish completion (the removal did not show, the state changed, a read
+ *    failed), the record is put back where the marker is absent and play and uploads stay locked: in the storage
+ *    (also after a reload) and, if even that cannot be written, in this page.
+ * Returns true only when the marker is gone and the expected state is verified after that.
+ */
+function finalize(text: string, expected: StoredValues) {
+  if (!markerIs(text) || !matches(expected)) return false;
+  if (removeMarker() && matches(expected)) return true;
+  if (!ensureMarker(text)) suspendLocalPersistence();
+  return false;
+}
+
+/**
  * Puts the previous save back from the recovery record. The record is only removed, and play and uploads only
  * unlocked, after every affected key was read back as exactly the previous value; if anything changed under it the
  * marker stays. Custodian only; there is no way to just drop the record.
@@ -258,14 +292,7 @@ export function recoverReplacement(userId: string | null) {
   if (custodyOf(snapshot, userId) !== "custodian" || !snapshot.record || snapshot.text === null) return false;
   const { record, text } = snapshot;
   if (!markerIs(text) || !restorePrevious(record.previous)) return false;
-  // Still the same record and still exactly the previous state: only then the marker may go.
-  if (!markerIs(text) || !matches(record.previous)) return false;
-  if (!removeMarker()) return false;
-  if (!matches(record.previous)) {
-    try { localStorage.setItem(REPLACE_PENDING_KEY, text); } catch { /* the marker would have to stay; nothing more can be done */ }
-    return false;
-  }
-  return true;
+  return finalize(text, record.previous);
 }
 
 /**
@@ -284,10 +311,11 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true);
   if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
   const previous: StoredValues = {};
+  let recordText = "";
   try {
     for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
     const { ownership, owner } = classifyOwner(previous[CLOUD_META_KEY] ?? null);
-    const recordText = JSON.stringify({ v: 3, ownership, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, ownership, owner, userId) } satisfies ReplaceRecord);
+    recordText = JSON.stringify({ v: 3, ownership, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, ownership, owner, userId) } satisfies ReplaceRecord);
     localStorage.setItem(REPLACE_PENDING_KEY, recordText);
     if (!markerIs(recordText)) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
   } catch (error) {
@@ -307,10 +335,10 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
     for (const key of REPLACED_KEYS) expected[key] = (incoming as Record<string, string | undefined>)[key] ?? null;
     expected[CLOUD_META_KEY] = JSON.stringify(meta);
     expected[SAVE_REVISION_KEY] = String(revision);
-    if (!matches(expected)) throw new Error("Der Speicher zeigt nicht den vollständigen neuen Stand.");
-    if (!removeMarker()) throw new Error("Die Austausch Markierung bleibt bestehen.");
+    if (!finalize(recordText, expected)) throw new Error("Der neue Stand ließ sich nicht verifiziert abschließen.");
   } catch (error) {
-    if (restorePrevious(previous) && removeMarker() && matches(previous)) {
+    // The rollback only runs under this transaction's own record: put back if it was lost, never over a different one.
+    if (ensureMarker(recordText) && restorePrevious(previous) && finalize(recordText, previous)) {
       throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, { cause: error });
     }
     // Not verifiable: the record stays (also after a reload); nothing saves, loads or uploads until it is dealt with.

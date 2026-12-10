@@ -12,6 +12,7 @@ let onRead: ((key: string) => void) | null = null;
 let unreadable: string | null = null;
 let readOverride: ((key: string) => string | null | undefined) | null = null;
 let onRemove: ((key: string) => void) | null = null;
+let blockRemove: ((key: string) => boolean) | null = null;
 const reads: string[] = [];
 const unlocks: Map<string, string>[] = [];   // the whole storage at every moment the marker was taken away
 let truncateKey: string | null = null;
@@ -26,7 +27,7 @@ Object.assign(globalThis, {
       if (failWrite?.(k, writeCount)) throw new DOMException('Quota exceeded', 'QuotaExceededError');
       writes.push(k); store.set(k, k === truncateKey ? String(v).slice(0, 20) : String(v));
     },
-    removeItem: (k: string) => { removals.push(k); onRemove?.(k); if (k === 'goalClickerCloudReplacePendingV1') unlocks.push(new Map(store)); store.delete(k); },
+    removeItem: (k: string) => { removals.push(k); onRemove?.(k); if (blockRemove?.(k)) return; if (k === 'goalClickerCloudReplacePendingV1') unlocks.push(new Map(store)); store.delete(k); },
     clear: () => store.clear(),
   },
   window: Object.assign(target, { setInterval: () => 1, clearInterval: () => {}, setTimeout, clearTimeout }),
@@ -48,7 +49,7 @@ const cloudV4 = () => ({ version: 4, updatedAt: null, active: true, activeVersio
 const isRestored = (value: boolean) => (error: unknown) => error instanceof CloudApplyError && error.restored === value;
 
 function seed() {
-  store.delete(REPLACE_PENDING_KEY); readOverride = null; onRemove = null; reads.length = 0; unlocks.length = 0;
+  store.delete(REPLACE_PENDING_KEY); readOverride = null; onRemove = null; blockRemove = null; reads.length = 0; unlocks.length = 0;
   store.clear(); writes.length = 0; removals.length = 0; failWrite = null; onRead = null; unreadable = null; truncateKey = null; writeCount = 0; fetchCalls = 0; resumeLocalPersistence();
   store.set(C.STORAGE_KEY, game(1000));
   store.set(C.BACKUP_STORAGE_KEY, game(900));          // a valid backup of the same account
@@ -447,4 +448,86 @@ test('no way to just drop the record: nothing exported removes it, and the scree
   assert.equal(exported.some((name) => /discard/i.test(name)), false);
   const gate = await (await import('node:fs/promises')).readFile(new URL('../app/account-gate.tsx', import.meta.url), 'utf8');
   assert.equal(/discard|replaceDiscard/i.test(gate), false);
+});
+
+// Finalization: one invariant for the successful exchange, the automatic rollback and the explicit recovery.
+const MARK = REPLACE_PENDING_KEY;
+/** After the marker was taken away, the first read of the game key runs `action` (a late read failure or a late write by another tab). */
+const afterMarkerGone = (action: () => void) => { let armed = true, seen = false; onRead = (key) => { if (store.has(MARK)) seen = true; if (armed && seen && key === C.STORAGE_KEY && !store.has(MARK)) { armed = false; action(); } }; };
+
+test('finalization, exchange: the state changes right after the marker went: the record comes back, the old save is restored and verified', () => {
+  const before = seed();
+  afterMarkerGone(() => store.set(C.STORAGE_KEY, game(4242)));   // another tab writes after the marker was removed
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  onRead = null;
+  identical(before);
+  assert.equal(store.has(MARK), false);
+  assert.equal(unlocks.length >= 1, true);
+});
+
+test('finalization, exchange: the marker cannot be put back after a late failure: this page stays locked, no unlock without proof', () => {
+  seed();
+  // The readback after the removal fails, and so does every later read of the marker: nothing can be proven or restored.
+  let after = false;
+  onRemove = (key) => { if (key === MARK) after = true; };
+  onRead = (key) => { if (after && (key === C.STORAGE_KEY || key === MARK)) throw new DOMException('Access denied', 'SecurityError'); };
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  onRead = null; onRemove = null;
+  assert.equal(localPersistenceSuspended(), true, 'this page does not save, load or upload');
+  // Candid limit: nothing could be written or read, so no record could be kept; only this page is locked until it reloads.
+  assert.equal(store.has(MARK), false);
+});
+
+test('finalization, exchange: a late read failure with a working storage: this transaction\'s record comes back, the restore runs under it and the old save is verified', () => {
+  const before = seed();
+  let thrown = 0;
+  afterMarkerGone(() => { thrown++; throw new DOMException('Access denied', 'SecurityError'); });
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  onRead = null;
+  assert.equal(thrown, 1);
+  identical(before);
+  assert.equal(writes.filter((k) => k === MARK).length >= 2, true, 'the record was written back before the restore');
+  resumeLocalPersistence();
+  assert.equal(localPersistenceSuspended(), false, 'unlocked only because the old state is verified');
+});
+
+test('finalization, exchange: a removal that does not take effect keeps the record and the lock, also after a reload', () => {
+  seed();
+  blockRemove = (key) => key === MARK;
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  blockRemove = null;
+  assert.equal(store.has(MARK), true);
+  assert.equal(unlocks.length, 0, 'nothing was ever unlocked');
+  resumeLocalPersistence();
+  assert.equal(localPersistenceSuspended(), true, 'the storage alone keeps play and uploads locked');
+  assert.equal(recoverReplacement('acct-a'), true, 'and the exact old save is recoverable once the storage works');
+  assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 1000);
+});
+
+test('finalization, recovery: an ineffective removal or a late change keeps the record; a different record is never removed or overwritten', () => {
+  unsettled('acct-a', 'acct-a');
+  const own = store.get(MARK)!;
+  blockRemove = (key) => key === MARK;
+  assert.equal(recoverReplacement('acct-a'), false);
+  blockRemove = null;
+  assert.equal(store.get(MARK), own, 'the record is untouched');
+  // A different transaction's record shows up right after our marker went.
+  const foreign = JSON.stringify({ v: 3, other: 'transaction' });
+  let swapped = false;
+  onRemove = (key) => { if (key === MARK && !swapped) { swapped = true; setTimeout(() => {}, 0); } };
+  afterMarkerGone(() => { store.set(MARK, foreign); store.set(C.STORAGE_KEY, game(5)); });
+  assert.equal(recoverReplacement('acct-a'), false);
+  onRead = null; onRemove = null;
+  assert.equal(store.get(MARK), foreign, 'the other transaction\'s record is neither removed nor overwritten');
+});
+
+test('finalization, exchange: a different transaction\'s record that appears at the end is never overwritten, and its data is not rolled back over', () => {
+  seed();
+  const foreign = JSON.stringify({ v: 3, other: 'transaction' });
+  afterMarkerGone(() => { store.set(MARK, foreign); store.set(C.STORAGE_KEY, game(7)); });
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  onRead = null;
+  assert.equal(store.get(MARK), foreign);
+  assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 7, 'the other transaction\'s state is not overwritten by our rollback');
+  assert.equal(localPersistenceSuspended(), true);
 });
