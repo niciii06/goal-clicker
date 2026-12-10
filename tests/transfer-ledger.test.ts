@@ -38,3 +38,38 @@ test('the game screen only places the ledger', async () => {
   assert.match(page, /<TransferLedger loans=\{currentTransferLoans\} archive=\{displayGame\.features\.transferSaga\.archive\} \/>/);
   assert.doesNotMatch(page, /transfer-ledger-card|transferArchive/);
 });
+
+// Several loan players back at once: the event stores the marker «Leihstationen» instead of a club. English shows its
+// own text, German the same text as before; one returning player keeps the real club. The stored events stay as they are.
+test('a return of several loan players shows its own text in English, saves old and new unchanged', async () => {
+  const fd = await import('../app/feature-data.ts');
+  const now = Date.UTC(2026, 11, 10, 9);
+  let features = fd.initialGameFeatures(now);
+  const ids = fd.STAR_XI_PLAYERS.slice(0, 11).map((player) => player.id);
+  features.starXI.ownedIds = [...ids]; features.starXI.lineupIds = ids.slice(0, 9); features.starXI.benchIds = ids.slice(9, 11);
+  features = fd.normalizeGameFeatures(features);
+  for (const [i, roll] of [[1, 0.001], [2, 0.002]] as const) features = fd.resolveTransferInsiderEvent(features, () => roll, now + i * 1000).features;
+  assert.equal(features.transferSaga.loans.length, 2, 'two loans between matches');
+  features = fd.activatePendingTransferLoans(features, features.cup.tournamentId ?? 'stadium');
+  features = fd.finishActiveTransferLoans(features, now + 10_000).features;
+  const legacy = { id: 'old-return', outcome: 'return', playerId: null, playerName: 'Lea Keller, Mia Frei', club: 'Leihstationen', fee: 0, createdAt: now - 86_400_000 };
+  const single = { id: 'one-return', outcome: 'return', playerId: null, playerName: 'Lea Keller', club: 'FC Thun', fee: 0, createdAt: now - 3_600_000 };
+  const archive = [legacy, single, ...features.transferSaga.archive];
+  const stored = JSON.stringify(archive);
+  const lines = (locale: 'de' | 'en') => {
+    runtime.resetLocaleForTests();
+    runtime.chooseLocale(locale);
+    const html = renderToStaticMarkup(createElement(TransferLedger, { loans: [], archive: archive as never }));
+    return [...html.matchAll(/<small>([^<]*)<\/small>/g)].map((match) => match[1]);
+  };
+  const de = lines('de'), en = lines('en');
+  assert.equal(de[0], 'Zurück von Leihstationen', 'the real return of two loans, German as before');
+  assert.equal(en[0], 'Back from their loans');
+  assert.equal(de.at(-1), 'Zurück von Leihstationen', 'an old saved event');
+  assert.equal(en.at(-1), 'Back from their loans');
+  assert.equal(en.at(-2), 'Back from FC Thun', 'one returning player keeps the real club');
+  assert.ok(!en.some((line) => line.includes('Leihstationen')));
+  assert.equal(JSON.stringify(archive), stored, 'the stored events are not changed');
+  assert.equal(features.transferSaga.archive.at(-1)?.club, 'Leihstationen', 'the save keeps the marker');
+  runtime.resetLocaleForTests();
+});

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getTableColumns } from 'drizzle-orm';
 import { coopRooms } from '../db/schema.ts';
-import { initialGameFeatures, normalizeGameFeatures, resolveTransferInsiderEvent, setBestStarXI, STAR_PACKS, STAR_XI_PLAYERS, TRANSFER_OFFER_DURATION_MS } from '../app/feature-data.ts';
+import { initialGameFeatures, normalizeGameFeatures, resolveTransferInsiderEvent, setBestStarXI, STAR_PACKS, STAR_XI_PLAYERS, TRANSFER_DEADLINE_LOAN_CHANCE, TRANSFER_OFFER_DURATION_MS, TRANSFER_PAID_SALE_CHANCE, TRANSFER_SALE_CHANCE } from '../app/feature-data.ts';
 const SCRAP_PRICE = STAR_PACKS.find(p => p.id === 'scrap')!.price;
 import { beginSeasonCupMatch, getStarXISelection, getStarXIPlayer } from '../app/feature-data';
 import { draftMatch } from '../app/match-commands';
@@ -183,6 +183,130 @@ test('API keeping the player resets his milestones once for the whole world, an 
  assert.deepEqual(lapsed.career.milestoneCards[expiring.id],expiring.f.career.milestoneCards[expiring.id],'no reset when nobody answered');
  setup(offerFeatures());const open=await action('transfer-insider-event');
  assert.ok(open.data.room.game.features.transferSaga.pendingOffer,'an open offer stays open');
+});
+test('API a fee-free contract end leaves the world automatically and once, pays nothing and keeps the milestones of the others',async()=>{
+ // Math.random stays at one value for the whole request, so other draws of the route cannot shift the outcome. On the
+ // transfer deadline day this value is a sale (loan chance up to the sale chance) and too high for a paid offer.
+ const roll=TRANSFER_DEADLINE_LOAN_CHANCE+TRANSFER_SALE_CHANCE/2;
+ assert.ok(roll>=TRANSFER_PAID_SALE_CHANCE,'the roll must mean a contract end, check the transfer chances');
+ const now=Date.now();
+ let f=initialGameFeatures(now);f.starXI=setBestStarXI({...f.starXI,ownedIds:STAR_XI_PLAYERS.filter(p=>!hasPotential(p)).slice(0,60).map(p=>p.id)});f=normalizeGameFeatures(f);
+ const squad=[...f.starXI.lineupIds,...f.starXI.benchIds].filter(Boolean);
+ for(const id of squad)f.career.players[id]={...emptyPlayerStats(),appearances:30,minutes:2400,goals:12,assists:6,motm:2,points:40};
+ f.transferSaga={...f.transferSaga,nextAt:1,deadlineDayStartedAt:now-1000,deadlineDayEndsAt:now+3600000};
+ f=normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+ const bonuses=(features:GameFeatures)=>Object.fromEntries(squad.map(id=>[id,getCareerCard(normalizeGameFeatures(features).career,getStarXIPlayer(id)!).bonus]));
+ const before=bonuses(f);assert.ok(squad.every(id=>before[id]>0),'every squad card has milestones to lose');
+ setup(f);const goals=[row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals];
+ const contractEnds=(features:GameFeatures)=>features.transferSaga.archive.filter(e=>e.outcome==='sale');
+ const random=Math.random;Math.random=()=>roll;
+ let results;
+ try{
+  // Both seats ask for the due rumour at the same time; then one of them asks again.
+  results=await Promise.all([action('transfer-insider-event'),action('transfer-insider-event',{},'guest-player-123')]);
+  results.push(await action('transfer-insider-event'));
+ }finally{Math.random=random;}
+ for(const result of results)assert.equal(result.status,200,JSON.stringify(result.data));
+ const saved=JSON.parse(row.sharedFeaturesJson) as GameFeatures;
+ assert.equal(contractEnds(saved).length,1,'exactly one departure');
+ const [event]=contractEnds(saved);const id=event.playerId!;
+ assert.ok(squad.includes(id));
+ assert.equal(event.fee,0);assert.equal(event.reason,'Vertragsende');
+ assert.equal(saved.transferSaga.pendingOffer,null,'nothing to decide');
+ assert.deepEqual([row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals],goals,'no proceeds');
+ for(const seat of ['host-player-123','guest-player-123']){
+  const response=await GET(new Request(`http://localhost/api/multiplayer?code=CAREER&playerId=${seat}&protocol=${MULTIPLAYER_PROTOCOL_VERSION}`));
+  const seen=(await response.json() as TestResponse).room.game.features;
+  assert.equal(seen.starXI.ownedIds.includes(id),false,`${seat} sees the player gone`);
+  assert.deepEqual(contractEnds(seen).map(e=>e.id),[event.id],`${seat} sees one result`);
+  assert.equal(seen.transferSaga.latestEvent?.id,event.id);
+  assert.equal(seen.transferSaga.pendingOffer,null);
+ }
+ const after=bonuses(saved);
+ for(const other of squad.filter(other=>other!==id))assert.equal(after[other],before[other],`${other} keeps its milestones`);
+ for(const other of squad.filter(other=>other!==id))assert.deepEqual(saved.career.milestoneCards[other],f.career.milestoneCards[other]);
+ assert.deepEqual(saved.career.players[id],f.career.players[id],'the statistics of the departed card stay');
+ assert.ok(saved.career.collectedIds.includes(id),'the album keeps the card');
+});
+// A full world: four seats (COOP_ROLES) answer one paid offer at the same moment with the same answer. Which seat
+// comes first is up to the scheduler, so only the outcome is checked, never the winner. The fee-free contract end is
+// covered by the test above.
+const FOUR_SEATS=['host-player-123','guest-player-123','player3-player-123','player4-player-123'];
+function setupFourSeats(features:GameFeatures){
+ setup(features);const now=new Date().toISOString();
+ row={...row,player3PlayerId:FOUR_SEATS[2],player3Name:'Lea',player3LastSeenAt:now,player4PlayerId:FOUR_SEATS[3],player4Name:'Timo',player4LastSeenAt:now};
+}
+function fourSeatOffer(){
+ const now=Date.now();
+ let f=initialGameFeatures(now);f.starXI=setBestStarXI({...f.starXI,ownedIds:STAR_XI_PLAYERS.filter(p=>!hasPotential(p)).slice(0,60).map(p=>p.id)});f=normalizeGameFeatures(f);
+ const values=[0.31,0,0,0,0];let index=0;
+ f=resolveTransferInsiderEvent(f,()=>values[index++]??0.5,now).features;
+ const offer=f.transferSaga.pendingOffer!;
+ assert.ok(offer&&offer.fee>0&&offer.playerId,'a paid offer');
+ const squad=[...f.starXI.lineupIds,...f.starXI.benchIds].filter(Boolean);
+ const others=squad.filter(id=>id!==offer.playerId).slice(0,3);
+ for(const id of [offer.playerId!,...others])f.career.players[id]={...emptyPlayerStats(),appearances:30,minutes:2400,goals:12,assists:6,motm:2,points:40};
+ f=normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+ const bonus=(features:GameFeatures,id:string)=>getCareerCard(normalizeGameFeatures(features).career,getStarXIPlayer(id)!).bonus;
+ assert.ok(bonus(f,offer.playerId!)>0&&others.every(id=>bonus(f,id)>0),'the offered card and the others have milestones to lose');
+ return {f,offer,id:offer.playerId!,others,bonus};
+}
+async function answerFromEverySeat(answer:string){
+ const results=await Promise.all(FOUR_SEATS.map(seat=>action(answer,{},seat)));
+ assert.deepEqual(results.map(r=>r.status).sort(),[200,409,409,409],'exactly one answer counts');
+}
+async function everySeatSees(check:(features:GameFeatures,seat:string)=>void){
+ const views=[];
+ for(const seat of FOUR_SEATS){
+  const response=await GET(new Request(`http://localhost/api/multiplayer?code=CAREER&playerId=${seat}&protocol=${MULTIPLAYER_PROTOCOL_VERSION}`));
+  assert.equal(response.status,200,seat);
+  const seen=(await response.json() as TestResponse).room.game.features;check(seen,seat);views.push(seen.transferSaga);
+ }
+ for(const view of views.slice(1))assert.deepEqual(view,views[0],'all four seats read the same result');
+}
+/** Every seat answers again, keep and sell: nothing is saved and nothing is paid. */
+async function lateRepeatIsHarmless(){
+ const saved=row.sharedFeaturesJson,goals=[row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals];
+ for(const seat of FOUR_SEATS)for(const answer of ['transfer-decline','transfer-accept'])assert.equal((await action(answer,{},seat)).status,409,`${seat} ${answer} late`);
+ assert.equal(row.sharedFeaturesJson,saved);assert.deepEqual([row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals],goals);
+}
+test('API four seats keep the player of a paid offer: one decision, only this card loses its milestones, a late repeat changes nothing',async()=>{
+ const {f,id,others,bonus}=fourSeatOffer();
+ setupFourSeats(f);const goals=[row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals];
+ await answerFromEverySeat('transfer-decline');
+ const saved=JSON.parse(row.sharedFeaturesJson) as GameFeatures;
+ const decisions=saved.transferSaga.archive.filter(e=>e.playerId===id);
+ assert.equal(decisions.length,1,'one decision');assert.equal(decisions[0].outcome,'declined');
+ assert.equal(saved.transferSaga.pendingOffer,null);
+ assert.ok(saved.starXI.ownedIds.includes(id),'the player stays');
+ assert.equal(saved.career.milestoneCards[id],undefined);assert.equal(bonus(saved,id),0,'the offered card starts its milestones again');
+ for(const other of others){assert.deepEqual(saved.career.milestoneCards[other],f.career.milestoneCards[other],`${other} keeps its milestones`);assert.equal(bonus(saved,other),bonus(f,other));}
+ assert.deepEqual(saved.career.players[id],f.career.players[id],'the statistics stay');
+ assert.deepEqual([row.sharedCoins,row.sharedTotalGoals,row.sharedSeasonGoals],goals,'keeping pays nothing');
+ await everySeatSees((seen,seat)=>{
+  assert.equal(seen.transferSaga.pendingOffer,null,seat);assert.equal(seen.transferSaga.latestEvent?.id,decisions[0].id,seat);
+  assert.ok(seen.starXI.ownedIds.includes(id),seat);assert.equal(bonus(seen,id),0,seat);
+  for(const other of others)assert.equal(bonus(seen,other),bonus(f,other),`${seat} ${other}`);
+ });
+ await lateRepeatIsHarmless();
+});
+test('API four seats sell the player of a paid offer: one sale, one payout, the others keep their milestones, a late repeat changes nothing',async()=>{
+ const {f,offer,id,others,bonus}=fourSeatOffer();
+ setupFourSeats(f);const totalBefore=row.sharedTotalGoals;
+ await answerFromEverySeat('transfer-accept');
+ const saved=JSON.parse(row.sharedFeaturesJson) as GameFeatures;
+ const sales=saved.transferSaga.archive.filter(e=>e.playerId===id);
+ assert.equal(sales.length,1,'one sale');assert.equal(sales[0].outcome,'sale');assert.equal(sales[0].fee,offer.fee);
+ assert.equal(row.sharedTotalGoals-totalBefore,offer.fee,'the fee is paid once');
+ assert.equal(saved.starXI.ownedIds.includes(id),false,'the player is gone');
+ for(const other of others){assert.deepEqual(saved.career.milestoneCards[other],f.career.milestoneCards[other],`${other} keeps its milestones`);assert.equal(bonus(saved,other),bonus(f,other));}
+ assert.deepEqual(saved.career.players[id],f.career.players[id],'the statistics of the sold card stay');
+ await everySeatSees((seen,seat)=>{
+  assert.equal(seen.transferSaga.pendingOffer,null,seat);assert.equal(seen.transferSaga.latestEvent?.id,sales[0].id,seat);
+  assert.equal(seen.starXI.ownedIds.includes(id),false,seat);
+  for(const other of others)assert.equal(bonus(seen,other),bonus(f,other),`${seat} ${other}`);
+ });
+ await lateRepeatIsHarmless();
 });
 test('API saves keep the leaderboard columns of the world up to date',async()=>{
  let f=initialGameFeatures();f.starXI=setBestStarXI({...f.starXI,ownedIds:STAR_XI_PLAYERS.slice(0,40).map(p=>p.id)});f=normalizeGameFeatures(f);

@@ -613,8 +613,11 @@ function addedPlayer(id: string, sourceId: string, name: string): StarXIPlayer {
 }
 
 // Reuse existing source IDs; retired fictional cards are removed by save normalization.
+// One pass instead of a search per scrap card; the first card with a source ID wins, as with find().
+const EXISTING_BY_SOURCE_ID = new Map<string | undefined, StarXIPlayer>();
+for (const p of EXISTING_STAR_XI_PLAYERS) if (!EXISTING_BY_SOURCE_ID.has(p.sourceId)) EXISTING_BY_SOURCE_ID.set(p.sourceId, p);
 export const SCRAP_PLAYERS: StarXIPlayer[] = FC27_INDIA_PROFILES.map(profile => {
-  const existing = EXISTING_STAR_XI_PLAYERS.find(p => p.sourceId === profile.sourceId);
+  const existing = EXISTING_BY_SOURCE_ID.get(profile.sourceId);
   return { ...existing, id:existing?.id ?? `scrap-ea-${profile.sourceId}`, sourceId:profile.sourceId, countryCode:'IN', name:profile.name, position:profile.positions[0], positions:[...profile.positions], rating:profile.rating, price:existing?.price ?? Math.round(5000 * 1.28 ** (profile.rating - 70)), accent:existing?.accent ?? '#8b8177', cardType:'base', originalAttributes:profile.attributes };
 });
 /** The scrap cards the Schrott-Pack still holds; weaker ones stay with the clubs that own them. */
@@ -3518,6 +3521,9 @@ export function activatePendingTransferLoans(value: GameFeatures, tournamentId: 
  * Ends the loans of the match that was just played. With `hallOfFameReached` (the league match that opened the
  * Hall of Fame) the loans still waiting for their match end as well: no league match follows, so they come back now.
  */
+/** The club of one return event for several loan players at once (a stored marker, not a club name; the ledger shows its own text). */
+export const TRANSFER_SEVERAL_LOANS_CLUB = "Leihstationen";
+
 export function finishActiveTransferLoans(value: GameFeatures, now = Date.now(), options: { hallOfFameReached?: boolean } = {}) {
   const features = normalizeGameFeatures(value);
   const ends = (loan: TransferLoan) => loan.status === "active" || (options.hallOfFameReached === true && loan.status === "pending");
@@ -3533,7 +3539,7 @@ export function finishActiveTransferLoans(value: GameFeatures, now = Date.now(),
     outcome: "return",
     playerId: returnedLoans.length === 1 ? returnedLoans[0].playerId : null,
     playerName: returnedNames.join(", ") || "Deine Leihspieler",
-    club: returnedLoans.length === 1 ? returnedLoans[0].club : "Leihstationen",
+    club: returnedLoans.length === 1 ? returnedLoans[0].club : TRANSFER_SEVERAL_LOANS_CLUB,
     headline: "Leihspieler zurück",
     message: `${returnedNames.join(", ") || "Deine Leihspieler"} ${returnedNames.length === 1 ? "ist" : "sind"} nach ${returnCompetition} wieder für deinen Club verfügbar.`,
     reason: "Leihe beendet",

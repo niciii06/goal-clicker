@@ -143,3 +143,13 @@
 @media (max-width: 780px) { .toast.toast-top { top: calc(12px + env(safe-area-inset-top)); bottom: auto; } }
 /* Phone sub navigation (Spiele und Saison, Club und Karriere): links at full touch size, the mouse keeps 36 px. */
 @media (pointer: coarse) { .compact-subnav a { min-height: 44px; } }
+
+/* Touch targets of the header and the account screens (HIG: 44 pt). With a coarse pointer only, so the desktop layout stays.
+   The "Prestige bereit" pill keeps its look: a transparent border makes the tap area 44 px high and the negative margin
+   keeps the height of the balance pill. */
+@media (pointer: coarse) {
+  .header-prestige-ready { min-width: 44px; min-height: 44px; margin: -11px -4px -11px 2px; border: 11px solid transparent; border-inline-width: 4px; background-clip: padding-box; }
+  .account-signin-button { height: 44px; }
+  .account-tabs button { min-height: 44px; }
+  .coop-tool-input .mode-input, .coop-tool-input button { min-height: 44px; }
+}

@@ -7,13 +7,19 @@ import { existsSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { chromium } from 'playwright-core';
 import type { Browser, Page } from 'playwright-core';
-import { SEASON_MODE_MATCHES_PER_SEASON, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
+import { SEASON_MODE_MATCHES_PER_SEASON, SPECIAL_CARD_PACK, STAR_PACKS, TOURNAMENTS, advanceCupMatch, beginSeasonCupMatch, getStarXISelection, initialGameFeatures, normalizeGameFeatures, resumeCupMatch, setBestStarXI, STAR_XI_PLAYERS } from '../../app/feature-data.ts';
 import type { GameFeatures } from '../../app/feature-data.ts';
 import { getPlayerMilestones, prepareCareerMatch } from '../../app/career-data.ts';
 import { ALBUM_MILESTONES_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
 import { createJourney, fixtureFor } from '../../app/travel-data.ts';
 import { TUTORIAL_INTRO_PAGES } from '../../app/tutorial.ts';
 import { WHATS_NEW } from '../../app/whats-new.ts';
+import { UPGRADES } from '../../app/game/upgrades.ts';
+import { getPackUnlockLeague, getShopReachedLeague, getUpgradeUnlockLeague, isLeagueContentUnlocked } from '../../app/season-progression.ts';
+import { applyGamePrestige } from '../../app/game/prestige.ts';
+import { buildSaveFile } from '../../app/game/save-export.ts';
+import { SYNCED_SAVE_KEYS } from '../../app/cloud-save-rules.ts';
+import type { CloudSaveKeys } from '../../app/cloud-save-rules.ts';
 
 const PORT = Number(process.env.SMOKE_PORT ?? 8799);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -905,6 +911,15 @@ test('Prestige opens from the Hall of Fame despite an incomplete squad, cancels 
     assert.ok(specials.every((id) => ownedSpecials.includes(id)));
     assert.deepEqual([...after.features.starXI.ownedIds].sort(), [...ownedSpecials, keep].sort());
     assert.match(await page.locator('.header-goals').innerText(), /Prestige 1 ·\s*\+10 % Tore/);
+    // Club Office: exactly the same upgrades open and locked as in a fresh game in Liga 15.
+    const freshLeague = getShopReachedLeague(0, normalizeGameFeatures(initialGameFeatures(now)).seasonMode);
+    const freshLocked = UPGRADES.filter((upgrade) => !isLeagueContentUnlocked(getUpgradeUnlockLeague(upgrade.id), freshLeague)).map((upgrade) => upgrade.name).sort();
+    assert.ok(freshLocked.length > 0 && freshLocked.length < UPGRADES.length, 'a fresh game has open and locked upgrades');
+    assert.ok(await openTab(page, 'Home'));
+    const office = page.locator('.shop-card');
+    await office.getByRole('button', { name: 'Alle', exact: true, pressed: true }).click();
+    assert.equal(await office.locator('.upgrade-item').count(), UPGRADES.length, `${viewport.name}: every Club Office upgrade listed`);
+    assert.deepEqual((await office.locator('.upgrade-item.season-locked .upgrade-copy strong').allInnerTexts()).sort(), freshLocked, `${viewport.name}: Club Office locked like a fresh game in Liga 15`);
     // A card that left the squad is still in the album, marked as not in the squad.
     const removedName = STAR_XI_PLAYERS.find((player) => player.id === removed)!.name;
     await openTab(page, 'Packs & Album');
@@ -1015,6 +1030,103 @@ test('Prestige resets only after an explicit confirmation: Escape, a tap beside 
   await page.close();
 });
 
+// Notion P0 Prestige, decision B: a save that prestiged before runHighestDivision existed keeps its unlocks until its
+// next Prestige. The rule is covered in tests/prestige-unlocks.test.ts; this covers the real way such a save arrives
+// in a browser: "Spielstand aus Datei laden" (file input, confirmation, one automatic reload, load and autosave).
+test('save file import: an older Prestige save keeps its unlocks and +10 %, a save after a Prestige relocks with +20 %; one reload each, album and history stay', async () => {
+  const now = Date.now();
+  const f = richFeatures(now);
+  f.career.collectedIds = STAR_XI_PLAYERS.slice(0, 300).map((player) => player.id);
+  f.career.claimedAlbumRewards = ['base'];
+  f.earnedPacks = [{ id: 'kept-reward', packId: 'reward-1', earnedAt: now - 5000 }] as GameFeatures['earnedPacks'];
+  f.chronicle = { ...f.chronicle, seasons: [{ id: 'old-season', season: 3, prestige: 1, division: 3, place: 3, points: 15, wins: 4, draws: 3, losses: 3, goalsFor: 12, goalsAgainst: 10, outcome: 'stayed', topScorer: null, bestPlayerId: null, at: now - 9000 }] } as GameFeatures['chronicle'];
+  // Older Prestige save: prestiged once, now in tier 3 (Liga 13) with Liga 1 as its best, without runHighestDivision; it bought late Club Office upgrades.
+  const lateUpgrade = UPGRADES.find((upgrade) => getUpgradeUnlockLeague(upgrade.id) <= 3)!.id;
+  const legacyFeatures = structuredClone(f) as GameFeatures;
+  legacyFeatures.seasonMode = { ...legacyFeatures.seasonMode, prestigeCount: 1, division: 3, highestDivision: 15, hallOfFame: false, matchday: 4 };
+  delete legacyFeatures.seasonMode.runHighestDivision;
+  type SaveState = Record<string, unknown> & { upgrades: Record<string, number>; features: GameFeatures };
+  const legacy: SaveState = { ...JSON.parse(save(legacyFeatures, now)), upgrades: { boots: 4, ballboy: 2, [lateUpgrade]: 1 } };
+  // The same club right after its next Prestige (the real reset of app/game/prestige.ts): tracked from Liga 15.
+  const hof = { ...legacy, goals: 5e12, totalGoals: 9e12, seasonGoals: 5e12, stars: 10, seasons: 14, features: normalizeGameFeatures({ ...structuredClone(legacyFeatures), seasonMode: { ...legacyFeatures.seasonMode, division: 15, hallOfFame: true, matchday: 0 } }) };
+  const reset = applyGamePrestige(hof, hof.features.starXI.lineupIds.find(Boolean)!, now, 'smoke-import');
+  assert.equal(reset.error, '');
+  const tracked: SaveState = { ...reset.game, lastSaved: now };
+  assert.equal(tracked.features.seasonMode.runHighestDivision, 1);
+  assert.equal(tracked.features.seasonMode.prestigeCount, 2);
+
+  const freshLeague = getShopReachedLeague(0, normalizeGameFeatures(initialGameFeatures(now)).seasonMode);
+  const freshLocked = UPGRADES.filter((upgrade) => !isLeagueContentUnlocked(getUpgradeUnlockLeague(upgrade.id), freshLeague)).map((upgrade) => upgrade.name).sort();
+  assert.ok(freshLocked.length > 0);
+  const freshLockedPacks = [...STAR_PACKS.map((pack) => pack.id), SPECIAL_CARD_PACK.id].filter((id) => !isLeagueContentUnlocked(getPackUnlockLeague(id), freshLeague)).length;
+  assert.ok(freshLockedPacks > 0);
+  async function shop(page: Page) {
+    const header = (await page.locator('.header-goals').innerText()).replace(/\s+/g, ' ');
+    assert.ok(await openTab(page, 'Home'));
+    const office = page.locator('.shop-card');
+    const all = office.getByRole('button', { name: 'Alle', exact: true });
+    if (await all.getAttribute('aria-pressed') !== 'true') await all.click();
+    const locked = (await office.locator('.upgrade-item.season-locked .upgrade-copy strong').allInnerTexts()).sort();
+    assert.ok(await openTab(page, 'Packs & Album'));
+    return { header, locked, lockedPacks: await page.locator('.star-pack-card.season-locked').count() };
+  }
+  async function importSave(from: SaveState, file: SaveState) {
+    const { page, problems } = await openWithSave(VIEWPORTS[0], JSON.stringify(from));
+    const stored = async () => JSON.parse((await page.evaluate((key) => localStorage.getItem(key), SAVE_KEY))!) as SaveState;
+    const before = await shop(page);
+    // Full document loads from here on; same-document navigation between tabs does not count.
+    let loads = 0;
+    page.on('load', () => { loads += 1; });
+    // Like a real export: the game plus the synced keys of this browser (What's new seen, tutorial, album milestones).
+    const keys = await page.evaluate((names) => Object.fromEntries(names.map((name) => [name, localStorage.getItem(name)]).filter(([, value]) => value !== null)), SYNCED_SAVE_KEYS.filter((key) => key !== SAVE_KEY));
+    const text = JSON.stringify(buildSaveFile({ ...keys, [SAVE_KEY]: JSON.stringify(file) } as CloudSaveKeys));
+    assert.ok(await openTab(page, 'Club & Mehr'));
+    await page.locator('.save-file-controls input[type=file]').setInputFiles({ name: 'goal-clicker-spielstand.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    const dialog = page.getByRole('alertdialog', { name: 'Spielstand aus Datei laden?' });
+    await dialog.waitFor();
+    // The current game is saved as a file first.
+    const backupFile = page.waitForEvent('download');
+    await dialog.getByRole('button', { name: 'Spielstand ersetzen' }).click();
+    await backupFile;
+    await page.waitForLoadState('networkidle');
+    // Several autosaves (every 2.2 s) run on the imported game; none of them may reload the page again.
+    await page.waitForTimeout(7000);
+    assert.equal(loads, 1, 'exactly one automatic reload after the import');
+    assert.equal(await page.locator('[role=dialog], [role=alertdialog]').count(), 0, 'no dialog after the import');
+    const after = await shop(page);
+    const state = await stored();
+    assert.equal(loads, 1, 'still one reload');
+    // Album and history come from the file unchanged.
+    assert.deepEqual(state.features.career.collectedIds, file.features.career.collectedIds);
+    assert.deepEqual(state.features.career.claimedAlbumRewards, ['base']);
+    assert.deepEqual(state.features.chronicle.seasons.map((season) => season.id), ['old-season']);
+    assert.deepEqual(state.features.earnedPacks.map((pack) => pack.id), ['kept-reward']);
+    assert.equal(state.features.starXI.fragments, file.features.starXI.fragments);
+    assert.deepEqual(problems, []);
+    await page.close();
+    return { before, after, state };
+  }
+
+  // An older Prestige save over a game right after a Prestige: untracked, every unlock and its upgrade levels stay, +10 %.
+  const old = await importSave(tracked, legacy);
+  assert.match(old.before.header, /Prestige 2 · \+20 % Tore/);
+  assert.match(old.after.header, /Prestige 1 · \+10 % Tore/);
+  assert.equal('runHighestDivision' in old.state.features.seasonMode, false, 'still untracked after the autosaves');
+  assert.equal(old.state.features.seasonMode.prestigeCount, 1);
+  assert.deepEqual(old.state.upgrades, legacy.upgrades);
+  assert.deepEqual(old.after.locked, [], 'every Club Office upgrade stays open');
+  assert.equal(old.after.lockedPacks, 0, 'every pack stays open');
+
+  // The save after the Prestige over the older one: tracked from Liga 15, locked like a new game, +20 %.
+  const next = await importSave(legacy, tracked);
+  assert.match(next.before.header, /Prestige 1 · \+10 % Tore/);
+  assert.match(next.after.header, /Prestige 2 · \+20 % Tore/);
+  assert.equal(next.state.features.seasonMode.runHighestDivision, 1);
+  assert.deepEqual(next.state.upgrades, {});
+  assert.deepEqual(next.after.locked, freshLocked, 'Club Office locked like a new game in Liga 15');
+  assert.equal(next.after.lockedPacks, freshLockedPacks, 'buyable packs locked like a new game in Liga 15');
+});
+
 test('winning the league on the last matchday shows the trophy celebration', async () => {
   for (const viewport of [VIEWPORTS[0], VIEWPORTS[1]]) {
     const now = Date.now();
@@ -1117,6 +1229,48 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 }
 
+// The "Prestige bereit" pill in the header was 110 x 22.5 px. On a touch phone its tap area is 44 px high (a transparent
+// border around the unchanged pill), light and dark, German and English, on the narrowest phone (320 px) and a normal one,
+// without overlap, without leaving the screen and without growing the header; with a mouse it stays the compact pill.
+const PRESTIGE_READY = (now: number) => { const f = richFeatures(now); f.seasonMode = { ...f.seasonMode, division: 15, highestDivision: 15, hallOfFame: true, prestigeCount: 0 }; return f; };
+const PILL = `(() => {
+  const e = document.querySelector('.header-prestige-ready'); if (!e) return null;
+  const r = e.getBoundingClientRect(), s = getComputedStyle(e), box = document.querySelector('.header-goals').getBoundingClientRect();
+  const topbar = document.querySelector('header.topbar');
+  const others = [...topbar.querySelectorAll('button, a[href], input, select')].filter((o) => o !== e && !e.contains(o)).filter((o) => { const q = o.getBoundingClientRect(); return q.width > 0 && Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1; }).map((o) => o.tagName.toLowerCase() + '.' + (o.getAttribute('class') || ''));
+  const visual = { h: r.height - parseFloat(s.borderTopWidth) - parseFloat(s.borderBottomWidth), w: r.width - parseFloat(s.borderLeftWidth) - parseFloat(s.borderRightWidth) };
+  return { w: r.width, h: r.height, left: r.left, right: r.right, visualH: visual.h, visualW: visual.w, goalsH: box.height, goalsTop: box.top, overflow: document.documentElement.scrollWidth - innerWidth, others, text: e.textContent.trim(), width: innerWidth };
+})()`;
+test('touch targets: the Prestige ready pill has a 44 px tap area on a phone and keeps its compact look', async () => {
+  const failures: string[] = [];
+  for (const colorScheme of ['light', 'dark'] as const) for (const width of [320, 390]) for (const locale of ['de', 'en']) {
+    const now = Date.now();
+    const { page, problems } = await openWithSave({ width, height: 844 }, save(PRESTIGE_READY(now), now), colorScheme, true, true);
+    await page.evaluate((value) => localStorage.setItem('goalClickerLocaleV1', value), locale);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.locator('.header-prestige-ready').waitFor({ timeout: 10000 });
+    const label = `${width} px ${locale} ${colorScheme}`;
+    const pill = (await page.evaluate(PILL)) as { w: number; h: number; left: number; right: number; visualH: number; visualW: number; goalsH: number; overflow: number; others: string[]; text: string; width: number };
+    if (pill.w < 44 || pill.h < 44) failures.push(`${label}: tap area ${pill.w} x ${pill.h}`);
+    if (pill.left < 0 || pill.right > pill.width) failures.push(`${label}: pill leaves the screen (${pill.left} to ${pill.right})`);
+    if (pill.visualH > 30) failures.push(`${label}: the visible pill grew to ${pill.visualH} px`);
+    if (pill.overflow > 0) failures.push(`${label}: sideways scrolling ${pill.overflow} px`);
+    if (pill.others.length) failures.push(`${label}: overlaps ${pill.others.join(', ')}`);
+    if (!/Prestige/.test(pill.text)) failures.push(`${label}: unexpected text "${pill.text}"`);
+    assert.deepEqual(problems.filter((problem) => !problem.includes('/api/travel')), []);
+    await page.close();
+  }
+  assert.deepEqual(failures, []);
+  // With a mouse nothing changes: the compact pill, no transparent border.
+  const now = Date.now();
+  const { page } = await openWithSave({ width: 1280, height: 900 }, save(PRESTIGE_READY(now), now));
+  await page.locator('.header-prestige-ready').waitFor({ timeout: 10000 });
+  assert.equal(await page.evaluate(() => matchMedia('(pointer: coarse)').matches), false);
+  const compact = (await page.evaluate(PILL)) as { h: number; visualH: number };
+  assert.ok(compact.h < 30 && compact.h === compact.visualH, `the pill keeps its compact height with a mouse (${compact.h} px)`);
+  await page.close();
+});
+
 // Automatic audit of every visible button on the covered screens (and one dialog) on a touch phone. A new or changed button
 // that is smaller than 44 x 44 fails here unless it is listed below with a reason. The list is the only place to excuse a button.
 const BUTTON_SELECTOR = 'button, summary, [role="button"], [role="tab"], [role="switch"]';
@@ -1207,3 +1361,112 @@ test('touch targets: with a mouse the compact sizes stay, only a coarse pointer 
   assert.ok(actions.length > 0 && actions.every(([, h]) => h === 36), `the kickoff action buttons keep their compact 36 px with a mouse (${JSON.stringify(actions)})`);
   await kickoff.page.close();
 });
+
+// The Shop filter (All / Clicks / Automatic) is one filtered list, not tabs with panels: a named group of ordinary buttons with aria-pressed.
+for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['de', 'en'] as const) for (const input of ['keyboard', 'touch'] as const) {
+  test(`shop filter ${colorScheme} ${locale} ${input}: a named group of buttons with exactly one aria-pressed that follows the visible state and the list`, async () => {
+    const now = Date.now();
+    const touch = input === 'touch';
+    const { page, problems } = await openWithSave(touch ? { width: 390, height: 844 } : { width: 1280, height: 900 }, save(richFeatures(now), now), colorScheme, true, touch);
+    await page.evaluate((value) => localStorage.setItem('goalClickerLocaleV1', value), locale);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    const names = locale === 'de' ? ['Alle', 'Klicks', 'Automatisch'] : ['All', 'Clicks', 'Automatic'];
+    const groupName = locale === 'de' ? 'Shop Filter' : 'Shop filter';
+    const group = page.getByRole('group', { name: groupName, exact: true });
+    assert.equal(await group.count(), 1, 'one named filter group');
+    assert.equal(await page.locator('.shop-card [role="tab"], .shop-card [role="tablist"], .shop-card [role="tabpanel"]').count(), 0, 'no tab roles in the shop');
+    const buttons = group.getByRole('button');
+    assert.deepEqual(await buttons.allInnerTexts(), names, 'the three filters in order');
+    const rows = async () => page.locator('.shop-card .upgrade-item').count();
+    const state = async () => ({
+      pressed: await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-pressed'))),
+      active: await buttons.evaluateAll((els) => els.map((el) => el.classList.contains('active'))),
+      current: await buttons.evaluateAll((els) => els.map((el) => el.getAttribute('aria-selected') ?? el.getAttribute('aria-current'))),
+    });
+    const expectOne = async (index: number, label: string) => {
+      const s = await state();
+      assert.deepEqual(s.pressed, [0, 1, 2].map((i) => (i === index ? 'true' : 'false')), `${label}: exactly one pressed button, every other one explicitly false`);
+      assert.deepEqual(s.active, [0, 1, 2].map((i) => i === index), `${label}: the pressed button is the visibly active one`);
+      assert.deepEqual(s.current, [null, null, null], `${label}: no aria-selected or aria-current`);
+      assert.equal(await group.getByRole('button', { pressed: true }).count(), 1, `${label}: the accessibility tree reports one pressed button`);
+      assert.equal(await group.getByRole('button', { name: names[index], exact: true, pressed: true }).count(), 1, `${label}: it is ${names[index]}`);
+    };
+    await expectOne(0, 'start');
+    const all = await rows();
+    assert.ok(all > 3, 'the unfiltered list has rows');
+    const counts = new Map<number, number>();
+    const press = async (index: number) => {
+      const button = buttons.nth(index);
+      if (touch) { await button.scrollIntoViewIfNeeded(); const box = (await button.boundingBox())!; assert.ok(box.width >= 44 && box.height >= 44, `touch target ${names[index]} is ${box.width} x ${box.height}`); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); } else { await button.focus(); await page.keyboard.press(index === 1 ? 'Enter' : ' '); }
+      await page.waitForTimeout(250);
+    };
+    for (const index of [1, 2, 0]) {
+      await press(index);
+      await expectOne(index, names[index]);
+      counts.set(index, await rows());
+      if (!touch) assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim() ?? ''), names[index], 'focus stays on the pressed button');
+    }
+    const clicks = counts.get(1)!, auto = counts.get(2)!;
+    assert.ok(clicks > 0 && auto > 0 && clicks < all && auto < all, 'each filter narrows the list');
+    assert.equal(all, UPGRADES.length, 'All lists every upgrade');
+    assert.equal(clicks, UPGRADES.filter((upgrade) => upgrade.kind === 'click').length, 'Clicks lists exactly the click upgrades');
+    assert.equal(auto, UPGRADES.filter((upgrade) => upgrade.kind === 'auto').length, 'Automatic lists exactly the automatic upgrades');
+    assert.equal(counts.get(0), all, 'All restores the full list');
+    if (!touch) { await buttons.nth(0).focus(); await page.keyboard.press('Tab'); assert.equal(await page.evaluate(() => document.activeElement?.textContent?.trim()), names[1], 'ordinary buttons: Tab moves to the next filter'); }
+    assert.deepEqual(problems, [], 'no page errors');
+    await page.close();
+  });
+}
+
+// The purchase amount (x1 / x10 / x100 / MAX) is a named group of ordinary buttons with aria-pressed, exactly one pressed, saved as a setting and without buying anything.
+for (const colorScheme of ['light', 'dark'] as const) for (const locale of ['de', 'en'] as const) for (const input of ['keyboard', 'touch'] as const) {
+  test(`purchase amount ${colorScheme} ${locale} ${input}: exactly one aria-pressed button, prices and quantities follow it without buying, the choice survives a reload`, async () => {
+    const now = Date.now();
+    const touch = input === 'touch';
+    const { page, problems } = await openWithSave(touch ? { width: 390, height: 844 } : { width: 1280, height: 900 }, save(richFeatures(now), now), colorScheme, true, touch);
+    await page.evaluate(([value, key]) => { localStorage.setItem('goalClickerLocaleV1', value); localStorage.removeItem(key); }, [locale, 'goal-clicker-purchase-mode']);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    const modes = ['1', '10', '100', 'max'];
+    const labels = ['x1', 'x10', 'x100', 'MAX'];
+    const groupName = locale === 'de' ? 'Kaufmenge' : 'Purchase amount';
+    const open = () => page.getByRole('group', { name: groupName, exact: true });
+    assert.equal(await open().count(), 1, 'one named amount group');
+    const buttons = () => open().getByRole('button');
+    assert.deepEqual(await buttons().allInnerTexts(), labels, 'the four amounts in order');
+    assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.getAttribute('type'))), ['button', 'button', 'button', 'button'], 'ordinary buttons');
+    const expectOne = async (index: number, label: string) => {
+      assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.getAttribute('aria-pressed'))), [0, 1, 2, 3].map((i) => (i === index ? 'true' : 'false')), `${label}: exactly one pressed, the others explicitly false`);
+      assert.deepEqual(await buttons().evaluateAll((els) => els.map((el) => el.classList.contains('active'))), [0, 1, 2, 3].map((i) => i === index), `${label}: the pressed button is the visibly active one`);
+      assert.equal(await open().getByRole('button', { pressed: true }).count(), 1, `${label}: the accessibility tree reports one pressed button`);
+      assert.equal(await open().getByRole('button', { name: labels[index], exact: true, pressed: true }).count(), 1, `${label}: it is ${labels[index]}`);
+      assert.equal(await page.evaluate(() => localStorage.getItem('goal-clicker-purchase-mode')), label === 'start' ? null : modes[index], `${label}: the saved setting (nothing is stored before the first choice)`);
+    };
+    const upgrades = () => page.evaluate((key) => JSON.stringify(JSON.parse(localStorage.getItem(key)!).upgrades), SAVE_KEY);
+    const row = () => page.locator('.shop-card .upgrade-item.affordable:not(.season-locked)').first().locator('.buy-button');
+    const readRow = async () => ({ text: (await row().innerText()).replace(/\s+/g, ' ').trim(), label: await row().locator('small').innerText() });
+    const press = async (index: number) => {
+      const button = buttons().nth(index);
+      if (touch) { await button.scrollIntoViewIfNeeded(); const box = (await button.boundingBox())!; assert.ok(box.width >= 44 && box.height >= 44, `touch target ${labels[index]} is ${box.width} x ${box.height}`); await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2); } else { await button.focus(); await page.keyboard.press(index % 2 === 0 ? 'Enter' : ' '); }
+      await page.waitForTimeout(250);
+    };
+    const upgradesBefore = await upgrades();
+    await expectOne(0, 'start');
+    const seen = [await readRow()];
+    for (const index of [1, 2, 3]) { await press(index); await expectOne(index, labels[index]); seen.push(await readRow()); }
+    assert.ok(seen[1].label.includes('x10') && seen[2].label.includes('x100') && seen[3].label.startsWith('MAX'), `the buy button names the amount: ${JSON.stringify(seen)}`);
+    assert.notEqual(seen[0].text, seen[1].text, 'the price or quantity changes between x1 and x10');
+    assert.equal(new Set(seen.map((entry) => entry.text)).size, 4, 'each amount shows its own price and quantity');
+    assert.equal(await upgrades(), upgradesBefore, 'choosing an amount buys nothing');
+    await press(1);
+    await expectOne(1, 'x10 again');
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(800);
+    await expectOne(1, 'after a reload');
+    assert.deepEqual(await readRow(), seen[1], 'the row shows x10 again after the reload');
+    assert.equal(await upgrades(), upgradesBefore, 'still nothing bought');
+    assert.deepEqual(problems, [], 'no page errors');
+    await page.close();
+  });
+}

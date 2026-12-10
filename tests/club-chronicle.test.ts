@@ -217,3 +217,116 @@ test('co-op: a finished league match on the server enters the chronicle once', a
   const again = await action('cup-tick');
   assert.equal(again.data.room.game.features.chronicle.totals.matches, 1);
 });
+
+// Titles in English (Notion P1 413aff63): the league-champion title is shown translated, the league part as "League N" or the stored
+// league name, and a tournament title that is exactly the trophy name of its tournament as in the trophy room. Hall of Fame, custom and
+// unknown titles and every German label stay exactly as stored; nothing saved changes.
+const i18n = await import('../app/i18n/runtime.ts');
+const { recordChronicleSeason, recordChronicleTournamentTitle } = await import('../app/club-chronicle.ts');
+const { chronicleTitleLabel } = await import('../app/chronicle-title.ts');
+const tableRow = (id: string, name: string) => ({ id, name, played: 10, points: 25, wins: 8, draws: 1, losses: 1, goalsFor: 30, goalsAgainst: 8 });
+function titledClub() {
+  const f = club();
+  const season = (id: string, leagueLabel: string, seasonOutcome: string, at: number) => recordChronicleSeason(f, { id, season: 1, topScorer: null, bestPlayerId: null, at, leagueLabel, entry: { seasonOutcome, division: 1, finalTable: [tableRow('club', f.club.name), tableRow('o1', 'FC Rivalen')] } as never });
+  season('s-chaos', 'Chaosliga', 'promoted', START + 1000);
+  season('s-liga', 'Liga 15', 'promoted', START + 2000);
+  season('s-hof', 'Liga 1', 'hall-of-fame', START + 3000);
+  recordChronicleTournamentTitle(f, 'run-1', 'stadium', 'Stadionpokal', START + 4000);
+  f.chronicle.titles.push({ id: 'league:custom', kind: 'league', label: 'Meisterschaft der Herzen', at: START + 5000, prestige: 0 }, { id: 'custom:1', kind: 'tournament', label: 'Meister Chaosliga', at: START + 6000, prestige: 0 });
+  return normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+}
+const shownTitles = (f: GameFeatures) => [...renderToStaticMarkup(React.createElement(ClubChroniclePanel, { features: f })).matchAll(/<ol class="chronicle-titles">(.*?)<\/ol>/g)].flatMap((m) => [...m[1].matchAll(/<strong>([^<]*)<\/strong>/g)].map((s) => s[1].replace(/&amp;/g, '&')));
+
+test('chronicle titles: league champion in English, German and every other title exactly as stored, DE → EN → DE and reload', () => {
+  const f = titledClub();
+  const stored = f.chronicle.titles.map((t) => [t.id, t.kind, t.label]);
+  assert.deepEqual(stored.map((s) => s[2]), ['Meister Chaosliga', 'Meister Liga 15', 'Hall of Fame', 'Stadionpokal', 'Meisterschaft der Herzen', 'Meister Chaosliga']);
+  i18n.resetLocaleForTests();
+  const de = shownTitles(f);
+  assert.deepEqual(de, ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadionpokal', 'Hall of Fame', 'Meister Liga 15', 'Meister Chaosliga']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(shownTitles(f), ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadium Cup', 'Hall of Fame', 'League 15 champions', 'Chaosliga champions']);
+  const reloaded = normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+  assert.deepEqual(shownTitles(reloaded), shownTitles(f));
+  i18n.resetLocaleForTests();
+  assert.deepEqual(shownTitles(f), de);
+  assert.deepEqual(f.chronicle.titles.map((t) => [t.id, t.kind, t.label]), stored, 'stored ids, kinds and labels unchanged');
+  assert.deepEqual(reloaded.chronicle.titles.map((t) => [t.id, t.kind, t.label]), stored);
+});
+
+test('chronicle titles: only a known league-champion title is translated, no general alias', () => {
+  i18n.chooseLocale('en');
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister ' }), 'Meister ');
+  assert.equal(chronicleTitleLabel({ id: 'other:x', kind: 'league', label: 'Meister Chaosliga' }), 'Meister Chaosliga');
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister Zürcher Quartierliga' }), 'Zürcher Quartierliga champions');
+  assert.equal(i18n.localizeText('Meister Chaosliga'), 'Meister Chaosliga');
+  assert.equal(i18n.localizeText('Meister Liga 15'), 'Meister Liga 15');
+  i18n.resetLocaleForTests();
+  assert.equal(chronicleTitleLabel({ id: 'league:x', kind: 'league', label: 'Meister Liga 15' }), 'Meister Liga 15');
+});
+
+// Tournament titles: the trophy name of the tournament that was won, shown like the trophy room (Stadium Cup, Champions trophy, World trophy),
+// also for earlier wins without a date. A custom or similar label, a trophy name under another or no tournament and a league title with a
+// trophy name stay as stored; German and the save unchanged.
+test('chronicle titles: canonical trophy names in English, controls and German as stored', () => {
+  const f = club();
+  recordChronicleTournamentTitle(f, 'run-1', 'stadium', 'Stadionpokal', START + 1000);
+  recordChronicleTournamentTitle(f, 'run-2', 'champions', 'Champions Pokal', START + 2000);
+  recordChronicleTournamentTitle(f, 'run-3', 'world', 'Weltpokal', START + 3000);
+  f.chronicle.titles.push(
+    { id: 'custom:1', kind: 'tournament', label: 'Meister Chaosliga', at: START + 4000, prestige: 0 },
+    { id: 'tournament:mismatch', kind: 'tournament', label: 'Stadionpokal', at: START + 5000, prestige: 0, tournamentId: 'world' },
+    { id: 'tournament:similar', kind: 'tournament', label: 'Stadionpokal 2026', at: START + 6000, prestige: 0, tournamentId: 'stadium' },
+    { id: 'tournament:unknown', kind: 'tournament', label: 'Weltpokal', at: START + 7000, prestige: 0, tournamentId: 'mondpokal' },
+    { id: 'tournament:legacy', kind: 'tournament', label: 'Weltpokal', at: START + 8000, prestige: 0 },
+    { id: 'league:trophy', kind: 'league', label: 'Weltpokal', at: START + 9000, prestige: 0 },
+  );
+  f.cup.trophies = { ...f.cup.trophies, stadium: 3, world: 4 };
+  const g = normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+  const stored = JSON.stringify([g.chronicle.titles, g.cup.trophies]);
+  const html = () => renderToStaticMarkup(React.createElement(ClubChroniclePanel, { features: g }));
+  const undated = () => /<p class="career-note">([^<]*)<\/p>/.exec(html().slice(html().indexOf('chronicle-titles')))?.[1];
+  const shown = ['Weltpokal', 'Weltpokal', 'Weltpokal', 'Stadionpokal 2026', 'Stadionpokal', 'Meister Chaosliga'];
+  i18n.resetLocaleForTests();
+  const de = shownTitles(g);
+  assert.deepEqual(de, [...shown, 'Weltpokal', 'Champions Pokal', 'Stadionpokal']);
+  assert.equal(undated(), 'Frühere Turniersiege ohne Datum: 1× Stadionpokal, 2× Weltpokal.');
+  i18n.chooseLocale('en');
+  assert.deepEqual(shownTitles(g), [...shown, 'World trophy', 'Champions trophy', 'Stadium Cup']);
+  assert.equal(undated(), 'Earlier tournament wins without a date: 1× Stadium Cup, 2× World trophy.');
+  assert.equal(chronicleTitleLabel({ id: 'tournament:x', kind: 'tournament', label: 'Stadionpokal', tournamentId: 'stadium' }), 'Stadium Cup');
+  assert.equal(chronicleTitleLabel({ id: 'tournament:x', kind: 'hall-of-fame', label: 'Stadionpokal', tournamentId: 'stadium' }), 'Stadionpokal');
+  i18n.resetLocaleForTests();
+  assert.deepEqual(shownTitles(g), de);
+  assert.equal(JSON.stringify([g.chronicle.titles, g.cup.trophies]), stored, 'the save is not changed');
+});
+
+// Record hall: a record decided on penalties stores its score as "6:6 (5:4 i.E.)" (scoreLabel). The most goals card shows the shootout
+// suffix in the current language (career.afterPenalties); ordinary scores, other formats, the other cards, German and the save stay as stored.
+const { recordChronicleMatch } = await import('../app/club-chronicle.ts');
+const { chronicleRecordScoreLabel } = await import('../app/chronicle-record-score.ts');
+const recordCards = (f: GameFeatures) => [...renderToStaticMarkup(React.createElement(ClubChroniclePanel, { features: f })).matchAll(/<article class="career-award"><span>[^<]*<\/span><strong>([^<]*)<\/strong>/g)].map((m) => m[1]);
+
+test('record hall: shootout suffix of the most goals record in English, ordinary scores, controls and German as stored', () => {
+  const f = club();
+  recordChronicleMatch(f, { mode: 'season', opponent: 'FC Rivalen', homeScore: 5, awayScore: 0, competition: 'Liga 14', at: START + 1000, prestige: 0, won: true, draw: false, derby: false });
+  recordChronicleMatch(f, { mode: 'tournament', opponent: 'SC Nebel', homeScore: 6, awayScore: 6, penaltyScore: '5:4', competition: 'Stadionpokal', at: START + 2000, prestige: 0, won: true, draw: true, derby: false });
+  const g = normalizeGameFeatures(JSON.parse(JSON.stringify(f)));
+  assert.equal(g.chronicle.records.mostGoals?.score, '6:6 (5:4 i.E.)', 'the producer writes the German suffix');
+  const stored = JSON.stringify(g.chronicle);
+  i18n.resetLocaleForTests();
+  const de = recordCards(g);
+  assert.deepEqual(de.slice(0, 2), ['5:0', '6 Tore (6:6 (5:4 i.E.))']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(recordCards(g).slice(0, 2), ['5:0', '6 goals (6:6 (5:4 pens))']);
+  const reloaded = normalizeGameFeatures(JSON.parse(JSON.stringify(g)));
+  assert.deepEqual(recordCards(reloaded), recordCards(g));
+  // Only the exact generated format: ordinary scores and every near match stay as stored.
+  for (const score of ['5:1', '6:6', '6:6 (5:4)', '6:6 (5:4 n.V.)', '6:6 (5:4 i.E.) ', ' 6:6 (5:4 i.E.)', '6:6 (5:4 i. E.)', '6:6 (5:4 i.E.) Rekord', '6:6 (5:4 iE)', 'Meister (5:4 i.E.)', '6:6 (5:4 I.E.)', 'i.E.'])
+    assert.equal(chronicleRecordScoreLabel(score), score, score);
+  assert.equal(chronicleRecordScoreLabel('12:11 (10:9 i.E.)'), '12:11 (10:9 pens)');
+  i18n.resetLocaleForTests();
+  assert.deepEqual(recordCards(g), de);
+  assert.equal(chronicleRecordScoreLabel('6:6 (5:4 i.E.)'), '6:6 (5:4 i.E.)');
+  assert.equal(JSON.stringify(g.chronicle), stored, 'the save is not changed');
+});
