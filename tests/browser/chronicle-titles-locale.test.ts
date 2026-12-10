@@ -1,8 +1,8 @@
 // Clubgeschichte, Titel auf Englisch im echten Spiel (Produktionsbuild, next start), nur ein synthetischer Gastspielstand. Run by hand after
 // npm run build, not part of npm run test:browser:
 //   node --import tsx --test --test-concurrency=1 tests/browser/chronicle-titles-locale.test.ts
-// Meistertitel einer Liga erscheinen auf Englisch übersetzt («Chaosliga champions», «League 15 champions»); Hall of Fame, Turnier, eigene und
-// unbekannte Titel bleiben, Deutsch Zeichen für Zeichen. Gewechselt wird mit der echten Sprachwahl im Club, zurück in die Karriere ohne
+// Meistertitel einer Liga erscheinen auf Englisch übersetzt («Chaosliga champions», «League 15 champions»), der Pokal eines gewonnenen
+// Turniers wie im Trophäenraum («Stadium Cup»); Hall of Fame, eigene und unbekannte Titel bleiben, Deutsch Zeichen für Zeichen. Gewechselt wird mit der echten Sprachwahl im Club, zurück in die Karriere ohne
 // Neuladen, danach Neuladen. Die gespeicherten Titel im Spielstand bleiben bei jedem Schritt gleich.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -19,7 +19,7 @@ import { LOCALE_STORAGE_KEY } from '../../app/i18n/locales.ts';
 
 const PORT = Number(process.env.CHRONICLE_PORT ?? 8833), BASE = `http://127.0.0.1:${PORT}`, SAVE_KEY = 'goalClickerSiteSaveV3';
 const DE = ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadionpokal', 'Hall of Fame', 'Meister Liga 15', 'Meister Chaosliga'];
-const EN = ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadionpokal', 'Hall of Fame', 'League 15 champions', 'Chaosliga champions'];
+const EN = ['Meister Chaosliga', 'Meisterschaft der Herzen', 'Stadium Cup', 'Hall of Fame', 'League 15 champions', 'Chaosliga champions'];
 let server: ChildProcess | undefined, browser: Browser, baseSave: Record<string, unknown>;
 
 before(async () => {
