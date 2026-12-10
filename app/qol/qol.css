@@ -135,6 +135,15 @@
   /* Kickoff checklist (open press conference, bench): the action buttons are 36 px high (min-height 36 px above). */
   .kickoff-checklist .mode-secondary { min-width: 44px; min-height: 44px; }
 }
+/* Travel map credits on any device that has a touch screen, also when a mouse or trackpad is the primary pointer (a touch laptop, a tablet with a trackpad): any-pointer instead of pointer, so a finger always finds 44 x 44 px targets. A mouse-only device matches neither and keeps the overlay in the map corner. */
+@media (any-pointer: coarse) {
+  /* Travel map credits: «© OpenStreetMap» and «Kartenfehler melden» were 16 px high links on the map. On touch the credit line sits under the map (nothing is hidden), wraps, and each link has its own 44 x 44 px target; the focus ring runs inside the target because the map frame clips what lies outside. */
+  /* The bottom inset keeps the whole 44 px rectangle of each link inside the rounded, clipping corners of the map card (12 px radius) when no fallback notice sits below. */
+  .travel-attribution { position: static; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 2px; padding: 0 3px 6px; }
+  .travel-attribution a { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; padding: 0 6px; }
+  .travel-attribution a:focus-visible { outline-offset: -3px; }
+  .travel-map-fallback { position: static; display: block; margin: 8px 10px 10px; }
+}
 .player-compare-table { width: 100%; margin-top: 10px; border-collapse: collapse; table-layout: fixed; font-size: var(--text-footnote, 13px); }
 .player-compare-table th, .player-compare-table td { padding: 5px 6px; border-bottom: 1px solid var(--line-soft); text-align: left; overflow-wrap: anywhere; }
 .player-compare-table td.better { color: var(--accent); font-weight: 800; }
