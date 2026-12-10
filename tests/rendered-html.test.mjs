@@ -93,6 +93,7 @@ const jpegSize = (bytes) => {
   }
   throw new Error("no JPEG frame header");
 };
+const jsonLd = (html) => [...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
 const metaContent = (html, key) => [...html.matchAll(new RegExp(`<meta (?:property|name)="${key.replace(/[.:]/g, "\\$&")}" content="([^"]*)"\\/>`, "g"))].map((m) => m[1]);
 
 test("the preview images: one wide image for link previews, one square image for search, coherent and served", async () => {
@@ -119,10 +120,9 @@ test("the preview images: one wide image for link previews, one square image for
       assert.ok(bytes.length < 60 * 1024, `${urls[0]}: ${bytes.length} bytes`);
       assert.deepEqual(jpegSize(bytes), { width: wide.width, height: wide.height });
     }
-    const scripts = [...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
-    assert.equal(scripts.length, 1, `${path}: one JSON-LD block`);
-    const [page] = scripts;
-    assert.equal(page["@type"], "WebPage");
+    const pages = jsonLd(html).filter((node) => node["@type"] === "WebPage");
+    assert.equal(pages.length, 1, `${path}: one WebPage block`);
+    const [page] = pages;
     assert.equal(page.url, "https://goalclicker.ch", "the same address as the canonical link");
     assert.equal(page.description, description);
     assert.equal(page.inLanguage, "de-CH");
@@ -135,6 +135,30 @@ test("the preview images: one wide image for link previews, one square image for
     assert.deepEqual(jpegSize(bytes), { width: 1200, height: 1200 });
     // Only metadata names the images: no img, preload or prefetch in the page.
     assert.doesNotMatch(html, /<(?:img|link)[^>]*(?:opengraph-image|twitter-image|goal-clicker-arena)/, path);
+  }
+});
+
+// Google Search Central, site names: the start page (also when www.goalclicker.ch serves it) carries one WebSite node
+// with the same name as og:site_name and the canonical start address; the tab addresses carry none, even when the
+// browser sends the proxy's marker header itself. A hint for search engines, no guarantee.
+test("the site name: one WebSite node on the start page only", async () => {
+  const site = { "@context": "https://schema.org", "@type": "WebSite", name: "Goal Clicker", url: "https://goalclicker.ch/" };
+  for (const [path, init] of [["/", {}], ["/", { headers: { host: "www.goalclicker.ch" } }], ["/?utm_source=test", {}]]) {
+    const html = await (await fetch(`${BASE}${path}`, init)).text();
+    const nodes = jsonLd(html);
+    assert.deepEqual(nodes.filter((node) => node["@type"] === "WebSite"), [site], path);
+    assert.deepEqual(nodes.map((node) => node["@type"]), ["WebPage", "WebSite"], path);
+    assert.deepEqual(metaContent(html, "og:site_name"), [site.name], path);
+    assert.equal((html.match(/<link rel="canonical"[^>]*>/g) ?? []).length, 1, path);
+    assert.ok(!nodes.some((node) => "alternateName" in node), path);
+  }
+  for (const path of ["/home", "/kader", "/spiele", "/club/rangliste"]) {
+    for (const headers of [{}, { "x-goal-clicker-home": "1" }]) {
+      const response = await fetch(`${BASE}${path}`, { headers });
+      assert.equal(response.status, 200, path);
+      const nodes = jsonLd(await response.text());
+      assert.deepEqual(nodes.map((node) => node["@type"]), ["WebPage"], path);
+    }
   }
 });
 
