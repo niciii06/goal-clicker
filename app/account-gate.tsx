@@ -8,7 +8,7 @@ import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, discardReplacementRecord, replacementCustody, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, replacementView, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
@@ -597,7 +597,9 @@ function ProfileSetup({ user, onCreated, onSignOut }: { user: SessionUser; onCre
  * in the storage now.
  */
 function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSignOut: () => void }) {
-  if (replacementCustody(userId) !== "custodian") {
+  // One read: the custody, the previous save and the restore choice all come from the same record.
+  const { custody, previous, canRestore } = replacementView(userId);
+  if (custody !== "custodian") {
     return <>
       <h2>{t("gate.replaceBlocked")}</h2>
       <p role="alert">{t("gate.replaceBlockedText")}</p>
@@ -608,15 +610,13 @@ function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSig
       </div>
     </>;
   }
-  const previous = unresolvedPreviousSave(userId);
   return <>
     <h2>{t("gate.replaceUnresolved")}</h2>
     <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {previous ? t("gate.replaceUnresolvedText") : t("gate.replaceNoCopy")}</p>
     <div className="account-actions">
       {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
-      {previous && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement(userId)) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
+      {canRestore && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement(userId)) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
       <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>
-      <button type="button" className="mode-secondary" onClick={() => { if (window.confirm(t("gate.replaceDiscardConfirm")) && discardReplacementRecord(userId)) window.location.reload(); }}>{t("gate.replaceDiscard")}</button>
     </div>
   </>;
 }

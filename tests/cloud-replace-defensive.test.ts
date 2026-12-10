@@ -10,19 +10,23 @@ const removals: string[] = [];
 let failWrite: ((key: string, count: number) => boolean) | null = null;
 let onRead: ((key: string) => void) | null = null;
 let unreadable: string | null = null;
+let readOverride: ((key: string) => string | null | undefined) | null = null;
+let onRemove: ((key: string) => void) | null = null;
+const reads: string[] = [];
+const unlocks: Map<string, string>[] = [];   // the whole storage at every moment the marker was taken away
 let truncateKey: string | null = null;
 let writeCount = 0;
 let fetchCalls = 0;
 const target = new EventTarget();
 Object.assign(globalThis, {
   localStorage: {
-    getItem: (k: string) => { if (k === unreadable) throw new DOMException('Access denied', 'SecurityError'); onRead?.(k); return store.get(k) ?? null; },
+    getItem: (k: string) => { if (k === unreadable) throw new DOMException('Access denied', 'SecurityError'); reads.push(k); onRead?.(k); const forced = readOverride?.(k); if (forced !== undefined) return forced; return store.get(k) ?? null; },
     setItem: (k: string, v: string) => {
       writeCount++;
       if (failWrite?.(k, writeCount)) throw new DOMException('Quota exceeded', 'QuotaExceededError');
       writes.push(k); store.set(k, k === truncateKey ? String(v).slice(0, 20) : String(v));
     },
-    removeItem: (k: string) => { removals.push(k); store.delete(k); },
+    removeItem: (k: string) => { removals.push(k); onRemove?.(k); if (k === 'goalClickerCloudReplacePendingV1') unlocks.push(new Map(store)); store.delete(k); },
     clear: () => store.clear(),
   },
   window: Object.assign(target, { setInterval: () => 1, clearInterval: () => {}, setTimeout, clearTimeout }),
@@ -30,7 +34,7 @@ Object.assign(globalThis, {
   fetch: async () => { fetchCalls++; return new Response('{}', { status: 500 }); },
 });
 const sync = await import('../app/cloud-sync.ts');
-const { applyCloudSave, CloudApplyError, CloudSync, cloudReplacementUnresolved, replacementCustody, unresolvedPreviousSave, recoverReplacement, discardReplacementRecord, REPLACE_PENDING_KEY, CLOUD_META_KEY, clearLocalAccountData, holdsOtherAccountSave, FLUSH_SAVE_EVENT } = sync;
+const { applyCloudSave, CloudApplyError, CloudSync, cloudReplacementUnresolved, replacementCustody, replacementView, unresolvedPreviousSave, recoverReplacement, REPLACE_PENDING_KEY, CLOUD_META_KEY, clearLocalAccountData, holdsOtherAccountSave, FLUSH_SAVE_EVENT } = sync;
 const C = await import('../app/game/constants.ts');
 const { SAVE_REVISION_KEY, readSaveRevision } = await import('../app/game/save-revision.ts');
 const { localPersistenceSuspended, resumeLocalPersistence } = await import('../app/game/persistence.ts');
@@ -44,8 +48,7 @@ const cloudV4 = () => ({ version: 4, updatedAt: null, active: true, activeVersio
 const isRestored = (value: boolean) => (error: unknown) => error instanceof CloudApplyError && error.restored === value;
 
 function seed() {
-  for (const id of ['acct-a', 'acct-b', 'acct-guest-source']) discardReplacementRecord(id);
-  store.delete(REPLACE_PENDING_KEY);
+  store.delete(REPLACE_PENDING_KEY); readOverride = null; onRemove = null; reads.length = 0; unlocks.length = 0;
   store.clear(); writes.length = 0; removals.length = 0; failWrite = null; onRead = null; unreadable = null; truncateKey = null; writeCount = 0; fetchCalls = 0; resumeLocalPersistence();
   store.set(C.STORAGE_KEY, game(1000));
   store.set(C.BACKUP_STORAGE_KEY, game(900));          // a valid backup of the same account
@@ -259,7 +262,6 @@ test('a damaged recovery record has no custodian: nothing is offered, restored o
     assert.equal(replacementCustody(id), 'other');
     assert.equal(unresolvedPreviousSave(id), null, 'nothing is offered as the old save');
     assert.equal(recoverReplacement(id), false);
-    assert.equal(discardReplacementRecord(id), false);
   }
   identical(before);
 });
@@ -283,7 +285,6 @@ test('ownership: another account and a guest can neither get, restore, discard n
     assert.equal(replacementCustody(other), 'other', `${other}`);
     assert.equal(unresolvedPreviousSave(other), null, 'cannot get it');
     assert.equal(recoverReplacement(other), false, 'cannot restore it');
-    assert.equal(discardReplacementRecord(other), false, 'cannot delete it');
     assert.throws(() => applyCloudSave(other ?? 'guest', cloudV4()), isRestored(false), 'cannot overwrite it by replacing again');
   }
   clearLocalAccountData();                                // a sign out or a guest start by anybody
@@ -305,14 +306,13 @@ test('ownership: another account and a guest can neither get, restore, discard n
   assert.equal(replacementCustody('acct-a'), 'none');
 });
 
-test('ownership: the record of a guest\'s save belongs to the account that moved it in, not to other accounts and not to a guest', () => {
+test('ownership: the record of a guest\'s save (no meta at all) belongs to the account that moved it in, not to other accounts and not to a guest', () => {
   const before = unsettled(null, 'acct-guest-source');
-  assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).owner, null, 'the record says: a save without an account');
+  assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).ownership, 'guest', 'the record says: a save without an account');
   for (const other of ['acct-a', 'acct-b', null]) {
     assert.equal(replacementCustody(other), 'other', `${other}`);
     assert.equal(unresolvedPreviousSave(other), null);
     assert.equal(recoverReplacement(other), false);
-    assert.equal(discardReplacementRecord(other), false);
   }
   assert.equal(replacementCustody('acct-guest-source'), 'custodian');
   assert.equal(recoverReplacement('acct-guest-source'), true);
@@ -327,20 +327,124 @@ test('ownership: the custodian is the owner of the previous save, not whoever st
   assert.equal(recoverReplacement('acct-a'), true);
 });
 
-test('ownership: a wrong identity changes nothing, even when the right one then discards on purpose', () => {
-  unsettled('acct-a', 'acct-a');
-  const now = new Map(store);
-  assert.equal(discardReplacementRecord('acct-b'), false);
-  identical(now);
-  assert.equal(discardReplacementRecord('acct-a'), true);
-  assert.equal(store.has(REPLACE_PENDING_KEY), false);
-  assert.equal(cloudReplacementUnresolved(), false);
-});
-
 test('ownership: an unreadable marker has no custodian for anybody', () => {
   seed();
   unreadable = REPLACE_PENDING_KEY;
   for (const id of ['acct-a', null]) assert.equal(replacementCustody(id), 'other');
-  assert.equal(discardReplacementRecord('acct-a'), false);
   unreadable = null;
+});
+
+for (const [label, metaText] of [
+  ['a meta that is not JSON', 'not json {'],
+  ['a meta without any account', JSON.stringify({ version: 3, hash: 'x' })],
+  ['a meta with an empty account', JSON.stringify({ userId: '', version: 3 })],
+  ['a meta whose account is not text', JSON.stringify({ userId: 42, version: 3 })],
+] as const) {
+  test(`ownership: ${label} is unknown, not a guest: nobody is custodian, not even the signed in account that started it`, async () => {
+    const before = seed();
+    store.set(CLOUD_META_KEY, metaText); before.set(CLOUD_META_KEY, metaText);
+    failWrite = (_key, count) => count > 3;
+    assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+    failWrite = null;
+    assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).ownership, 'unknown');
+    const now = new Map(store);
+    for (const id of ['acct-a', 'acct-b', 'acct-guest-source', null]) {
+      assert.equal(replacementCustody(id), 'other', `${id}`);
+      assert.deepEqual(replacementView(id), { custody: 'other', previous: null, canRestore: false });
+      assert.equal(recoverReplacement(id), false);
+      assert.throws(() => applyCloudSave(id ?? 'guest', cloudV4()), isRestored(false));
+    }
+    identical(now);
+    assert.equal(unlocks.length, 0, 'nothing ever unlocked');
+    void before;
+  });
+}
+
+test('a guest save (no meta) and an account save are told apart in the record itself', () => {
+  unsettled(null, 'acct-a');
+  assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).ownership, 'guest');
+  seed(); failWrite = (_key, count) => count > 3;
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  failWrite = null;
+  assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).ownership, 'account');
+});
+
+test('one record snapshot: custody, validation and the previous save come from a single read of the marker', () => {
+  unsettled('acct-a', 'acct-a');
+  reads.length = 0;
+  assert.equal(replacementView('acct-a').custody, 'custodian');
+  assert.equal(reads.filter((key) => key === REPLACE_PENDING_KEY).length, 1, 'replacementView reads the marker once');
+  reads.length = 0;
+  assert.ok(unresolvedPreviousSave('acct-a'));
+  assert.equal(reads.filter((key) => key === REPLACE_PENDING_KEY).length, 1, 'unresolvedPreviousSave reads it once');
+  reads.length = 0;
+  assert.equal(replacementCustody('acct-b'), 'other');
+  assert.equal(reads.filter((key) => key === REPLACE_PENDING_KEY).length, 1);
+});
+
+test('a record that is swapped for another one after it was read is not used to restore anything', () => {
+  unsettled('acct-a', 'acct-a');
+  const now = new Map(store);
+  const real = store.get(REPLACE_PENDING_KEY)!;
+  const other = JSON.parse(real); other.by = 'acct-b'; other.owner = 'acct-b';
+  let marketReads = 0;
+  readOverride = (key) => key === REPLACE_PENDING_KEY && ++marketReads > 1 ? JSON.stringify(other) : undefined;
+  assert.equal(recoverReplacement('acct-a'), false, 'the second look at the marker differs: nothing is written');
+  readOverride = null;
+  identical(now);
+  assert.equal(unlocks.length, 0);
+});
+
+test('every path that unlocks play had a verified coherent state at that moment', async () => {
+  // 1. A successful replacement: the complete new state.
+  seed();
+  applyCloudSave('acct-a', cloudV4());
+  assert.equal(unlocks.length, 1);
+  const fresh = unlocks[0];
+  assert.deepEqual([JSON.parse(fresh.get(C.STORAGE_KEY)!).totalGoals, fresh.get(C.LAYOUT_STORAGE_KEY), fresh.get(SAVE_REVISION_KEY), JSON.parse(fresh.get(CLOUD_META_KEY)!).version], [9000, 'layout-cloud', '9', 4]);
+  assert.equal(fresh.has(C.BACKUP_STORAGE_KEY) || fresh.has(C.TUTORIAL_STORAGE_KEY), false);
+  // 2. A rollback that worked: the exact previous state.
+  const before = seed();
+  failWrite = failOnce(CLOUD_META_KEY);
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  failWrite = null;
+  assert.equal(unlocks.length, 1);
+  const restoredAtUnlock = new Map(unlocks[0]); restoredAtUnlock.delete(REPLACE_PENDING_KEY);
+  assert.deepEqual([...restoredAtUnlock.entries()].sort(), [...before.entries()].sort());
+  // 3. A rollback that did not work, and a restore that does not work yet: no unlock at all.
+  seed();
+  failWrite = (_key, count) => count > 3;
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  assert.equal(recoverReplacement('acct-a'), false);
+  assert.equal(unlocks.length, 0);
+  // 4. The restore once the storage works: the exact previous state.
+  failWrite = null;
+  const beforeAgain = new Map(store);
+  const oldGame = JSON.parse(store.get(REPLACE_PENDING_KEY)!).previous[C.STORAGE_KEY];
+  assert.equal(recoverReplacement('acct-a'), true);
+  assert.equal(unlocks.length, 1);
+  assert.equal(unlocks[0].get(C.STORAGE_KEY), oldGame);
+  assert.equal(unlocks[0].get(SAVE_REVISION_KEY), '8');
+  assert.equal(unlocks[0].get(CLOUD_META_KEY), OLD_META);
+  void beforeAgain;
+});
+
+test('a write by another tab at the moment the marker goes is noticed: the marker comes back and the restore can be retried', () => {
+  unsettled('acct-a', 'acct-a');
+  const oldGame = JSON.parse(store.get(REPLACE_PENDING_KEY)!).previous[C.STORAGE_KEY];
+  let fired = false;
+  onRemove = (key) => { if (key === REPLACE_PENDING_KEY && !fired) { fired = true; store.set(C.STORAGE_KEY, game(1111)); } };
+  assert.equal(recoverReplacement('acct-a'), false);
+  assert.equal(store.has(REPLACE_PENDING_KEY), true, 'locked again');
+  assert.equal(cloudReplacementUnresolved(), true);
+  onRemove = null;
+  assert.equal(recoverReplacement('acct-a'), true, 'the retry brings the exact old state back');
+  assert.equal(store.get(C.STORAGE_KEY), oldGame);
+});
+
+test('no way to just drop the record: nothing exported removes it, and the screen offers no such action', async () => {
+  const exported = Object.keys(sync);
+  assert.equal(exported.some((name) => /discard/i.test(name)), false);
+  const gate = await (await import('node:fs/promises')).readFile(new URL('../app/account-gate.tsx', import.meta.url), 'utf8');
+  assert.equal(/discard|replaceDiscard/i.test(gate), false);
 });

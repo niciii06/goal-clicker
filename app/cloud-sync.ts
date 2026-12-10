@@ -114,12 +114,16 @@ export { REPLACE_PENDING_KEY };
 const REPLACED_KEYS = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, SAVE_REVISION_KEY];
 export type StoredValues = Record<string, string | null>;
 /**
- * The recovery record: the exact previous values, committed and read back before anything is changed.
- * `owner` is who the previous save belonged to (the account in its meta), null for a save without an account (a
- * guest's); `by` is the account that started the replacement. Only `owner`, or for a guest's save `by`, may ever
- * export, restore or discard it: see replacementCustody.
+ * Whose the previous save was: "account" (its meta names an account), "guest" (there is no meta at all: a save
+ * without an account) or "unknown" (a meta is there but names nobody usable). Unknown is never a guest's.
  */
-type ReplaceRecord = { v: 2; owner: string | null; by: string; at: number; previous: StoredValues; sum: string };
+type Ownership = "account" | "guest" | "unknown";
+/**
+ * The recovery record: the exact previous values, committed and read back before anything is changed.
+ * `by` is the account that started the replacement. The custodian (who may export or restore it) is the owner of an
+ * account save, `by` for a guest's save, and nobody for an unknown owner: see replacementCustody.
+ */
+type ReplaceRecord = { v: 3; ownership: Ownership; owner: string | null; by: string; at: number; previous: StoredValues; sum: string };
 
 /**
  * `restored` is true only when every key was read back with exactly its previous value (or still absent). When it is
@@ -132,44 +136,48 @@ export class CloudApplyError extends Error {
   }
 }
 
-/** The record text as committed, for the case that the storage cannot be read afterwards. */
-let lastRecordText: string | null = null;
+const recordSum = (previous: StoredValues, ownership: Ownership, owner: string | null, by: string) => hashText(JSON.stringify([ownership, owner, by, ...REPLACED_KEYS.map((key) => [key, previous[key] ?? null])]));
 
-const recordSum = (previous: StoredValues, owner: string | null, by: string) => hashText(JSON.stringify([owner, by, ...REPLACED_KEYS.map((key) => [key, previous[key] ?? null])]));
-
-/** The account named in a stored meta text, or null (no meta: a save without an account). */
-function ownerOfMeta(metaText: string | null) {
+/** No meta: a guest's save. A meta with a usable account: that account. Anything else that is present: unknown. */
+function classifyOwner(metaText: string | null): { ownership: Ownership; owner: string | null } {
+  if (metaText === null) return { ownership: "guest", owner: null };
   try {
-    const owner = (JSON.parse(metaText ?? "null") as { userId?: unknown } | null)?.userId;
-    return typeof owner === "string" ? owner : null;
-  } catch {
-    return null;
-  }
+    const userId = (JSON.parse(metaText) as { userId?: unknown } | null)?.userId;
+    if (typeof userId === "string" && userId.length > 0) return { ownership: "account", owner: userId };
+  } catch { /* unknown below */ }
+  return { ownership: "unknown", owner: null };
 }
 
 function parseRecord(text: string | null): ReplaceRecord | null {
   try {
-    const raw = JSON.parse(text ?? "null") as { v?: unknown; owner?: unknown; by?: unknown; at?: unknown; previous?: unknown; sum?: unknown } | null;
-    if (!raw || raw.v !== 2 || (raw.owner !== null && typeof raw.owner !== "string") || typeof raw.by !== "string" || !raw.previous || typeof raw.previous !== "object") return null;
+    const raw = JSON.parse(text ?? "null") as { v?: unknown; ownership?: unknown; owner?: unknown; by?: unknown; at?: unknown; previous?: unknown; sum?: unknown } | null;
+    if (!raw || raw.v !== 3 || typeof raw.by !== "string" || !raw.previous || typeof raw.previous !== "object") return null;
+    const ownership = raw.ownership;
+    if (ownership !== "account" && ownership !== "guest" && ownership !== "unknown") return null;
+    if (ownership === "account" ? typeof raw.owner !== "string" || raw.owner.length === 0 : raw.owner !== null) return null;
     const previous: StoredValues = {};
     for (const key of REPLACED_KEYS) {
       const value = (raw.previous as Record<string, unknown>)[key];
       if (value !== null && typeof value !== "string") return null;
       previous[key] = value;
     }
-    return raw.sum === recordSum(previous, raw.owner, raw.by) ? { v: 2, owner: raw.owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
+    const owner = raw.owner as string | null;
+    return raw.sum === recordSum(previous, ownership, owner, raw.by) ? { v: 3, ownership, owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
   } catch {
     return null;
   }
 }
 
-/** undefined: the storage cannot be read. */
-function readRecordText() {
-  try { return localStorage.getItem(REPLACE_PENDING_KEY); } catch { return undefined; }
+/** One read of the marker; validity, custody and the previous values all come from this same text. */
+type Snapshot = { state: "none" | "pending" | "unreadable"; text: string | null; record: ReplaceRecord | null };
+function snapshotRecord(): Snapshot {
+  let text: string | null;
+  try { text = localStorage.getItem(REPLACE_PENDING_KEY); } catch { return { state: "unreadable", text: null, record: null }; }
+  return text === null ? { state: "none", text: null, record: null } : { state: "pending", text, record: parseRecord(text) };
 }
-function readRecord() {
-  const text = readRecordText();
-  return parseRecord(text === undefined ? lastRecordText : text);
+/** Still exactly the text the decision was made on. */
+function markerIs(text: string) {
+  try { return localStorage.getItem(REPLACE_PENDING_KEY) === text; } catch { return false; }
 }
 
 /**
@@ -182,27 +190,42 @@ export function cloudReplacementUnresolved() {
 
 /**
  * Who may deal with an unsettled replacement. `userId` is the verified account of the current session, or null for a
- * guest or nobody. Only the record's owner (for a guest's save: the account that started the replacement) is the
- * custodian. A record that cannot be read or validated has no known custodian: it is "other" for everyone.
+ * guest or nobody. The custodian is the record's owner (an account save), or for a guest's save the account that
+ * started the replacement. A record that cannot be read or validated, and an unknown owner, have no custodian: they
+ * are "other" for everyone, so no signed in user inherits something nobody can vouch for.
  */
 export type ReplacementCustody = "none" | "custodian" | "other";
+function custodyOf(snapshot: Snapshot, userId: string | null): ReplacementCustody {
+  if (snapshot.state === "none") return "none";
+  const record = snapshot.record;
+  if (!record || !userId) return "other";
+  const custodian = record.ownership === "account" ? record.owner : record.ownership === "guest" ? record.by : null;
+  return custodian !== null && custodian === userId ? "custodian" : "other";
+}
 export function replacementCustody(userId: string | null): ReplacementCustody {
-  if (!cloudReplacementUnresolved()) return "none";
-  const record = readRecord();
-  return record && userId !== null && userId === (record.owner ?? record.by) ? "custodian" : "other";
+  return custodyOf(snapshotRecord(), userId);
 }
 
 /**
- * The previous save from the validated recovery record, as it was before the replacement (also after a reload), or
- * null: also for anyone but the custodian. Never built from what is in the storage now: that may be a half replaced state.
+ * What the recovery screen may show, from one single read of the record: the custody, the previous save (only from
+ * the validated record, never from what is in the storage now) and whether a restore can be tried.
  */
-export function unresolvedPreviousSave(userId: string | null): CloudSaveKeys | null {
-  if (replacementCustody(userId) !== "custodian") return null;
-  const record = readRecord();
-  if (!record) return null;
+export type ReplacementView = { custody: ReplacementCustody; previous: CloudSaveKeys | null; canRestore: boolean };
+export function replacementView(userId: string | null): ReplacementView {
+  const snapshot = snapshotRecord();
+  const custody = custodyOf(snapshot, userId);
+  if (custody !== "custodian" || !snapshot.record) return { custody, previous: null, canRestore: false };
   const keys: CloudSaveKeys = {};
-  for (const key of SYNCED_SAVE_KEYS) { const value = record.previous[key]; if (typeof value === "string") keys[key] = value; }
-  return cleanCloudSaveKeys(keys);
+  for (const key of SYNCED_SAVE_KEYS) { const value = snapshot.record.previous[key]; if (typeof value === "string") keys[key] = value; }
+  return { custody, previous: cleanCloudSaveKeys(keys), canRestore: true };
+}
+export function unresolvedPreviousSave(userId: string | null): CloudSaveKeys | null {
+  return replacementView(userId).previous;
+}
+
+/** Every affected key reads back exactly as expected (absent where null). */
+function matches(expected: StoredValues) {
+  try { return REPLACED_KEYS.every((key) => localStorage.getItem(key) === expected[key]); } catch { return false; }
 }
 
 /** Writes the previous values in place (nothing is removed first) and reads every key back. */
@@ -213,7 +236,7 @@ function restorePrevious(previous: StoredValues) {
       if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
     } catch { /* verified below */ }
   }
-  try { return REPLACED_KEYS.every((key) => localStorage.getItem(key) === previous[key]); } catch { return false; }
+  return matches(previous);
 }
 
 function removeMarker() {
@@ -225,18 +248,23 @@ function removeMarker() {
   }
 }
 
-/** Puts the previous save back from the recovery record, verified, and only then removes the record. Custodian only. */
+/**
+ * Puts the previous save back from the recovery record. The record is only removed, and play and uploads only
+ * unlocked, after every affected key was read back as exactly the previous value; if anything changed under it the
+ * marker stays. Custodian only; there is no way to just drop the record.
+ */
 export function recoverReplacement(userId: string | null) {
-  const record = replacementCustody(userId) === "custodian" ? readRecord() : null;
-  if (!record || !restorePrevious(record.previous) || !removeMarker()) return false;
-  lastRecordText = null;
-  return true;
-}
-
-/** The custodian's explicit decision to give up the recovery record; nothing else ever removes an unsettled one. */
-export function discardReplacementRecord(userId: string | null) {
-  if (replacementCustody(userId) !== "custodian" || !removeMarker()) return false;
-  lastRecordText = null;
+  const snapshot = snapshotRecord();
+  if (custodyOf(snapshot, userId) !== "custodian" || !snapshot.record || snapshot.text === null) return false;
+  const { record, text } = snapshot;
+  if (!markerIs(text) || !restorePrevious(record.previous)) return false;
+  // Still the same record and still exactly the previous state: only then the marker may go.
+  if (!markerIs(text) || !matches(record.previous)) return false;
+  if (!removeMarker()) return false;
+  if (!matches(record.previous)) {
+    try { localStorage.setItem(REPLACE_PENDING_KEY, text); } catch { /* the marker would have to stay; nothing more can be done */ }
+    return false;
+  }
   return true;
 }
 
@@ -244,8 +272,9 @@ export function discardReplacementRecord(userId: string | null) {
  * Replaces this browser's save with the cloud save, all or nothing. First a recovery record with the exact previous
  * values of every affected key (game, companions, recovery copies, account meta and revision) is committed and read
  * back; if that is not possible nothing is changed. The new revision is written last, because it is what tells other
- * tabs the replacement is complete. When anything fails the previous values are written back in place and read back;
- * if that cannot be verified the record stays, and nothing may start, save or upload (fail closed).
+ * tabs the replacement is complete, and the marker is removed (play and uploads unlocked) only after every affected
+ * key read back as exactly the new state. When anything fails the previous values are written back in place and read
+ * back; if that cannot be verified the record stays, and nothing may start, save or upload (fail closed).
  * Backups and old save versions go too on success, otherwise the game would pick an older local backup that looks
  * more advanced; on failure they are part of what is restored.
  */
@@ -255,32 +284,33 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true);
   if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
   const previous: StoredValues = {};
-  let recordText: string;
   try {
     for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
-    const owner = ownerOfMeta(previous[CLOUD_META_KEY] ?? null);
-    recordText = JSON.stringify({ v: 2, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, owner, userId) } satisfies ReplaceRecord);
+    const { ownership, owner } = classifyOwner(previous[CLOUD_META_KEY] ?? null);
+    const recordText = JSON.stringify({ v: 3, ownership, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, ownership, owner, userId) } satisfies ReplaceRecord);
     localStorage.setItem(REPLACE_PENDING_KEY, recordText);
-    if (localStorage.getItem(REPLACE_PENDING_KEY) !== recordText) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
+    if (!markerIs(recordText)) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
   } catch (error) {
     // No safe recovery record: nothing was changed, and what was half written of the record goes again.
     try { localStorage.removeItem(REPLACE_PENDING_KEY); } catch { /* the marker would block, which is the safe side */ }
     throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, { cause: error });
   }
-  lastRecordText = recordText;
   try {
     for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
     for (const [key, value] of Object.entries(incoming)) if (value !== undefined) localStorage.setItem(key, value);
-    writeCloudMeta({ userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false });
-    // Another tab that wrote in between would show here, before the replacement counts as done.
-    for (const [key, value] of Object.entries(incoming)) if (value !== undefined && localStorage.getItem(key) !== value) throw new Error("Ein anderer Tab hat während des Austauschs geschrieben.");
+    const meta: CloudMeta = { userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false };
+    writeCloudMeta(meta);
     // Last: other open tabs still hold the replaced game and must not save it back until everything else is in place.
-    bumpSaveRevision(localStorage);
+    const revision = bumpSaveRevision(localStorage);
+    // The new state, complete and as written (a tab that wrote in between would show here), before anything unlocks.
+    const expected: StoredValues = {};
+    for (const key of REPLACED_KEYS) expected[key] = (incoming as Record<string, string | undefined>)[key] ?? null;
+    expected[CLOUD_META_KEY] = JSON.stringify(meta);
+    expected[SAVE_REVISION_KEY] = String(revision);
+    if (!matches(expected)) throw new Error("Der Speicher zeigt nicht den vollständigen neuen Stand.");
     if (!removeMarker()) throw new Error("Die Austausch Markierung bleibt bestehen.");
-    lastRecordText = null;
   } catch (error) {
-    if (restorePrevious(previous) && removeMarker()) {
-      lastRecordText = null;
+    if (restorePrevious(previous) && removeMarker() && matches(previous)) {
       throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, { cause: error });
     }
     // Not verifiable: the record stays (also after a reload); nothing saves, loads or uploads until it is dealt with.
@@ -294,8 +324,8 @@ export function clearLocalAccountData() {
   // While a replacement is unsettled, the keys in this browser belong to its recovery: nobody clears them, whoever signs out.
   if (cloudReplacementUnresolved()) return;
   for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
-  // The recovery record of an unsettled replacement is deliberately not part of this: only recoverReplacement or
-  // discardReplacementRecord (the player's decision) ever removes it.
+  // The recovery record of an unsettled replacement is deliberately not part of this: only a verified recoverReplacement
+  // (or the replacement itself, once it is verified) ever removes it.
 }
 
 /**

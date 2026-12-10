@@ -134,6 +134,7 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   assert.deepEqual(requests, [], 'no PUT');
   assert.deepEqual(await cloudRow(), cloudBefore, 'the cloud save is untouched');
 
+  assert.equal(await page.getByRole('button', { name: /verwerfen|discard/i }).count(), 0, 'no way to just drop the record');
   // The export is the exact old save from the record, not the half replaced state in the storage.
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Spielstand als Datei sichern' }).click()]);
   const file = JSON.parse(await readFile((await download.path())!, 'utf8')) as { keys: Record<string, string> };
@@ -149,7 +150,7 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   const protectedBefore = await protectedNow();
   const neutral = async (who: string) => {
     await page.getByRole('heading', { name: 'Gerät vorübergehend gesperrt' }).waitFor();
-    for (const name of ['Spielstand als Datei sichern', 'Bisherigen Spielstand wiederherstellen', 'Kopie verwerfen']) assert.equal(await page.getByRole('button', { name }).count(), 0, `${who}: no "${name}"`);
+    for (const name of ['Spielstand als Datei sichern', 'Bisherigen Spielstand wiederherstellen', 'Kopie verwerfen', 'Wiederherstellung erneut versuchen']) assert.equal(await page.getByRole('button', { name }).count(), 0, `${who}: no "${name}"`);
     assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${who}: no game`);
     const text = await page.locator('body').innerText();
     assert.equal(/Spielstand gesichert halten|Recover|Tore|1000|9000/.test(text), false, `${who}: the screen says nothing about the save or its owner`);
@@ -186,7 +187,7 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   assert.deepEqual(requests, [], 'still no PUT');
 
   // Restore: everything is back exactly, the record is gone, the game starts.
-  await page.getByRole('button', { name: 'Bisherigen Spielstand wiederherstellen' }).click();
+  await page.getByRole('button', { name: 'Wiederherstellung erneut versuchen' }).click();
   await page.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
   assert.equal(await page.evaluate((key) => localStorage.getItem(key), MARKER_KEY), null);
   const restored = await storageSnapshot(page);
