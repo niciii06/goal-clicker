@@ -8,7 +8,7 @@
 import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
 import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "./cloud-save-rules";
 import type { CloudSaveKeys } from "./cloud-save-rules";
-import { suspendLocalPersistence } from "./game/persistence";
+import { REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
 import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
 import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
@@ -109,97 +109,165 @@ export function readLocalSaveKeys(): CloudSaveKeys {
   return keys;
 }
 
-/** Written before a replacement touches anything and removed once it is settled; while it stays, nothing may start or upload. */
-export const REPLACE_PENDING_KEY = "goalClickerCloudReplacePendingV1";
+export { REPLACE_PENDING_KEY };
 /** Every local key a replacement can change: the game and its companions, the recovery copies, the account meta and the revision. */
 const REPLACED_KEYS = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, SAVE_REVISION_KEY];
 export type StoredValues = Record<string, string | null>;
+/** The recovery record: the exact previous values, committed and read back before anything is changed. */
+type ReplaceRecord = { v: 1; userId: string; at: number; previous: StoredValues; sum: string };
 
 /**
  * `restored` is true only when every key was read back with exactly its previous value (or still absent). When it is
- * false, `previous` holds the exact values from before the replacement, so the player can still save them as a file.
+ * false the recovery record stays in the storage (survives a reload) and nothing may start, save or upload.
  */
 export class CloudApplyError extends Error {
-  constructor(message: string, readonly restored: boolean, readonly previous: StoredValues | null, options?: { cause?: unknown }) {
+  constructor(message: string, readonly restored: boolean, options?: { cause?: unknown }) {
     super(message, options);
     this.name = "CloudApplyError";
   }
 }
 
 let replacementUnresolved = false;
+/** The record text as committed, for the case that the storage cannot be read afterwards. */
+let lastRecordText: string | null = null;
 
-/** Whether an earlier replacement left this browser in a state nobody verified (this page, or one before a reload). */
-export function cloudReplacementUnresolved() {
-  if (replacementUnresolved) return true;
+const recordSum = (previous: StoredValues) => hashText(JSON.stringify(REPLACED_KEYS.map((key) => [key, previous[key] ?? null])));
+
+function parseRecord(text: string | null): ReplaceRecord | null {
   try {
-    return localStorage.getItem(REPLACE_PENDING_KEY) !== null;
+    const raw = JSON.parse(text ?? "null") as { v?: unknown; userId?: unknown; at?: unknown; previous?: unknown; sum?: unknown } | null;
+    if (!raw || raw.v !== 1 || typeof raw.userId !== "string" || !raw.previous || typeof raw.previous !== "object") return null;
+    const previous: StoredValues = {};
+    for (const key of REPLACED_KEYS) {
+      const value = (raw.previous as Record<string, unknown>)[key];
+      if (value !== null && typeof value !== "string") return null;
+      previous[key] = value;
+    }
+    return raw.sum === recordSum(previous) ? { v: 1, userId: raw.userId, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** undefined: the storage cannot be read. */
+function readRecordText() {
+  try { return localStorage.getItem(REPLACE_PENDING_KEY); } catch { return undefined; }
+}
+function readRecord() {
+  const text = readRecordText();
+  return parseRecord(text === undefined ? lastRecordText : text);
+}
+
+/**
+ * Whether a replacement is not settled: in this page, in another tab or before a reload. A marker that cannot be
+ * read counts as unsettled, an unknown state is never treated as safe.
+ */
+export function cloudReplacementUnresolved() {
+  return replacementUnresolved || replacementMarkerState() !== "none";
+}
+
+/**
+ * The previous save from the validated recovery record, as it was before the replacement (also after a reload), or
+ * null. Never built from what is in the storage now: that may be a half replaced state.
+ */
+export function unresolvedPreviousSave(): CloudSaveKeys | null {
+  const record = readRecord();
+  if (!record) return null;
+  const keys: CloudSaveKeys = {};
+  for (const key of SYNCED_SAVE_KEYS) { const value = record.previous[key]; if (typeof value === "string") keys[key] = value; }
+  return cleanCloudSaveKeys(keys);
+}
+
+/** Writes the previous values in place (nothing is removed first) and reads every key back. */
+function restorePrevious(previous: StoredValues) {
+  for (const key of REPLACED_KEYS) {
+    try {
+      const value = previous[key];
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+    } catch { /* verified below */ }
+  }
+  try { return REPLACED_KEYS.every((key) => localStorage.getItem(key) === previous[key]); } catch { return false; }
+}
+
+function removeMarker() {
+  try {
+    localStorage.removeItem(REPLACE_PENDING_KEY);
+    return localStorage.getItem(REPLACE_PENDING_KEY) === null;
   } catch {
     return false;
   }
 }
 
-/** The previous game of a replacement that stays unresolved, for saving it as a file (null after a reload). */
-let unresolvedPrevious: StoredValues | null = null;
-export function unresolvedPreviousSave(): CloudSaveKeys | null {
-  if (!unresolvedPrevious) return null;
-  const keys: CloudSaveKeys = {};
-  for (const key of SYNCED_SAVE_KEYS) { const value = unresolvedPrevious[key]; if (typeof value === "string") keys[key] = value; }
-  return keys[STORAGE_KEY] ? keys : null;
+/** Puts the previous save back from the recovery record, verified, and only then removes the record. */
+export function recoverReplacement() {
+  const record = readRecord();
+  if (!record || !restorePrevious(record.previous) || !removeMarker()) return false;
+  replacementUnresolved = false;
+  lastRecordText = null;
+  return true;
 }
 
-function restorePrevious(previous: StoredValues) {
-  for (const key of REPLACED_KEYS) { try { localStorage.removeItem(key); } catch { /* verified below */ } }
-  for (const [key, value] of Object.entries(previous)) if (value !== null) { try { localStorage.setItem(key, value); } catch { /* verified below */ } }
-  // Read back: only exactly the previous values count as restored.
-  try { return REPLACED_KEYS.every((key) => localStorage.getItem(key) === previous[key]); } catch { return false; }
+/** The player's explicit decision to give up the recovery record; nothing else ever removes an unsettled one. */
+export function discardReplacementRecord() {
+  removeMarker();
+  replacementUnresolved = false;
+  lastRecordText = null;
 }
 
 /**
- * Replaces this browser's save with the cloud save, all or nothing. The previous values of every affected key
- * (game, companions, recovery copies, account meta and revision) are captured first. The new revision is written
- * last, because it is what tells other tabs the replacement is complete. When anything fails the previous values
- * are written back and read back; if that cannot be verified, nothing may start, save or upload (fail closed).
+ * Replaces this browser's save with the cloud save, all or nothing. First a recovery record with the exact previous
+ * values of every affected key (game, companions, recovery copies, account meta and revision) is committed and read
+ * back; if that is not possible nothing is changed. The new revision is written last, because it is what tells other
+ * tabs the replacement is complete. When anything fails the previous values are written back in place and read back;
+ * if that cannot be verified the record stays, and nothing may start, save or upload (fail closed).
  * Backups and old save versions go too on success, otherwise the game would pick an older local backup that looks
  * more advanced; on failure they are part of what is restored.
  */
 export function applyCloudSave(userId: string, save: CloudSaveState) {
   // A cloud answer without a game (a missing or broken row) must never wipe the game in this browser.
   const incoming = cleanCloudSaveKeys(save.keys);
-  if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true, null);
-  if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false, null);
+  if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true);
+  if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
   const previous: StoredValues = {};
+  let recordText: string;
   try {
     for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
-    // Written first: if the page dies half way, the next start knows and does not load or upload what is left.
-    localStorage.setItem(REPLACE_PENDING_KEY, "1");
+    recordText = JSON.stringify({ v: 1, userId, at: Date.now(), previous, sum: recordSum(previous) } satisfies ReplaceRecord);
+    localStorage.setItem(REPLACE_PENDING_KEY, recordText);
+    if (localStorage.getItem(REPLACE_PENDING_KEY) !== recordText) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
   } catch (error) {
-    try { localStorage.removeItem(REPLACE_PENDING_KEY); } catch { /* nothing was changed */ }
-    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, null, { cause: error });
+    // No safe recovery record: nothing was changed, and what was half written of the record goes again.
+    try { localStorage.removeItem(REPLACE_PENDING_KEY); } catch { /* the marker would block, which is the safe side */ }
+    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, { cause: error });
   }
+  lastRecordText = recordText;
   try {
     for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
     for (const [key, value] of Object.entries(incoming)) if (value !== undefined) localStorage.setItem(key, value);
     writeCloudMeta({ userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false });
+    // Another tab that wrote in between would show here, before the replacement counts as done.
+    for (const [key, value] of Object.entries(incoming)) if (value !== undefined && localStorage.getItem(key) !== value) throw new Error("Ein anderer Tab hat während des Austauschs geschrieben.");
     // Last: other open tabs still hold the replaced game and must not save it back until everything else is in place.
     bumpSaveRevision(localStorage);
-    localStorage.removeItem(REPLACE_PENDING_KEY);
-    if (localStorage.getItem(REPLACE_PENDING_KEY) !== null) throw new Error("Die Austausch Markierung bleibt bestehen.");
+    if (!removeMarker()) throw new Error("Die Austausch Markierung bleibt bestehen.");
+    lastRecordText = null;
   } catch (error) {
-    let restored = restorePrevious(previous);
-    if (restored) { try { localStorage.removeItem(REPLACE_PENDING_KEY); restored = localStorage.getItem(REPLACE_PENDING_KEY) === null; } catch { restored = false; } }
-    if (restored) throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, previous, { cause: error });
-    // Not verifiable: nothing saves, loads or uploads until the player has dealt with it.
+    if (restorePrevious(previous) && removeMarker()) {
+      lastRecordText = null;
+      throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, { cause: error });
+    }
+    // Not verifiable: the record stays (also after a reload); nothing saves, loads or uploads until it is dealt with.
     replacementUnresolved = true;
-    unresolvedPrevious = previous;
     suspendLocalPersistence();
-    throw new CloudApplyError("Der bisherige Spielstand konnte nicht verifiziert zurückgeschrieben werden.", false, previous, { cause: error });
+    throw new CloudApplyError("Der bisherige Spielstand konnte nicht verifiziert zurückgeschrieben werden.", false, { cause: error });
   }
 }
 
 /** Forgets the account's save on this device, after signing out or deleting the profile. */
 export function clearLocalAccountData() {
-  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY, REPLACE_PENDING_KEY]) localStorage.removeItem(key);
-  replacementUnresolved = false; unresolvedPrevious = null;
+  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
+  // The recovery record of an unsettled replacement is deliberately not part of this: only recoverReplacement or
+  // discardReplacementRecord (the player's decision) ever removes it.
 }
 
 /**
@@ -482,6 +550,8 @@ export class CloudSync {
     const gzipped = sendNow ? null : await gzipText(json);
     // Signed out or replaced while compressing: this upload belongs to a finished sync.
     if (generation !== this.generation) return false;
+    // A replacement (here or in another tab) began while this save was read or compressed: it is no longer the save.
+    if (cloudReplacementUnresolved()) return false;
     const body = gzipped ?? json;
     setStatus("saving");
     // Remembered until an answer arrives: if the page closes or the request fails first, the next start or

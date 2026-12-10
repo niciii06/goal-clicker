@@ -12,6 +12,22 @@ export function resumeLocalPersistence() {
   persistenceSuspended = false;
 }
 
+/**
+ * Written (with the recovery record in it) by a cloud save replacement before it touches anything and removed once
+ * it is settled. It lives in the shared storage on purpose: every tab sees it, so no document keeps saving its
+ * old game into a replacement in progress.
+ */
+export const REPLACE_PENDING_KEY = "goalClickerCloudReplacePendingV1";
+
+/** "unknown" when the marker cannot be read: an unknown state is never treated as safe. */
+export function replacementMarkerState(): "none" | "pending" | "unknown" {
+  try {
+    return localStorage.getItem(REPLACE_PENDING_KEY) === null ? "none" : "pending";
+  } catch {
+    return "unknown";
+  }
+}
+
 export function localPersistenceSuspended() {
-  return persistenceSuspended;
+  return persistenceSuspended || replacementMarkerState() !== "none";
 }

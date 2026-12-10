@@ -8,7 +8,7 @@ import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, discardReplacementRecord, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
@@ -374,14 +374,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
           <button type="button" className="mode-secondary" onClick={() => exportCurrentSave(undefined)}>{t("gate.exportSave")}</button>
         </div>
       </>}
-      {phase.name === "replace-unresolved" && <>
-        <h2>{t("gate.replaceUnresolved")}</h2>
-        <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {t("gate.replaceUnresolvedText")}</p>
-        <div className="account-actions">
-          <button type="button" className="mode-primary" onClick={() => { const previous = unresolvedPreviousSave(); if (!(previous ? downloadSaveFile(previous) : exportCurrentSave(undefined))) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>
-          <button type="button" className="mode-secondary" onClick={() => void signOut()}>{t("gate.signOut")}</button>
-        </div>
-      </>}
+      {phase.name === "replace-unresolved" && <ReplaceUnresolved onSignOut={() => void signOut()} />}
       {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved" } : { name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
       {phase.name === "unreachable" && <>
         <h2>{t("gate.noConnection")}</h2>
@@ -587,5 +580,23 @@ function ProfileSetup({ user, onCreated, onSignOut }: { user: SessionUser; onCre
       <button type="button" className="mode-secondary quiet" onClick={onSignOut}>{t("gate.signOut")}</button>
     </form>
     {error && <p className="account-error" role="alert">{localizeText(error)}</p>}
+  </>;
+}
+
+/**
+ * A replacement of the local save was not settled. The recovery record (the exact previous save, committed before
+ * anything was changed) is the only thing offered as the old save; what is in the storage now is never offered as such.
+ */
+function ReplaceUnresolved({ onSignOut }: { onSignOut: () => void }) {
+  const previous = unresolvedPreviousSave();
+  return <>
+    <h2>{t("gate.replaceUnresolved")}</h2>
+    <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {previous ? t("gate.replaceUnresolvedText") : t("gate.replaceNoCopy")}</p>
+    <div className="account-actions">
+      {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
+      {previous && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement()) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
+      <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>
+      <button type="button" className="mode-secondary" onClick={() => { if (window.confirm(t("gate.replaceDiscardConfirm"))) { discardReplacementRecord(); window.location.reload(); } }}>{t("gate.replaceDiscard")}</button>
+    </div>
   </>;
 }
