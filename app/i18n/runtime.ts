@@ -58,9 +58,10 @@ export function t(key: MessageKey, params?: MessageParams) {
 
 // German catalogue texts without placeholders, for texts that reach the browser already written out (API answers,
 // constants computed at import). Built once. The live viewer statuses (viewer.status.*) are short words that only
-// app/viewer-status.ts translates; they never become a general translation of the bare word.
+// app/viewer-status.ts translates; they never become a general translation of the bare word. The same holds for the
+// Fabrizio headlines of the club history (fabrizio.historyHeadline.*): only localizeHistoryTitle uses them.
 const GERMAN_TEXT_TO_KEY = new Map<string, MessageKey>(
-  (Object.entries(de) as [MessageKey, unknown][]).filter(([key, value]) => typeof value === "string" && !/\{\w+\}/.test(value as string) && !key.startsWith("viewer.status.")).map(([key, value]) => [value as string, key]),
+  (Object.entries(de) as [MessageKey, unknown][]).filter(([key, value]) => typeof value === "string" && !/\{\w+\}/.test(value as string) && !key.startsWith("viewer.status.") && !key.startsWith("fabrizio.historyHeadline.")).map(([key, value]) => [value as string, key]),
 );
 
 // Texts with values that arrive written out: server answers ("Das Turnier ist ab Liga 12 verfügbar.", group "server.")
