@@ -72,12 +72,20 @@ export function localizeHistoryDetail(detail: string | null | undefined): string
 const EARNED_PACK_KEYS = ["data.pack.reward1", "data.pack.reward2", "data.pack.reward3", "data.pack.reward4", "data.pack.reward5", "data.pack.reward6", "data.pack.special"] as const;
 const EARNED_PACK_TITLES = EARNED_PACK_KEYS.map((key) => ({ key, prefix: `${de[key]}: ` }));
 
+/** The fixed headlines the transfer code writes after "Fabrizio Romario · " (app/feature-data.ts); HERE WE GOAL stays. */
+const FABRIZIO_HEADLINE_KEYS = ["fabrizio.historyHeadline.loanConfirmed", "fabrizio.historyHeadline.return", "fabrizio.historyHeadline.offerOnTable", "fabrizio.historyHeadline.contractEnd", "fabrizio.historyHeadline.offerDeclined", "fabrizio.historyHeadline.offerExpired", "fabrizio.historyHeadline.dealCollapsed"] as const;
+const FABRIZIO_PREFIX = de["history.fabrizio"].replace("{headline}", "");
+const FABRIZIO_HEADLINES = new Map<string, MessageKey>(FABRIZIO_HEADLINE_KEYS.map((key) => [de[key], key]));
+
 /**
- * The title of a history entry for display. "{earned pack label}: {player name}" shows the label in the current language
- * and the name exactly as saved, even when a name happens to equal a catalogue text; every other title goes through
+ * The title of a history entry for display. A whole title "Fabrizio Romario · {known headline}" shows the headline in
+ * the current language; any other Fabrizio title stays as saved. "{earned pack label}: {player name}" shows the label
+ * in the current language and the name exactly as saved, even when a name happens to equal a catalogue text; every other title goes through
  * localizeText as before. The saved entry itself is never changed.
  */
 export function localizeHistoryTitle(title: string | null | undefined): string {
+  const fabrizio = title?.startsWith(FABRIZIO_PREFIX) ? FABRIZIO_HEADLINES.get(title.slice(FABRIZIO_PREFIX.length)) : undefined;
+  if (fabrizio) return t("history.fabrizio", { headline: t(fabrizio) });
   const earned = title ? EARNED_PACK_TITLES.find(({ prefix }) => title.startsWith(prefix) && title.length > prefix.length) : undefined;
   return earned && title ? `${t(earned.key)}: ${title.slice(earned.prefix.length)}` : localizeText(title);
 }
