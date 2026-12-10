@@ -8,11 +8,12 @@ import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudSync, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, reportSyncProblem, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
 import { PLAYER_NAME_KEY } from "./game/constants";
+import { downloadSaveFile } from "./game/save-export";
 import { isSaveFromNewerVersion } from "./game/save-schema";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
 import { exportCurrentSave } from "./save-file-controls";
@@ -69,6 +70,8 @@ type Phase =
   | { name: "outdated" }
   // The browser storage could not take the account's save; nothing was replaced.
   | { name: "storage-full"; user: SessionUser; profile: PublicProfile }
+  // Replacing the save failed and the previous save could not be verified: nothing starts, saves or uploads.
+  | { name: "replace-unresolved" }
   // A guest's save meets an account that already has a different save: the player chooses.
   | { name: "choose-save"; user: SessionUser; profile: PublicProfile; cloud: CloudSaveState; local: SaveSummary | null; account: SaveSummary | null }
   | { name: "ready"; user: SessionUser; profile: PublicProfile };
@@ -120,6 +123,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   const syncRef = useRef<CloudSync | null>(null);
 
   const startGame = useCallback((user: SessionUser, profile: PublicProfile) => {
+    // An unverified replacement is never started on top of: no autoload, no save, no upload.
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved" }); return; }
     localStorage.setItem(PLAYER_NAME_KEY, profile.displayName);
     syncRef.current?.stop();
     const sync = new CloudSync(user.id, {
@@ -127,8 +132,10 @@ function RequiredAccount({ children }: { children: ReactNode }) {
         suspendLocalPersistence();
         try {
           applyCloudSave(user.id, cloud);
-        } catch {
-          // Storage full: the previous game is back in place and keeps saving locally. The sync stays stopped,
+        } catch (error) {
+          // Not verified as restored: saving stays suspended, the sync stays stopped, and the player is told so.
+          if (error instanceof CloudApplyError && !error.restored) { reportSyncProblem(REPLACE_UNRESOLVED_MESSAGE); return; }
+          // Storage full: the previous game is verified back in place and keeps saving locally. The sync stays stopped,
           // so this older game is never uploaded over the newer cloud save; the next start tries again.
           resumeLocalPersistence();
           reportSyncProblem(STORAGE_FULL_MESSAGE);
@@ -143,6 +150,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   }, []);
 
   const syncAndStart = useCallback(async (user: SessionUser, profile: PublicProfile) => {
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved" }); return; }
     setPhase({ name: "checking" });
     let cloud: CloudSaveState;
     try {
@@ -168,8 +176,9 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       else if (plan === "keep-local") writeCloudMeta({ userId: user.id, version: cloud.version, hash: "", played: true });
       else if (!cloud.keys) writeCloudMeta({ userId: user.id, version: cloud.version, hash: "" });
     } catch {
-      // applyCloudSave put the previous game back; nothing starts that could upload it over the cloud save.
-      setPhase({ name: "storage-full", user, profile });
+      // applyCloudSave put the previous game back and verified it, or left the state marked unresolved; either way
+      // nothing starts that could upload it over the cloud save.
+      setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved" } : { name: "storage-full", user, profile });
       return;
     }
     startGame(user, profile);
@@ -365,7 +374,15 @@ function RequiredAccount({ children }: { children: ReactNode }) {
           <button type="button" className="mode-secondary" onClick={() => exportCurrentSave(undefined)}>{t("gate.exportSave")}</button>
         </div>
       </>}
-      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase({ name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
+      {phase.name === "replace-unresolved" && <>
+        <h2>{t("gate.replaceUnresolved")}</h2>
+        <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {t("gate.replaceUnresolvedText")}</p>
+        <div className="account-actions">
+          <button type="button" className="mode-primary" onClick={() => { const previous = unresolvedPreviousSave(); if (!(previous ? downloadSaveFile(previous) : exportCurrentSave(undefined))) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>
+          <button type="button" className="mode-secondary" onClick={() => void signOut()}>{t("gate.signOut")}</button>
+        </div>
+      </>}
+      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved" } : { name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
       {phase.name === "unreachable" && <>
         <h2>{t("gate.noConnection")}</h2>
         <p>{localizeText(phase.message)} {t("gate.checkInternet")}{phase.offlineProfile ? ` ${t("gate.offlineHint")}` : ""}</p>

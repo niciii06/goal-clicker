@@ -8,7 +8,8 @@
 import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
 import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "./cloud-save-rules";
 import type { CloudSaveKeys } from "./cloud-save-rules";
-import { bumpSaveRevision, localSaveFailed } from "./game/save-revision";
+import { suspendLocalPersistence } from "./game/persistence";
+import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
 import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
 import { isAway } from "./activity";
@@ -41,6 +42,8 @@ export type SyncStatus = "saved" | "saving" | "offline" | "failed";
 export const STORAGE_FULL_MESSAGE = translate(SOURCE_LOCALE, "sync.storageFull");
 /** Shown with the "failed" status when the save is larger than the cloud accepts. */
 export const SAVE_TOO_LARGE_MESSAGE = translate(SOURCE_LOCALE, "sync.saveTooLarge");
+/** Shown with the "failed" status when replacing the local save went wrong and the previous save could not be verified. */
+export const REPLACE_UNRESOLVED_MESSAGE = translate(SOURCE_LOCALE, "sync.replaceUnresolved");
 export { NEWER_VERSION_MESSAGE };
 
 // Played progress is uploaded once a minute while the tab is visible and someone is at it (and always when the
@@ -106,33 +109,97 @@ export function readLocalSaveKeys(): CloudSaveKeys {
   return keys;
 }
 
+/** Written before a replacement touches anything and removed once it is settled; while it stays, nothing may start or upload. */
+export const REPLACE_PENDING_KEY = "goalClickerCloudReplacePendingV1";
+/** Every local key a replacement can change: the game and its companions, the recovery copies, the account meta and the revision. */
+const REPLACED_KEYS = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, SAVE_REVISION_KEY];
+export type StoredValues = Record<string, string | null>;
+
 /**
- * Replaces this browser's save with the cloud save. Backups and old save versions go too, otherwise the
- * game would pick an older local backup that looks more advanced.
+ * `restored` is true only when every key was read back with exactly its previous value (or still absent). When it is
+ * false, `previous` holds the exact values from before the replacement, so the player can still save them as a file.
+ */
+export class CloudApplyError extends Error {
+  constructor(message: string, readonly restored: boolean, readonly previous: StoredValues | null, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = "CloudApplyError";
+  }
+}
+
+let replacementUnresolved = false;
+
+/** Whether an earlier replacement left this browser in a state nobody verified (this page, or one before a reload). */
+export function cloudReplacementUnresolved() {
+  if (replacementUnresolved) return true;
+  try {
+    return localStorage.getItem(REPLACE_PENDING_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** The previous game of a replacement that stays unresolved, for saving it as a file (null after a reload). */
+let unresolvedPrevious: StoredValues | null = null;
+export function unresolvedPreviousSave(): CloudSaveKeys | null {
+  if (!unresolvedPrevious) return null;
+  const keys: CloudSaveKeys = {};
+  for (const key of SYNCED_SAVE_KEYS) { const value = unresolvedPrevious[key]; if (typeof value === "string") keys[key] = value; }
+  return keys[STORAGE_KEY] ? keys : null;
+}
+
+function restorePrevious(previous: StoredValues) {
+  for (const key of REPLACED_KEYS) { try { localStorage.removeItem(key); } catch { /* verified below */ } }
+  for (const [key, value] of Object.entries(previous)) if (value !== null) { try { localStorage.setItem(key, value); } catch { /* verified below */ } }
+  // Read back: only exactly the previous values count as restored.
+  try { return REPLACED_KEYS.every((key) => localStorage.getItem(key) === previous[key]); } catch { return false; }
+}
+
+/**
+ * Replaces this browser's save with the cloud save, all or nothing. The previous values of every affected key
+ * (game, companions, recovery copies, account meta and revision) are captured first. The new revision is written
+ * last, because it is what tells other tabs the replacement is complete. When anything fails the previous values
+ * are written back and read back; if that cannot be verified, nothing may start, save or upload (fail closed).
+ * Backups and old save versions go too on success, otherwise the game would pick an older local backup that looks
+ * more advanced; on failure they are part of what is restored.
  */
 export function applyCloudSave(userId: string, save: CloudSaveState) {
   // A cloud answer without a game (a missing or broken row) must never wipe the game in this browser.
   const incoming = cleanCloudSaveKeys(save.keys);
-  if (!incoming) throw new Error("Der Cloud Spielstand ist leer und wird nicht geladen.");
-  const keys = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
-  const previous = keys.flatMap((key) => { const value = localStorage.getItem(key); return value === null ? [] : [[key, value] as const]; });
+  if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true, null);
+  if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false, null);
+  const previous: StoredValues = {};
   try {
-    for (const key of keys) localStorage.removeItem(key);
-    for (const [key, value] of Object.entries(incoming)) if (value !== undefined) localStorage.setItem(key, value);
-    // Other open tabs still hold the replaced game and must not save it back.
-    bumpSaveRevision(localStorage);
+    for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
+    // Written first: if the page dies half way, the next start knows and does not load or upload what is left.
+    localStorage.setItem(REPLACE_PENDING_KEY, "1");
   } catch (error) {
-    // Storage full: put the previous game and its recovery copies back before giving up.
-    for (const key of keys) localStorage.removeItem(key);
-    for (const [key, value] of previous) { try { localStorage.setItem(key, value); } catch { /* keep restoring the rest */ } }
-    throw error;
+    try { localStorage.removeItem(REPLACE_PENDING_KEY); } catch { /* nothing was changed */ }
+    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, null, { cause: error });
   }
-  writeCloudMeta({ userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false });
+  try {
+    for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
+    for (const [key, value] of Object.entries(incoming)) if (value !== undefined) localStorage.setItem(key, value);
+    writeCloudMeta({ userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false });
+    // Last: other open tabs still hold the replaced game and must not save it back until everything else is in place.
+    bumpSaveRevision(localStorage);
+    localStorage.removeItem(REPLACE_PENDING_KEY);
+    if (localStorage.getItem(REPLACE_PENDING_KEY) !== null) throw new Error("Die Austausch Markierung bleibt bestehen.");
+  } catch (error) {
+    let restored = restorePrevious(previous);
+    if (restored) { try { localStorage.removeItem(REPLACE_PENDING_KEY); restored = localStorage.getItem(REPLACE_PENDING_KEY) === null; } catch { restored = false; } }
+    if (restored) throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, previous, { cause: error });
+    // Not verifiable: nothing saves, loads or uploads until the player has dealt with it.
+    replacementUnresolved = true;
+    unresolvedPrevious = previous;
+    suspendLocalPersistence();
+    throw new CloudApplyError("Der bisherige Spielstand konnte nicht verifiziert zurückgeschrieben werden.", false, previous, { cause: error });
+  }
 }
 
 /** Forgets the account's save on this device, after signing out or deleting the profile. */
 export function clearLocalAccountData() {
-  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
+  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY, REPLACE_PENDING_KEY]) localStorage.removeItem(key);
+  replacementUnresolved = false; unresolvedPrevious = null;
 }
 
 /**
@@ -265,7 +332,7 @@ export class CloudSync {
   constructor(private readonly userId: string, private readonly handlers: SyncHandlers) {}
 
   start() {
-    if (!this.stopped) return;
+    if (!this.stopped || cloudReplacementUnresolved()) return;
     this.stopped = false;
     this.inputsAtLastSave = this.inputs - (readCloudMeta(this.userId)?.played ? 1 : 0);
     this.timer = window.setInterval(() => this.periodicUpload(), UPLOAD_INTERVAL_MS);
@@ -331,7 +398,7 @@ export class CloudSync {
   /** A tab that comes back to the front first takes over what another device saved in the meantime. */
   async checkForNewerSave() {
     const meta = readCloudMeta(this.userId);
-    if (this.stopped || !meta) return;
+    if (this.stopped || !meta || cloudReplacementUnresolved()) return;
     try {
       const cloud = await fetchCloudSave(meta.version);
       if (cloud.unchanged || cloud.version <= meta.version) return;
@@ -363,6 +430,7 @@ export class CloudSync {
 
   /** Uploads now if the save changed; resolves true once the cloud has this device's save. */
   upload(options: UploadOptions = {}): Promise<boolean> {
+    if (cloudReplacementUnresolved()) return Promise.resolve(false);
     if (this.running && !options.immediate) return this.running.then(() => this.upload(options));
     const run = this.uploadOnce(options).finally(() => { if (this.running === run) this.running = null; });
     this.running = run;
