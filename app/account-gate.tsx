@@ -7,6 +7,7 @@
 import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
+import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY } from "./game/persistence";
 import { browserAuthMode } from "./auth/config";
 import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, replacementView, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
@@ -126,6 +127,28 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   useLocale();
   const [phase, setPhase] = useState<Phase>({ name: "checking" });
   const syncRef = useRef<CloudSync | null>(null);
+  const phaseRef = useRef<Phase>(phase);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+  const lockedByOtherTab = useRef(false);
+
+  // Another tab of this origin started a replacement that is not settled: this tab shows the neutral screen at once
+  // instead of game controls that can no longer save. When the other tab settles it, this tab loads the new state.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== REPLACE_PENDING_KEY && event.key !== REPLACE_EVIDENCE_KEY) return;
+      const current = phaseRef.current;
+      if (cloudReplacementUnresolved()) {
+        if (current.name !== "ready" && current.name !== "guest") return;
+        syncRef.current?.stop();
+        lockedByOtherTab.current = true;
+        setPhase({ name: "replace-unresolved", userId: current.name === "ready" ? current.user.id : null });
+      } else if (lockedByOtherTab.current) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const startGame = useCallback((user: SessionUser, profile: PublicProfile) => {
     // An unverified replacement is never started on top of: no autoload, no save, no upload.

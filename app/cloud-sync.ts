@@ -8,7 +8,7 @@
 import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
 import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "./cloud-save-rules";
 import type { CloudSaveKeys } from "./cloud-save-rules";
-import { REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
+import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
 import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
 import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
@@ -172,7 +172,17 @@ function parseRecord(text: string | null): ReplaceRecord | null {
 type Snapshot = { state: "none" | "pending" | "unreadable"; text: string | null; record: ReplaceRecord | null };
 function snapshotRecord(): Snapshot {
   let text: string | null;
-  try { text = localStorage.getItem(REPLACE_PENDING_KEY); } catch { return { state: "unreadable", text: null, record: null }; }
+  try {
+    text = localStorage.getItem(REPLACE_PENDING_KEY);
+    // The marker is gone but its evidence copy is not: the removal was never verified as settled. Put the record back.
+    if (text === null) {
+      const evidence = localStorage.getItem(REPLACE_EVIDENCE_KEY);
+      if (evidence !== null) {
+        try { localStorage.setItem(REPLACE_PENDING_KEY, evidence); } catch { /* the evidence alone keeps everything locked */ }
+        text = evidence;
+      }
+    }
+  } catch { return { state: "unreadable", text: null, record: null }; }
   return text === null ? { state: "none", text: null, record: null } : { state: "pending", text, record: parseRecord(text) };
 }
 /** Still exactly the text the decision was made on. */
@@ -295,9 +305,24 @@ function clearOwnPartialRecord(text: string) {
  *    (also after a reload) and, if even that cannot be written, in this page.
  * Returns true only when the marker is gone and the expected state is verified after that.
  */
+function writeEvidence(text: string) {
+  try {
+    if (localStorage.getItem(REPLACE_EVIDENCE_KEY) !== text) localStorage.setItem(REPLACE_EVIDENCE_KEY, text);
+    return localStorage.getItem(REPLACE_EVIDENCE_KEY) === text;
+  } catch { return false; }
+}
+function removeEvidence() {
+  try {
+    localStorage.removeItem(REPLACE_EVIDENCE_KEY);
+    return localStorage.getItem(REPLACE_EVIDENCE_KEY) === null;
+  } catch { return false; }
+}
+
 function finalize(text: string, expected: StoredValues) {
   if (!markerIs(text) || !matches(expected)) return false;
-  if (removeMarker() && matches(expected)) return true;
+  // The evidence copy first: if it cannot be kept, the marker stays and so does the lock.
+  if (!writeEvidence(text)) return false;
+  if (removeMarker() && matches(expected) && removeEvidence()) return true;
   if (!ensureMarker(text)) suspendLocalPersistence();
   return false;
 }

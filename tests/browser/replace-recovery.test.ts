@@ -195,3 +195,79 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   assert.deepEqual(problems, []);
   await context.close();
 });
+
+// Evidence and a second tab: the record survives a storage failure after the marker went (kept as an evidence copy),
+// an already open tab of the same origin locks at once, and the exact old save is restorable afterwards.
+test('evidence copy only (marker lost): an open second tab locks at once, a reload keeps the old save recoverable, and a restore plus reload is a clean control', { skip }, async () => {
+  const EVIDENCE_KEY = 'goalClickerCloudReplaceEvidenceV1';
+  const putRequests: string[] = [];
+  const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'de-CH' });
+  const a = await context.newPage();
+  await a.addInitScript('globalThis.__name = (fn) => fn;');
+  const watch = (p: Page) => p.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/api/save')) putRequests.push(request.url()); });
+  watch(a);
+  await a.goto(BASE, { waitUntil: 'networkidle' });
+  await a.getByRole('tab', { name: 'Konto erstellen' }).click();
+  await a.getByLabel('Benutzername').fill('Twotab');
+  await a.getByText('Dieser Benutzername ist frei.').waitFor();
+  await a.getByLabel('Anzeigename').fill('Twotab');
+  await a.getByLabel(/^Passwort \(mindestens/).fill('Passwort-12345');
+  await a.getByLabel('Passwort wiederholen', { exact: true }).fill('Passwort-12345');
+  await a.getByRole('button', { name: 'Konto erstellen', exact: true }).click();
+  await closeWelcomePack(a);
+  const ball = a.getByRole('button', { name: 'Fussball anklicken' });
+  const box = (await ball.boundingBox())!;
+  for (let i = 0; i < 5; i++) { await a.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await a.waitForTimeout(80); }
+  await a.evaluate(() => window.dispatchEvent(new Event('goalclicker:flush-save')));
+  await a.waitForTimeout(1500);
+  const oldSnapshot = await storageSnapshot(a);
+  const oldGame = oldSnapshot[SAVE_KEY]!;
+  const meta = JSON.parse(oldSnapshot.goalClickerCloudMetaV1!) as { userId: string };
+
+  // The second tab of the same origin, open and playing.
+  const b = await context.newPage();
+  await b.addInitScript('globalThis.__name = (fn) => fn;');
+  watch(b);
+  await b.goto(BASE, { waitUntil: 'networkidle' });
+  await b.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
+
+  // A record for the real old save, made by the real applyCloudSave in a memory storage; then the state after a crash
+  // right after the marker went: the evidence copy is there, the marker is not.
+  const memory = new Map<string, string>(Object.entries(oldSnapshot).filter(([, value]) => value !== null) as [string, string][]);
+  let writes = 0;
+  Object.assign(globalThis, { localStorage: { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => { if (++writes > 3) throw new Error('Quota exceeded'); memory.set(k, v); }, removeItem: (k: string) => { memory.delete(k); } }, window: new EventTarget(), document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' } });
+  const { applyCloudSave } = await import('../../app/cloud-sync.ts');
+  try { applyCloudSave(meta.userId, { version: 99, updatedAt: null, active: true, activeVersion: 99, keys: { [SAVE_KEY]: JSON.stringify({ goals: 9000, totalGoals: 9000, clicks: 9000, seasons: 1, stars: 2 }) } }); } catch { /* unsettled on purpose */ }
+  const record = memory.get(MARKER_KEY)!;
+  assert.ok(record, 'a record exists');
+  const cloudBefore = await cloudRow();
+  putRequests.length = 0;
+
+  await a.evaluate(({ key, text }) => { localStorage.setItem(key, text); }, { key: EVIDENCE_KEY, text: record });
+  // Tab B sees the storage change: neutral screen, no game, nothing written, no PUT.
+  await b.getByRole('button', { name: 'Fussball anklicken' }).waitFor({ state: 'detached', timeout: 10_000 });
+  const lockedStorage = await storageSnapshot(b);
+  await b.waitForTimeout(2500);
+  assert.deepEqual(await storageSnapshot(b), lockedStorage, 'the open second tab writes nothing');
+  assert.deepEqual(putRequests, [], 'no PUT from either tab');
+  assert.deepEqual(await cloudRow(), cloudBefore, 'the cloud save is untouched');
+
+  // A reload of tab A: record put back, recovery screen, the exact old save is the offered one.
+  await a.reload({ waitUntil: 'networkidle' });
+  await a.getByRole('heading', { name: 'Spielstand gesichert halten' }).waitFor();
+  assert.equal(await a.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'no game after the reload');
+  assert.equal(await a.evaluate((key) => localStorage.getItem(key), MARKER_KEY), record, 'the marker was put back from the evidence');
+  const [download] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: 'Spielstand als Datei sichern' }).click()]);
+  const file = JSON.parse(await readFile((await download.path())!, 'utf8')) as { keys: Record<string, string> };
+  assert.equal(file.keys[SAVE_KEY], oldGame, 'exactly the old game');
+  assert.deepEqual(putRequests, [], 'still no PUT');
+
+  // Restore, then a reload: the clean control (no marker, no evidence, game starts).
+  await a.getByRole('button', { name: 'Wiederherstellung erneut versuchen' }).click();
+  await a.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
+  await a.reload({ waitUntil: 'networkidle' });
+  await a.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
+  assert.equal(await a.evaluate(([m, e]) => [localStorage.getItem(m), localStorage.getItem(e)], [MARKER_KEY, EVIDENCE_KEY]).then((v) => v.every((x) => x === null)), true);
+  assert.equal(JSON.parse((await storageSnapshot(a))[SAVE_KEY]!).totalGoals >= JSON.parse(oldGame).totalGoals, true);
+  await context.close();
+});

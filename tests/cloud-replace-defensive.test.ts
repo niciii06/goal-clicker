@@ -43,6 +43,7 @@ type StorageModule = typeof import('../app/game/storage.ts');
 const documentModule = (name: string) => import(`../app/game/storage.ts?doc=${name}`) as Promise<StorageModule>;
 const tabB = await documentModule('b');
 
+const EVID = 'goalClickerCloudReplaceEvidenceV1';
 const game = (goals: number) => JSON.stringify({ goals, totalGoals: goals, clicks: goals, seasons: 1, stars: 2 });
 const OLD_META = JSON.stringify({ userId: 'acct-a', version: 3, hash: 'old-hash', played: true });
 const cloudV4 = () => ({ version: 4, updatedAt: null, active: true, activeVersion: 4, keys: { [C.STORAGE_KEY]: game(9000), [C.LAYOUT_STORAGE_KEY]: 'layout-cloud' } });
@@ -77,7 +78,8 @@ test('happy path: game, companions, meta and revision agree; the revision is wri
   assert.deepEqual([meta.version, meta.userId], [4, 'acct-a']);
   assert.equal(store.has(REPLACE_PENDING_KEY), false);
   assert.equal(writes[0], REPLACE_PENDING_KEY, 'the recovery record is committed before anything else');
-  assert.equal(writes.at(-1), SAVE_REVISION_KEY, 'the new revision is the last write');
+  assert.equal(writes.filter((k) => k !== EVID).at(-1), SAVE_REVISION_KEY, 'the new revision is the last write of the replacement (only the evidence copy follows)');
+  assert.equal(store.has(EVID), false, 'the evidence copy is gone after a verified replacement');
   assert.equal(cloudReplacementUnresolved(), false);
 });
 
@@ -401,7 +403,7 @@ test('every path that unlocks play had a verified coherent state at that moment'
   seed();
   applyCloudSave('acct-a', cloudV4());
   assert.equal(unlocks.length, 1);
-  const fresh = unlocks[0];
+  const fresh = new Map(unlocks[0]); fresh.delete(EVID);
   assert.deepEqual([JSON.parse(fresh.get(C.STORAGE_KEY)!).totalGoals, fresh.get(C.LAYOUT_STORAGE_KEY), fresh.get(SAVE_REVISION_KEY), JSON.parse(fresh.get(CLOUD_META_KEY)!).version], [9000, 'layout-cloud', '9', 4]);
   assert.equal(fresh.has(C.BACKUP_STORAGE_KEY) || fresh.has(C.TUTORIAL_STORAGE_KEY), false);
   // 2. A rollback that worked: the exact previous state.
@@ -410,7 +412,7 @@ test('every path that unlocks play had a verified coherent state at that moment'
   assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
   failWrite = null;
   assert.equal(unlocks.length, 1);
-  const restoredAtUnlock = new Map(unlocks[0]); restoredAtUnlock.delete(REPLACE_PENDING_KEY);
+  const restoredAtUnlock = new Map(unlocks[0]); restoredAtUnlock.delete(REPLACE_PENDING_KEY); restoredAtUnlock.delete(EVID);
   assert.deepEqual([...restoredAtUnlock.entries()].sort(), [...before.entries()].sort());
   // 3. A rollback that did not work, and a restore that does not work yet: no unlock at all.
   seed();
@@ -597,4 +599,62 @@ test('pre-write: our own cut off or exact record is cleaned up (the only removal
   truncateKey = null;
   assert.equal(markRemovals(), 1, 'exactly one removal: the verified prefix of our own record');
   identical(before);
+});
+
+// ---- Round: the evidence of an unverified replacement survives a storage failure right after the marker went ----
+test('evidence: the storage dies right after the marker was removed: after a reload the record comes back and the exact old save is recoverable', async () => {
+  const before = seed();
+  const oldSave = unresolvedPreviousSave; void oldSave;
+  let gone = false;
+  onRemove = (key) => { if (key === MARK) gone = true; };
+  // After the removal nothing can be read back (the page cannot verify), but the evidence copy was written before.
+  onRead = (key) => { if (gone && (key === C.STORAGE_KEY || key === MARK)) throw new DOMException('Access denied', 'SecurityError'); };
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  onRead = null; onRemove = null;
+  assert.equal(localPersistenceSuspended(), true);
+  assert.equal(store.has(EVID), true, 'the evidence copy is still in the storage');
+  // Reload: storage works again, fresh module, nothing in memory.
+  const reloaded = await (import(`../app/cloud-sync.ts?${'evid1'}`) as Promise<typeof sync>);
+  assert.equal(reloaded.cloudReplacementUnresolved(), true, 'a reloaded tab neither plays nor uploads');
+  const prev = reloaded.unresolvedPreviousSave('acct-a');
+  assert.equal(JSON.parse(prev![C.STORAGE_KEY]!).totalGoals, 1000, 'the exact old save is available through recovery');
+  assert.equal(store.has(MARK), true, 'the record was put back as the marker');
+  assert.equal(reloaded.replacementCustody('guest-or-other'), 'other');
+  assert.equal(reloaded.replacementView(null).previous, null, 'a guest sees nothing of it');
+  assert.equal(reloaded.recoverReplacement('acct-a'), true);
+  identical(before);
+  assert.equal(store.has(EVID), false);
+  assert.equal(reloaded.cloudReplacementUnresolved(), false);
+});
+
+test('evidence: an already open second tab with only the evidence copy stays locked: no save, no upload', async () => {
+  seed();
+  store.set(EVID, 'x');   // a marker is gone, the evidence is there (content not even parseable)
+  assert.equal(cloudReplacementUnresolved(), true);
+  assert.equal(localPersistenceSuspended(), true);
+  const result = tabB.persistLocalGame({ goals: 5 } as never);
+  assert.equal(result, 'suspended');
+  assert.equal(store.get(C.STORAGE_KEY), game(1000), 'nothing written');
+  store.delete(EVID);
+});
+
+test('evidence: no evidence copy can be kept, no removal of the marker: still locked, nothing lost', () => {
+  const before = seed();
+  failWrite = (key) => key === EVID;
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), (e: unknown) => e instanceof CloudApplyError);
+  failWrite = null;
+  assert.equal(unlocks.length, 0, 'the marker was never removed without evidence');
+  assert.equal(store.has(MARK), true);
+  assert.equal(recoverReplacement('acct-a'), true, 'once the storage works the old save comes back');
+  assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 1000);
+  void before;
+});
+
+test('evidence: normal replacement and reload control: unlocked, no marker, no evidence', async () => {
+  seed();
+  applyCloudSave('acct-a', cloudV4());
+  const reloaded = await (import(`../app/cloud-sync.ts?${'evid2'}`) as Promise<typeof sync>);
+  assert.equal(reloaded.cloudReplacementUnresolved(), false);
+  assert.equal(store.has(MARK) || store.has(EVID), false);
+  assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 9000);
 });

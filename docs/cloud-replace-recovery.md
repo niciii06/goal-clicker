@@ -23,22 +23,30 @@ In jedem anderen Fall bleibt der Speicher unverändert: fremde, leere, unlesbare
 vor dem Schreiben (es wurde nie geschrieben), eine Markierung, die nach der ersten Prüfung von einem anderen Tab
 installiert wurde. Eine verbleibende Markierung sperrt Spielen, Speichern und Hochladen (auch nach dem Neuladen).
 
-## Kleinster Weg: Beleg nach vorübergehendem Speicherfehler behalten (nicht umgesetzt)
+## Beleg nach vorübergehendem Speicherfehler (umgesetzt)
 
-Problem: Fällt der Speicher nach dem Entfernen der Markierung aus, kann die Seite den Datensatz nicht zurückschreiben und
-sperrt sich nur im Speicher der Seite. Wird der Speicher später wieder beschreibbar und die Seite lädt neu, fehlt der Beleg.
+Problem: Fiel der Speicher direkt nach dem Entfernen der Markierung aus, sperrte sich nur die Seite im Arbeitsspeicher.
+Nach einem Neuladen fehlten Datensatz und der exakte alte Spielstand.
 
-Kleinste Änderung ohne Migration:
-* Das Modul hält den Datensatztext der eigenen Transaktion im Arbeitsspeicher (`lostEvidence`), solange ein Abschluss nicht
-  verifiziert wurde. Es ist ein neuer Zustand im Modul, kein neuer Speicherschlüssel.
-* Bei jedem späteren Anlass (`pageshow`, `visibilitychange`, nächster Autosave Versuch, wiederholt mit Pause) wird
-  `ensureMarker(lostEvidence)` aufgerufen. Das schreibt nur, wenn die Markierung fehlt; eine vorhandene wird nie angefasst.
-* Nach erfolgreichem Zurückschreiben wird der Zustand wie üblich über `finalize` oder die Wiederherstellung abgeschlossen.
-* Optional und ohne Auswirkung auf andere Tabs: eine Kopie des Datensatzes in `sessionStorage`, die ein Neuladen im selben
-  Tab übersteht. Sie ist pro Tab, geht beim Schliessen verloren und darf die Sperre nie allein aufheben.
+Umsetzung ohne Migration, ein zusätzlicher Schlüssel `goalClickerCloudReplaceEvidenceV1`:
+* `finalize` schreibt vor dem Entfernen der Markierung eine zweite Kopie desselben Datensatztexts und liest sie zurück.
+  Gelingt das nicht, bleibt die Markierung stehen und alles gesperrt.
+* Erst nach dem Entfernen der Markierung und der erneuten Prüfung des erwarteten Zustands wird die Belegkopie entfernt
+  und zurückgelesen. Scheitert eines davon, kommt die Markierung zurück (oder die Seite sperrt sich), die Kopie bleibt.
+* Solange die Belegkopie existiert, gilt der Austausch als ungeklärt (`replacementMarkerState`): kein Autosave, kein Upload,
+  kein Start, in jedem Tab und nach jedem Neuladen. Wer den Datensatz liest (`snapshotRecord`), schreibt bei fehlender
+  Markierung die Kopie als Markierung zurück; danach ist der exakte alte Spielstand wie gewohnt über die Wiederherstellung
+  erreichbar (nur für den Eigentümer, Gast und fremdes Konto sehen weiterhin den neutralen Sperrbildschirm).
+* Ein bereits offener zweiter Tab hört auf `storage` Ereignisse der beiden Schlüssel und zeigt sofort den Sperrbildschirm
+  statt Spielelementen; sobald der andere Tab den Austausch sauber abschliesst, lädt er neu.
 
-Grenze: Wird die Seite geschlossen oder neu geladen, bevor der Speicher wieder beschreibbar ist, geht der Arbeitsspeicher
-Beleg verloren. Das lässt sich mit localStorage allein nicht schliessen.
+Folge: Scheitert nach einem erfolgreichen Austausch nur das Entfernen der Belegkopie, wird der Austausch vorsichtshalber
+zurückgerollt (verifiziert) statt als sauber zu gelten. Das ist fail closed, kostet im Fehlerfall einen Austausch.
+
+Verbleibende Grenze: Fällt der Speicher aus, bevor die Belegkopie geschrieben werden konnte, bleibt die Markierung stehen
+(sicher). Fällt er danach aus, bleibt die Kopie (sicher). Ist der Speicher dauerhaft weg oder vom Browser gelöscht
+(Websitedaten löschen, privates Fenster beendet), gibt es keinen Beleg mehr. Ein Beleg zwischen Prüfen und Schreiben über
+Tabs hinweg bleibt nicht atomar.
 
 ## Ehrliche Release Grenze
 
