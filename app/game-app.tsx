@@ -664,6 +664,8 @@ export function App() {
   const sharedPackReveal = isCoopLive ? displayGame.features.starPackReveal : null;
   const displayedCupGoal = displayGame.features.cup.lastGoal;
   const displayedCupCard = displayGame.features.cup.cardEvents.slice(-1)[0] ?? null;
+  /** The live match is on screen: it shows the card itself, so the notice is only read out there. */
+  const inMatchContext = displayGame.features.cup.active && featureTab === "cup";
   const cupMatchMinute = getCupMatchMinute(displayGame.features.cup, countdownNow);
   const deadlineDayActive = isTransferDeadlineDay(displayGame.features, countdownNow);
   const deadlineDayLabel = formatCountdown(displayGame.features.transferSaga.deadlineDayEndsAt, countdownNow);
@@ -1160,8 +1162,9 @@ export function App() {
       setCupCardAnnouncement(null);
       cupCardTimerRef.current = null;
     }, 5000);
+    // No extra toast: the card notification (status, below) announces the red card, the match feed keeps it, and the live match
+    // shows it in its own events. A short bottom toast only covered the match controls (Continue) on phones.
     addFeed(t("logic.seesRed", { player: displayedCupCard.player }), "screen");
-    showToast(t("logic.redCard"));
   }, [displayedCupCard]);
 
   useEffect(() => {
@@ -3948,7 +3951,10 @@ export function App() {
         </div>
       </div>}
 
-      {cupCardAnnouncement && <div className="gc-notification card-notification" role="status"><span>🟥</span><div><strong>{cupCardAnnouncement.minute}′ · {cupCardAnnouncement.player}</strong><p>{cupCardAnnouncement.reason}{t("squad.sentOff")}</p></div></div>}
+      {/* In the live match the card is already in the match itself (events, feed): the status is only read out, nothing is drawn over the score or the controls. Elsewhere the notice stays visible, without catching taps. */}
+      {/* One live region that is mounted empty at all times and only gets its text when the card happens (ARIA22: a region that is added together with its message may not be announced). It reads the full context once; nothing is drawn. */}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-announce="red-card">{cupCardAnnouncement && inMatchContext ? `${cupCardAnnouncement.minute}′ · ${cupCardAnnouncement.player} ${cupCardAnnouncement.reason}${t("squad.sentOff")}` : ""}</div>
+      {cupCardAnnouncement && !inMatchContext && <div className="gc-notification card-notification" role="status"><span>🟥</span><div><strong>{cupCardAnnouncement.minute}′ · {cupCardAnnouncement.player}</strong><p>{cupCardAnnouncement.reason}{t("squad.sentOff")}</p></div></div>}
 
       {transferAnnouncement && !gazetteAnnouncement && <div ref={transferDialogRef} className={`transfer-insider-takeover ${transferAnnouncement.outcome}`} role="dialog" aria-modal="true" aria-label={t("transfer.announcement", { headline: transferAnnouncement.headline })}><div className="transfer-insider-card"><span className="transfer-insider-kicker">{t("fabrizio.insiderEyebrow")}</span><div className="transfer-insider-reporter"><span aria-hidden="true">FR</span><div><strong>Fabrizio Romario</strong><small>{t("fabrizio.justNow")}</small></div><b>LIVE</b></div><h2 ref={transferHeadingRef} tabIndex={-1}>{transferAnnouncement.headline}</h2><p>{transferAnnouncement.message}</p><span className="transfer-insider-result">{transferAnnouncement.outcome === "offer" ? transferAnnouncement.fee > 0 ? t("transfer.offerFee", { fee: formatNumber(transferAnnouncement.fee) }) : t("transfer.wishFree") : transferAnnouncement.outcome === "declined" ? transferDeclinedLabel(transferAnnouncement) : transferAnnouncement.outcome === "sale" ? transferAnnouncement.fee > 0 ? t("transfer.feeCaps", { fee: formatNumber(transferAnnouncement.fee) }) : t("transfer.contractEndFree") : transferAnnouncement.outcome === "loan" ? displayGame.features.cup.mode === "season" && !displayGame.features.seasonMode.hallOfFame ? t("transfer.outNextSeasonMatch") : t("transfer.outNextTournament") : transferAnnouncement.outcome === "return" ? t("transfer.backInTeam") : t("transfer.noTransfer")}</span>{transferOfferActionsShown && pendingTransferOffer ? <TransferOfferActions offer={pendingTransferOffer} features={displayGame.features} now={countdownNow} busy={coopBusy} onAnswer={answerTransferOffer} onLater={dismissTransferAnnouncement} /> : <button className="event-takeover-dismiss" onClick={dismissTransferAnnouncement}>{t("game.continue")}</button>}</div></div>}
       {starReveal && <div ref={starRevealDialogRef} tabIndex={-1} className={`star-reveal${starRevealIsWalkout ? " walkout-active" : ""}${starRevealIsRare ? " rare-active" : ""}`} role="dialog" aria-modal="true" aria-label={starRevealIsCustomDraw ? t("packs.specialDrawn") : t("reveal.packOpened")}>
