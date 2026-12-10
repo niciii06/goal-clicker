@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { AUTH_CALLBACK_PATH } from "./app/auth/config";
 import { neonAuth } from "./app/auth/neon-sdk";
+import { HOME_PAGE_HEADER } from "./app/site-preview";
 import { canonicalTabPath } from "./app/tab-routes";
 
 let callbackMiddleware: ((request: NextRequest) => Promise<NextResponse>) | null = null;
@@ -15,7 +16,7 @@ export async function proxy(request: NextRequest) {
   // /Kader or /kader/ lead to /kader.
   const canonical = canonicalTabPath(request.nextUrl.pathname);
   if (canonical) { const url = request.nextUrl.clone(); url.pathname = canonical; return NextResponse.redirect(url, 308); }
-  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) return NextResponse.next();
+  if (request.nextUrl.pathname !== AUTH_CALLBACK_PATH || !request.nextUrl.searchParams.has("neon_auth_session_verifier")) return markHomePage(request);
   const auth = neonAuth();
   if (!auth) return NextResponse.next();
   if (callbackMiddlewareFor !== auth) {
@@ -24,6 +25,19 @@ export async function proxy(request: NextRequest) {
     callbackMiddlewareFor = auth;
   }
   return callbackMiddleware!(request);
+}
+
+/**
+ * The tab addresses are rewritten to "/" (next.config.ts), so the page cannot tell them apart; the proxy marks the
+ * start page itself for the WebSite node in app/layout.tsx. A header sent by the browser never counts.
+ */
+function markHomePage(request: NextRequest) {
+  const home = request.nextUrl.pathname === "/";
+  if (!home && !request.headers.has(HOME_PAGE_HEADER)) return NextResponse.next();
+  const headers = new Headers(request.headers);
+  headers.delete(HOME_PAGE_HEADER);
+  if (home) headers.set(HOME_PAGE_HEADER, "1");
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

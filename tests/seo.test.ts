@@ -5,7 +5,7 @@ import test from 'node:test';
 import robots from '../app/robots.ts';
 import sitemap from '../app/sitemap.ts';
 import { SITE_URL } from '../app/site-url.ts';
-import { PREVIEW_SQUARE, SITE_DESCRIPTION, sitePageJsonLd, sitePageJsonLdText } from '../app/site-preview.ts';
+import { PREVIEW_SQUARE, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, sitePageJsonLd, sitePageJsonLdText, siteWebSiteJsonLd, siteWebSiteJsonLdText } from '../app/site-preview.ts';
 
 test('the public address is the bare domain over https', () => {
   assert.equal(SITE_URL, 'https://goalclicker.ch');
@@ -38,4 +38,20 @@ test('the search preview: the page names its square game screenshot on the canon
   assert.ok(SITE_DESCRIPTION.length <= 160);
   assert.ok(!sitePageJsonLdText().includes('<'), 'nothing in the JSON-LD can close the script element');
   assert.deepEqual(JSON.parse(sitePageJsonLdText()), page);
+});
+
+// Google Search Central, site names: one WebSite node with name and url on the start page; the name matches
+// og:site_name and the title. A hint only, search engines decide which name they show.
+test('the site name: one WebSite node with the name Goal Clicker and the canonical start address', () => {
+  const site = siteWebSiteJsonLd();
+  assert.deepEqual(site, { '@context': 'https://schema.org', '@type': 'WebSite', name: 'Goal Clicker', url: 'https://goalclicker.ch/' });
+  assert.equal(site.url, sitemap()[0].url, 'the same start address as the sitemap');
+  assert.equal(new URL(site.url).href, new URL(SITE_URL).href, 'the canonical address');
+  assert.equal(SITE_NAME, 'Goal Clicker');
+  assert.ok(SITE_TITLE.startsWith(`${SITE_NAME} | `), 'the title starts with the same name');
+  assert.ok(!('alternateName' in site), 'no second name');
+  assert.ok(!siteWebSiteJsonLdText().includes('<'));
+  assert.deepEqual(JSON.parse(siteWebSiteJsonLdText()), site);
+  // The WebPage node stays as it was and names no site.
+  assert.deepEqual(Object.keys(sitePageJsonLd()), ['@context', '@type', 'url', 'name', 'description', 'inLanguage', 'primaryImageOfPage']);
 });
