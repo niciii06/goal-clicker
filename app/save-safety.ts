@@ -99,7 +99,7 @@ export function selectSafestStoredGame(candidates: StoredGameCandidate[]) {
   return safest;
 }
 
-function hasStoredProgress(value: StoredGameLike) {
+export function hasStoredProgress(value: StoredGameLike) {
   return Number.isFinite(Number(value.totalGoals)) && (nonNegative(value.totalGoals) > 0 || nonNegative(value.clicks) > 0);
 }
 

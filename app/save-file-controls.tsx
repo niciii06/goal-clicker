@@ -1,12 +1,14 @@
 "use client";
 // "Spielstand als Datei sichern" and "Spielstand aus Datei laden" (Club tab, and the save failed banner).
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent } from "react";
 import { ConfirmDialog } from "./confirm-dialog";
-import { markCloudMetaPlayed } from "./cloud-sync";
+import { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMetaOwner } from "./cloud-sync";
 import { summarizeSave } from "./cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "./cloud-save-rules";
-import { collectSaveKeys, downloadSaveFile, parseSaveFile, replaceLocalSave } from "./game/save-export";
+import { IMPORT_RECOVERY_STORAGE_KEY } from "./game/constants";
+import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, restoreImportRecovery, runReplacement } from "./game/save-export";
+import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
 import { currentIntlTag, t } from "./i18n/runtime";
 
@@ -24,11 +26,32 @@ export function exportCurrentSave(currentGame: unknown) {
 
 type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: string | null; current: SaveSummary | null };
 
+/** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
+function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void) {
+  const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
+  if (outcome.ok) { window.location.reload(); return; }
+  onMessage(outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : t("saveFile.rollbackFailed"));
+}
+
+function subscribeStorage(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+}
+function readStoredCopy() {
+  try { return localStorage.getItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { return null; }
+}
+
 export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknown; onMessage: (text: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<PendingImport | null>(null);
+  // The stored copy the restore dialog showed; restoring applies exactly this one or nothing.
+  const [restoring, setRestoring] = useState<string | null>(null);
+  // The copy from before the last import lives in this browser's storage (nothing on the server), read as an external value.
+  const storedCopy = useSyncExternalStore(subscribeStorage, readStoredCopy, () => null);
+  const recovery = useMemo(() => (storedCopy === null ? null : readImportRecovery({ getItem: () => storedCopy }, readCloudMetaOwner())), [storedCopy]);
 
   function exportSave() {
+    // A download is a request to the browser; whether the file really lands in a folder is not known here.
     onMessage(exportCurrentSave(getGame()) ? t("saveFile.saved") : t("saveFile.failed"));
   }
 
@@ -48,36 +71,40 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     setPending({ keys: parsed.keys, summary: parsed.summary, exportedAt: parsed.exportedAt, current: summarizeSave(collectSaveKeys(localStorage, getGame())) });
   }
 
+  const options = () => ({ currentGame: getGame(), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed });
+
   function confirmImport() {
     if (!pending) return;
-    // The current game goes into a file first, so nothing is lost even if the imported one was the wrong file.
-    if (!exportCurrentSave(getGame())) {
-      setPending(null);
-      onMessage(t("saveFile.backupFailed"));
-      return;
-    }
-    suspendLocalPersistence();
-    try {
-      replaceLocalSave(localStorage, pending.keys);
-      markCloudMetaPlayed();
-    } catch {
-      resumeLocalPersistence();
-      setPending(null);
-      onMessage(t("saveFile.storageFull"));
-      return;
-    }
-    window.location.reload();
+    const keys = pending.keys;
+    setPending(null);
+    // The game on screen is stored in this browser first and read back; without that copy nothing is replaced.
+    replaceGame(() => importSaveKeys(localStorage, keys, options()), onMessage);
+  }
+
+  function confirmRestore() {
+    const confirmedRaw = restoring;
+    setRestoring(null);
+    if (confirmedRaw === null) return;
+    replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;
+  const shown = useMemo(() => (restoring === null ? null : readImportRecovery({ getItem: () => restoring }, readCloudMetaOwner())), [restoring]);
+  const recoveredAt = shown ? new Date(shown.savedAt) : null;
   return <div className="save-file-controls" style={{ display: "flex", flexWrap: "wrap", gap: 9 }}>
     <button type="button" className="mode-secondary" onClick={exportSave}>{t("saveFile.saveAs")}</button>
     <button type="button" className="mode-secondary" onClick={() => inputRef.current?.click()}>{t("saveFile.load")}</button>
+    {recovery && <button type="button" className="mode-secondary" onClick={() => setRestoring(storedCopy)}>{t("saveFile.restore")}</button>}
     <input ref={inputRef} type="file" accept="application/json,.json" hidden onChange={(event) => void chooseFile(event)} />
     {pending && <ConfirmDialog title={t("saveFile.loadTitle")} confirmLabel={t("saveFile.replace")} onCancel={() => setPending(null)} onConfirm={confirmImport}>
       <p>{t("saveFile.file")}{exportedAt && !Number.isNaN(exportedAt.getTime()) ? t("saveFile.from", { date: exportedAt.toLocaleString(currentIntlTag()) }) : ""}: {describe(pending.summary)}.</p>
       <p>{t("saveFile.current")} {describe(pending.current)}.</p>
       <p>{t("saveFile.loadBody")}</p>
+    </ConfirmDialog>}
+    {shown && <ConfirmDialog title={t("saveFile.restoreTitle")} confirmLabel={t("saveFile.restoreConfirm")} onCancel={() => setRestoring(null)} onConfirm={confirmRestore}>
+      <p>{t("saveFile.restoreCopy")}{recoveredAt && !Number.isNaN(recoveredAt.getTime()) ? t("saveFile.from", { date: recoveredAt.toLocaleString(currentIntlTag()) }) : ""}: {describe(shown.summary)}.</p>
+      <p>{t("saveFile.current")} {describe(summarizeSave(collectSaveKeys(localStorage, getGame())))}.</p>
+      <p>{t("saveFile.restoreBody")}</p>
     </ConfirmDialog>}
   </div>;
 }
