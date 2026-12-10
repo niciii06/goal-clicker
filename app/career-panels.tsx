@@ -2,7 +2,8 @@
 
 import { goalLabel } from './match-goals';
 import { archiveEventLabel } from './archive-events';
-import { chronicleTitleLabel } from './chronicle-title';
+import { chronicleTitleLabel, trophyNameLabel } from './chronicle-title';
+import { chronicleRecordScoreLabel } from './chronicle-record-score';
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { getStarXIPlayer, getStarXIPositions, getUnavailableStarXIPlayerIds, STAR_POSITIONS, STAR_XI_PLAYERS, TOURNAMENTS, TRANSFER_UNHAPPY_PENALTY, transferUnhappyMatches } from './feature-data';
@@ -240,14 +241,14 @@ export function ClubChroniclePanel({ features }: { features: GameFeatures }) {
     <section className="career-section" aria-label={t("career.clubRecords")}><div className="career-heading"><div><p className="eyebrow">{t("career.recordHall")}</p><h4>{t("career.clubBests")}</h4></div></div>
       <div className="career-award-grid chronicle-records">
         <RecordCard label={t("career.biggestWin")} record={records.biggestWin} value={(r) => r.score} empty={t("career.firstWinMark")} />
-        <RecordCard label={t("career.mostGoalsMatch")} record={records.mostGoals} value={(r) => `${r.value} ${r.value === 1 ? t('career.goalWord') : t('career.goalsWord')} (${r.score})`} empty={t("career.firstGoalMark")} />
+        <RecordCard label={t("career.mostGoalsMatch")} record={records.mostGoals} value={(r) => `${r.value} ${r.value === 1 ? t('career.goalWord') : t('career.goalsWord')} (${chronicleRecordScoreLabel(r.score)})`} empty={t("career.firstGoalMark")} />
         <RecordCard label={t("career.attendanceRecord")} record={records.recordCrowd} value={(r) => t("career.spectators", { count: r.value })} empty={t("career.homeLeagueOnly")} />
         <article className="career-award"><span>{t("career.streaks")}</span><strong>{t("career.unbeatenRun", { count: records.unbeaten.best })}</strong><small>{t("career.streakDetail", { unbeaten: records.unbeaten.current, bestWins: records.winning.best, currentWins: records.winning.current })}{records.unbeaten.bestAt ? t("career.recordSince", { date: dateLabel(records.unbeaten.bestAt) }) : ''}</small></article>
       </div>
     </section>
     <section className="career-section" aria-label={t("career.titles")}><div className="career-heading"><div><p className="eyebrow">{t("career.titlesDated")}</p><h4>{t("career.everyTrophy")}</h4></div><span className="feature-stat">{titles.length + undatedTitles.reduce((n, t) => n + t.count, 0)} {t("career.titlesCaps")}</span></div>
       {titles.length ? <ol className="chronicle-titles">{[...titles].reverse().map((t) => <li key={t.id}><span aria-hidden="true">{t.kind === 'hall-of-fame' ? '🏛️' : t.kind === 'league' ? '🏆' : '🥇'}</span><strong>{chronicleTitleLabel(t)}</strong><small>{dateLabel(t.at)} · {runLabel(t.prestige)}</small></li>)}</ol> : <p className="career-empty">{t("career.firstTitle")}</p>}
-      {undatedTitles.length > 0 && <p className="career-note">{t("career.undatedWins")} {undatedTitles.map((t) => `${t.count}× ${t.label}`).join(', ')}.</p>}
+      {undatedTitles.length > 0 && <p className="career-note">{t("career.undatedWins")} {undatedTitles.map((t) => `${t.count}× ${trophyNameLabel(t.label)}`).join(', ')}.</p>}
     </section>
     <section className="career-section" aria-label={t("career.seasonArchive")}><div className="career-heading"><div><p className="eyebrow">{t("career.seasonArchiveCaps")}</p><h4>{t("career.everySeason")}</h4></div><span className="feature-stat">{seasons.length} {t("career.seasonsCaps")}</span></div>
       {archive.length ? <div className="chronicle-table-wrap"><table className="chronicle-table season-archive-table"><thead><tr><th scope="col">{t("career.season")}</th><th scope="col">{t("career.league")}</th><th scope="col">{t("career.place")}</th><th scope="col">{t("career.pointsShort")}</th><th scope="col">{t("career.winsDrawsLosses")}</th><th scope="col">{t("career.goals")}</th><th scope="col">{t("career.topScorer")}</th><th scope="col">{t("career.bestPlayer")}</th><th scope="col">{t("career.outcome")}</th></tr></thead>
