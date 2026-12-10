@@ -113,8 +113,13 @@ export { REPLACE_PENDING_KEY };
 /** Every local key a replacement can change: the game and its companions, the recovery copies, the account meta and the revision. */
 const REPLACED_KEYS = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, SAVE_REVISION_KEY];
 export type StoredValues = Record<string, string | null>;
-/** The recovery record: the exact previous values, committed and read back before anything is changed. */
-type ReplaceRecord = { v: 1; userId: string; at: number; previous: StoredValues; sum: string };
+/**
+ * The recovery record: the exact previous values, committed and read back before anything is changed.
+ * `owner` is who the previous save belonged to (the account in its meta), null for a save without an account (a
+ * guest's); `by` is the account that started the replacement. Only `owner`, or for a guest's save `by`, may ever
+ * export, restore or discard it: see replacementCustody.
+ */
+type ReplaceRecord = { v: 2; owner: string | null; by: string; at: number; previous: StoredValues; sum: string };
 
 /**
  * `restored` is true only when every key was read back with exactly its previous value (or still absent). When it is
@@ -127,23 +132,32 @@ export class CloudApplyError extends Error {
   }
 }
 
-let replacementUnresolved = false;
 /** The record text as committed, for the case that the storage cannot be read afterwards. */
 let lastRecordText: string | null = null;
 
-const recordSum = (previous: StoredValues) => hashText(JSON.stringify(REPLACED_KEYS.map((key) => [key, previous[key] ?? null])));
+const recordSum = (previous: StoredValues, owner: string | null, by: string) => hashText(JSON.stringify([owner, by, ...REPLACED_KEYS.map((key) => [key, previous[key] ?? null])]));
+
+/** The account named in a stored meta text, or null (no meta: a save without an account). */
+function ownerOfMeta(metaText: string | null) {
+  try {
+    const owner = (JSON.parse(metaText ?? "null") as { userId?: unknown } | null)?.userId;
+    return typeof owner === "string" ? owner : null;
+  } catch {
+    return null;
+  }
+}
 
 function parseRecord(text: string | null): ReplaceRecord | null {
   try {
-    const raw = JSON.parse(text ?? "null") as { v?: unknown; userId?: unknown; at?: unknown; previous?: unknown; sum?: unknown } | null;
-    if (!raw || raw.v !== 1 || typeof raw.userId !== "string" || !raw.previous || typeof raw.previous !== "object") return null;
+    const raw = JSON.parse(text ?? "null") as { v?: unknown; owner?: unknown; by?: unknown; at?: unknown; previous?: unknown; sum?: unknown } | null;
+    if (!raw || raw.v !== 2 || (raw.owner !== null && typeof raw.owner !== "string") || typeof raw.by !== "string" || !raw.previous || typeof raw.previous !== "object") return null;
     const previous: StoredValues = {};
     for (const key of REPLACED_KEYS) {
       const value = (raw.previous as Record<string, unknown>)[key];
       if (value !== null && typeof value !== "string") return null;
       previous[key] = value;
     }
-    return raw.sum === recordSum(previous) ? { v: 1, userId: raw.userId, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
+    return raw.sum === recordSum(previous, raw.owner, raw.by) ? { v: 2, owner: raw.owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
   } catch {
     return null;
   }
@@ -163,14 +177,27 @@ function readRecord() {
  * read counts as unsettled, an unknown state is never treated as safe.
  */
 export function cloudReplacementUnresolved() {
-  return replacementUnresolved || replacementMarkerState() !== "none";
+  return replacementMarkerState() !== "none";
+}
+
+/**
+ * Who may deal with an unsettled replacement. `userId` is the verified account of the current session, or null for a
+ * guest or nobody. Only the record's owner (for a guest's save: the account that started the replacement) is the
+ * custodian. A record that cannot be read or validated has no known custodian: it is "other" for everyone.
+ */
+export type ReplacementCustody = "none" | "custodian" | "other";
+export function replacementCustody(userId: string | null): ReplacementCustody {
+  if (!cloudReplacementUnresolved()) return "none";
+  const record = readRecord();
+  return record && userId !== null && userId === (record.owner ?? record.by) ? "custodian" : "other";
 }
 
 /**
  * The previous save from the validated recovery record, as it was before the replacement (also after a reload), or
- * null. Never built from what is in the storage now: that may be a half replaced state.
+ * null: also for anyone but the custodian. Never built from what is in the storage now: that may be a half replaced state.
  */
-export function unresolvedPreviousSave(): CloudSaveKeys | null {
+export function unresolvedPreviousSave(userId: string | null): CloudSaveKeys | null {
+  if (replacementCustody(userId) !== "custodian") return null;
   const record = readRecord();
   if (!record) return null;
   const keys: CloudSaveKeys = {};
@@ -198,20 +225,19 @@ function removeMarker() {
   }
 }
 
-/** Puts the previous save back from the recovery record, verified, and only then removes the record. */
-export function recoverReplacement() {
-  const record = readRecord();
+/** Puts the previous save back from the recovery record, verified, and only then removes the record. Custodian only. */
+export function recoverReplacement(userId: string | null) {
+  const record = replacementCustody(userId) === "custodian" ? readRecord() : null;
   if (!record || !restorePrevious(record.previous) || !removeMarker()) return false;
-  replacementUnresolved = false;
   lastRecordText = null;
   return true;
 }
 
-/** The player's explicit decision to give up the recovery record; nothing else ever removes an unsettled one. */
-export function discardReplacementRecord() {
-  removeMarker();
-  replacementUnresolved = false;
+/** The custodian's explicit decision to give up the recovery record; nothing else ever removes an unsettled one. */
+export function discardReplacementRecord(userId: string | null) {
+  if (replacementCustody(userId) !== "custodian" || !removeMarker()) return false;
   lastRecordText = null;
+  return true;
 }
 
 /**
@@ -232,7 +258,8 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   let recordText: string;
   try {
     for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
-    recordText = JSON.stringify({ v: 1, userId, at: Date.now(), previous, sum: recordSum(previous) } satisfies ReplaceRecord);
+    const owner = ownerOfMeta(previous[CLOUD_META_KEY] ?? null);
+    recordText = JSON.stringify({ v: 2, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, owner, userId) } satisfies ReplaceRecord);
     localStorage.setItem(REPLACE_PENDING_KEY, recordText);
     if (localStorage.getItem(REPLACE_PENDING_KEY) !== recordText) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
   } catch (error) {
@@ -257,7 +284,6 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
       throw new CloudApplyError("Der Austausch ging nicht durch; der bisherige Spielstand ist verifiziert zurück.", true, { cause: error });
     }
     // Not verifiable: the record stays (also after a reload); nothing saves, loads or uploads until it is dealt with.
-    replacementUnresolved = true;
     suspendLocalPersistence();
     throw new CloudApplyError("Der bisherige Spielstand konnte nicht verifiziert zurückgeschrieben werden.", false, { cause: error });
   }
@@ -265,6 +291,8 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
 
 /** Forgets the account's save on this device, after signing out or deleting the profile. */
 export function clearLocalAccountData() {
+  // While a replacement is unsettled, the keys in this browser belong to its recovery: nobody clears them, whoever signs out.
+  if (cloudReplacementUnresolved()) return;
   for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
   // The recovery record of an unsettled replacement is deliberately not part of this: only recoverReplacement or
   // discardReplacementRecord (the player's decision) ever removes it.

@@ -144,6 +144,41 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   await page.getByRole('button', { name: 'Abmelden' }).click();
   await page.getByRole('button', { name: 'Mit Google anmelden' }).waitFor();
   assert.ok(await page.evaluate((key) => localStorage.getItem(key), MARKER_KEY), 'the recovery record survived the sign out');
+  const protectedKeys = ['goalClickerCloudReplacePendingV1', SAVE_KEY, 'goalClickerCloudMetaV1', 'goalClickerSaveRevisionV1', 'goalClickerLayoutV3'];
+  const protectedNow = async () => page.evaluate((keys) => Object.fromEntries(keys.map((key) => [key, localStorage.getItem(key)])), protectedKeys);
+  const protectedBefore = await protectedNow();
+  const neutral = async (who: string) => {
+    await page.getByRole('heading', { name: 'Gerät vorübergehend gesperrt' }).waitFor();
+    for (const name of ['Spielstand als Datei sichern', 'Bisherigen Spielstand wiederherstellen', 'Kopie verwerfen']) assert.equal(await page.getByRole('button', { name }).count(), 0, `${who}: no "${name}"`);
+    assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, `${who}: no game`);
+    const text = await page.locator('body').innerText();
+    assert.equal(/Spielstand gesichert halten|Recover|Tore|1000|9000/.test(text), false, `${who}: the screen says nothing about the save or its owner`);
+    await page.waitForTimeout(1500);
+    assert.deepEqual(await protectedNow(), protectedBefore, `${who}: the protected record and keys are untouched`);
+    assert.deepEqual(requests, [], `${who}: no PUT`);
+  };
+
+  // Another account (synthetic) signs up in the same browser: neutral screen, nothing offered, nothing touched.
+  await page.getByRole('tab', { name: 'Konto erstellen' }).click();
+  await page.getByLabel('Benutzername').fill('Stranger');
+  await page.getByText('Dieser Benutzername ist frei.').waitFor();
+  await page.getByLabel('Anzeigename').fill('Stranger');
+  await page.getByLabel(/^Passwort \(mindestens/).fill('Passwort-67890');
+  await page.getByLabel('Passwort wiederholen', { exact: true }).fill('Passwort-67890');
+  await page.getByRole('button', { name: 'Konto erstellen', exact: true }).click();
+  await neutral('other account');
+  await page.getByRole('button', { name: 'Abmelden' }).click();
+  await page.getByRole('button', { name: 'Mit Google anmelden' }).waitFor();
+  assert.deepEqual(await protectedNow(), protectedBefore, 'signing the other account out clears nothing');
+
+  // A guest start meets the same neutral screen and writes nothing.
+  await page.getByRole('button', { name: 'Als Gast fortfahren' }).click();
+  await neutral('guest');
+  await page.getByRole('button', { name: 'Zur Anmeldung' }).click();
+  await page.getByRole('button', { name: 'Mit Google anmelden' }).waitFor();
+  assert.deepEqual(await protectedNow(), protectedBefore, 'the guest attempt clears nothing');
+
+  // The original owner signs in again: the same recovery screen as before.
   await page.getByLabel('Benutzername').fill('Recover');
   await page.getByLabel('Passwort', { exact: true }).fill('Passwort-12345');
   await page.getByRole('button', { name: 'Anmelden', exact: true }).click();

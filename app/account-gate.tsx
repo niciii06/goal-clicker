@@ -8,7 +8,7 @@ import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, discardReplacementRecord, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, discardReplacementRecord, replacementCustody, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, STORAGE_FULL_MESSAGE, unresolvedPreviousSave, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
@@ -71,7 +71,7 @@ type Phase =
   // The browser storage could not take the account's save; nothing was replaced.
   | { name: "storage-full"; user: SessionUser; profile: PublicProfile }
   // Replacing the save failed and the previous save could not be verified: nothing starts, saves or uploads.
-  | { name: "replace-unresolved" }
+  | { name: "replace-unresolved"; userId: string | null }
   // A guest's save meets an account that already has a different save: the player chooses.
   | { name: "choose-save"; user: SessionUser; profile: PublicProfile; cloud: CloudSaveState; local: SaveSummary | null; account: SaveSummary | null }
   | { name: "ready"; user: SessionUser; profile: PublicProfile };
@@ -116,6 +116,11 @@ export function AccountGate({ children }: { children: ReactNode }) {
   return <RequiredAccount>{children}</RequiredAccount>;
 }
 
+/** The guest game, or, while a replacement is unsettled in this browser, the neutral screen: a guest never starts on that storage. */
+function guestPhase(): Phase {
+  return cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: null } : { name: "guest" };
+}
+
 function RequiredAccount({ children }: { children: ReactNode }) {
   // The sign in screens follow the chosen language; the game below re-renders with it as well.
   useLocale();
@@ -124,7 +129,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   const startGame = useCallback((user: SessionUser, profile: PublicProfile) => {
     // An unverified replacement is never started on top of: no autoload, no save, no upload.
-    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved" }); return; }
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: user.id }); return; }
     localStorage.setItem(PLAYER_NAME_KEY, profile.displayName);
     syncRef.current?.stop();
     const sync = new CloudSync(user.id, {
@@ -150,7 +155,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   }, []);
 
   const syncAndStart = useCallback(async (user: SessionUser, profile: PublicProfile) => {
-    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved" }); return; }
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: user.id }); return; }
     setPhase({ name: "checking" });
     let cloud: CloudSaveState;
     try {
@@ -178,7 +183,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     } catch {
       // applyCloudSave put the previous game back and verified it, or left the state marked unresolved; either way
       // nothing starts that could upload it over the cloud save.
-      setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved" } : { name: "storage-full", user, profile });
+      setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: user.id } : { name: "storage-full", user, profile });
       return;
     }
     startGame(user, profile);
@@ -187,7 +192,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   const enter = useCallback(async () => {
     setPhase({ name: "checking" });
     if (browserAuthMode() !== "neon") {
-      setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? { name: "guest" } : { name: "signed-out", message: LOGIN_MESSAGES["nicht-konfiguriert"] });
+      setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? guestPhase() : { name: "signed-out", message: LOGIN_MESSAGES["nicht-konfiguriert"] });
       return;
     }
     let body: AccountSession & { error?: string; errorCode?: string };
@@ -196,7 +201,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       const response = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", cache: "no-store" });
       body = await readJson<AccountSession>(response);
       if (response.status === 401) {
-        setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? { name: "guest" } : { name: "signed-out" });
+        setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? guestPhase() : { name: "signed-out" });
         return;
       }
       if (response.status === 410) { setPhase({ name: "deletion", message: body.error ?? "Dein Konto wird gerade gelöscht." }); return; }
@@ -303,6 +308,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   // A guest's save stays in this browser. A save another account left behind is not the guest's, so it goes first.
   const playAsGuest = useCallback(() => {
+    // A guest never starts on storage that holds an unsettled replacement: it would load, or later overwrite, what belongs to its recovery.
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: null }); return; }
     if (readCloudMetaOwner()) clearLocalAccountData();
     localStorage.setItem(GUEST_MODE_KEY, "1");
     setPhase({ name: "guest" });
@@ -374,8 +381,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
           <button type="button" className="mode-secondary" onClick={() => exportCurrentSave(undefined)}>{t("gate.exportSave")}</button>
         </div>
       </>}
-      {phase.name === "replace-unresolved" && <ReplaceUnresolved onSignOut={() => void signOut()} />}
-      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved" } : { name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
+      {phase.name === "replace-unresolved" && <ReplaceUnresolved userId={phase.userId} onSignOut={() => void signOut()} />}
+      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: phase.user.id } : { name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
       {phase.name === "unreachable" && <>
         <h2>{t("gate.noConnection")}</h2>
         <p>{localizeText(phase.message)} {t("gate.checkInternet")}{phase.offlineProfile ? ` ${t("gate.offlineHint")}` : ""}</p>
@@ -584,19 +591,32 @@ function ProfileSetup({ user, onCreated, onSignOut }: { user: SessionUser; onCre
 }
 
 /**
- * A replacement of the local save was not settled. The recovery record (the exact previous save, committed before
- * anything was changed) is the only thing offered as the old save; what is in the storage now is never offered as such.
+ * A replacement of the local save was not settled. Only its custodian (the account the previous save belonged to)
+ * sees the recovery choices; everyone else, a guest included, gets a neutral screen that says nothing about whose
+ * save or what it holds. The old save is only ever offered from the validated recovery record, never from what is
+ * in the storage now.
  */
-function ReplaceUnresolved({ onSignOut }: { onSignOut: () => void }) {
-  const previous = unresolvedPreviousSave();
+function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSignOut: () => void }) {
+  if (replacementCustody(userId) !== "custodian") {
+    return <>
+      <h2>{t("gate.replaceBlocked")}</h2>
+      <p role="alert">{t("gate.replaceBlockedText")}</p>
+      <div className="account-actions">
+        {userId !== null
+          ? <button type="button" className="mode-primary" onClick={onSignOut}>{t("gate.signOut")}</button>
+          : <button type="button" className="mode-primary" onClick={() => { try { localStorage.removeItem(GUEST_MODE_KEY); } catch { /* the guest flag only */ } window.location.reload(); }}>{t("gate.replaceBlockedLogin")}</button>}
+      </div>
+    </>;
+  }
+  const previous = unresolvedPreviousSave(userId);
   return <>
     <h2>{t("gate.replaceUnresolved")}</h2>
     <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {previous ? t("gate.replaceUnresolvedText") : t("gate.replaceNoCopy")}</p>
     <div className="account-actions">
       {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
-      {previous && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement()) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
+      {previous && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement(userId)) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
       <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>
-      <button type="button" className="mode-secondary" onClick={() => { if (window.confirm(t("gate.replaceDiscardConfirm"))) { discardReplacementRecord(); window.location.reload(); } }}>{t("gate.replaceDiscard")}</button>
+      <button type="button" className="mode-secondary" onClick={() => { if (window.confirm(t("gate.replaceDiscardConfirm")) && discardReplacementRecord(userId)) window.location.reload(); }}>{t("gate.replaceDiscard")}</button>
     </div>
   </>;
 }

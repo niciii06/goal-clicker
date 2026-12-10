@@ -30,7 +30,7 @@ Object.assign(globalThis, {
   fetch: async () => { fetchCalls++; return new Response('{}', { status: 500 }); },
 });
 const sync = await import('../app/cloud-sync.ts');
-const { applyCloudSave, CloudApplyError, CloudSync, cloudReplacementUnresolved, unresolvedPreviousSave, recoverReplacement, discardReplacementRecord, REPLACE_PENDING_KEY, CLOUD_META_KEY, clearLocalAccountData, holdsOtherAccountSave, FLUSH_SAVE_EVENT } = sync;
+const { applyCloudSave, CloudApplyError, CloudSync, cloudReplacementUnresolved, replacementCustody, unresolvedPreviousSave, recoverReplacement, discardReplacementRecord, REPLACE_PENDING_KEY, CLOUD_META_KEY, clearLocalAccountData, holdsOtherAccountSave, FLUSH_SAVE_EVENT } = sync;
 const C = await import('../app/game/constants.ts');
 const { SAVE_REVISION_KEY, readSaveRevision } = await import('../app/game/save-revision.ts');
 const { localPersistenceSuspended, resumeLocalPersistence } = await import('../app/game/persistence.ts');
@@ -44,7 +44,8 @@ const cloudV4 = () => ({ version: 4, updatedAt: null, active: true, activeVersio
 const isRestored = (value: boolean) => (error: unknown) => error instanceof CloudApplyError && error.restored === value;
 
 function seed() {
-  discardReplacementRecord(); clearLocalAccountData();
+  for (const id of ['acct-a', 'acct-b', 'acct-guest-source']) discardReplacementRecord(id);
+  store.delete(REPLACE_PENDING_KEY);
   store.clear(); writes.length = 0; removals.length = 0; failWrite = null; onRead = null; unreadable = null; truncateKey = null; writeCount = 0; fetchCalls = 0; resumeLocalPersistence();
   store.set(C.STORAGE_KEY, game(1000));
   store.set(C.BACKUP_STORAGE_KEY, game(900));          // a valid backup of the same account
@@ -106,7 +107,7 @@ test('an unverifiable rollback fails closed and keeps the exact old save recover
   assert.equal(localPersistenceSuspended(), true, 'no autosave');
   // What is stored now is a half replaced state: it is never what the screen offers as the old save.
   assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 9000);
-  const oldSave = unresolvedPreviousSave();
+  const oldSave = unresolvedPreviousSave('acct-a');
   assert.deepEqual(oldSave, { [C.STORAGE_KEY]: game(1000), [C.LAYOUT_STORAGE_KEY]: 'layout-local', [C.TUTORIAL_STORAGE_KEY]: 'tutorial-local' });
   // No upload, no sync start, no second replacement.
   const cloudSync = new CloudSync('acct-a', { onNewerSave: () => assert.fail('no cloud save may be applied') });
@@ -118,18 +119,20 @@ test('an unverifiable rollback fails closed and keeps the exact old save recover
   // A reload: the module starts fresh, only the storage is left. Same answers.
   const reloaded = await (import(`../app/cloud-sync.ts?${'reload1'}`) as Promise<typeof sync>);
   assert.equal(reloaded.cloudReplacementUnresolved(), true, 'no autoload after a reload');
-  assert.deepEqual(reloaded.unresolvedPreviousSave(), oldSave, 'the same exact old save after a reload');
+  assert.deepEqual(reloaded.unresolvedPreviousSave('acct-a'), oldSave, 'the same exact old save after a reload');
   const afterReload = new reloaded.CloudSync('acct-a', { onNewerSave: () => {} });
   afterReload.start(); assert.equal(await afterReload.upload(), false); assert.equal(fetchCalls, 0);
-  // The ordinary sign out path forgets the account data but not the record.
+  // The ordinary sign out path neither forgets the record nor the keys that belong to its recovery.
+  const beforeSignOut = new Map(store);
   clearLocalAccountData();
+  identical(beforeSignOut);
   assert.equal(store.has(REPLACE_PENDING_KEY), true, 'sign out never destroys the recovery record');
-  assert.deepEqual(reloaded.unresolvedPreviousSave(), oldSave);
+  assert.deepEqual(reloaded.unresolvedPreviousSave('acct-a'), oldSave);
   // While the storage still fails the restore reports failure and keeps the record; once it works, everything is back.
-  assert.equal(reloaded.recoverReplacement(), false);
+  assert.equal(reloaded.recoverReplacement('acct-a'), false);
   assert.equal(store.has(REPLACE_PENDING_KEY), true);
   failWrite = null;
-  assert.equal(reloaded.recoverReplacement(), true);
+  assert.equal(reloaded.recoverReplacement('acct-a'), true);
   identical(before);
   assert.equal(reloaded.cloudReplacementUnresolved(), false);
 });
@@ -247,16 +250,97 @@ test('an upload that was prepared before a replacement began is not sent', async
   assert.equal(fetchCalls, 0, 'no PUT');
 });
 
-test('a damaged recovery record is never turned into an export of partial data; discarding is the player\'s own act', () => {
+test('a damaged recovery record has no custodian: nothing is offered, restored or discarded, by anyone', () => {
   seed();
-  store.set(REPLACE_PENDING_KEY, '{"v":1,"userId":"acct-a","previous":{"broken":true}}');
+  store.set(REPLACE_PENDING_KEY, '{"v":2,"owner":"acct-a","by":"acct-a","previous":{"broken":true}}');
+  const before = new Map(store);
   assert.equal(cloudReplacementUnresolved(), true);
-  assert.equal(unresolvedPreviousSave(), null, 'nothing is offered as the old save');
-  assert.equal(recoverReplacement(), false);
-  assert.equal(store.has(REPLACE_PENDING_KEY), true, 'recovering does not delete it either');
-  clearLocalAccountData();
-  assert.equal(store.has(REPLACE_PENDING_KEY), true);
-  discardReplacementRecord();
+  for (const id of ['acct-a', 'acct-b', null]) {
+    assert.equal(replacementCustody(id), 'other');
+    assert.equal(unresolvedPreviousSave(id), null, 'nothing is offered as the old save');
+    assert.equal(recoverReplacement(id), false);
+    assert.equal(discardReplacementRecord(id), false);
+  }
+  identical(before);
+});
+
+/** An unsettled replacement over a save that belonged to `owner` (null: no meta, a guest's save), started by `by`. */
+function unsettled(owner: string | null, by: string) {
+  const before = seed();
+  if (owner === null) { store.delete(CLOUD_META_KEY); before.delete(CLOUD_META_KEY); }
+  else { const meta = JSON.stringify({ userId: owner, version: 3, hash: 'old-hash', played: true }); store.set(CLOUD_META_KEY, meta); before.set(CLOUD_META_KEY, meta); }
+  failWrite = (_key, count) => count > 3;
+  assert.throws(() => applyCloudSave(by, cloudV4()), isRestored(false));
+  failWrite = null;
+  return before;
+}
+test('ownership: another account and a guest can neither get, restore, discard nor clear the record of an account save', async () => {
+  const before = unsettled('acct-a', 'acct-a');
+  const recordText = store.get(REPLACE_PENDING_KEY)!;
+  const stateNow = new Map(store);
+  assert.equal(replacementCustody('acct-a'), 'custodian');
+  for (const other of ['acct-b', 'acct-guest-source', null]) {
+    assert.equal(replacementCustody(other), 'other', `${other}`);
+    assert.equal(unresolvedPreviousSave(other), null, 'cannot get it');
+    assert.equal(recoverReplacement(other), false, 'cannot restore it');
+    assert.equal(discardReplacementRecord(other), false, 'cannot delete it');
+    assert.throws(() => applyCloudSave(other ?? 'guest', cloudV4()), isRestored(false), 'cannot overwrite it by replacing again');
+  }
+  clearLocalAccountData();                                // a sign out or a guest start by anybody
+  identical(stateNow);
+  assert.equal(store.get(REPLACE_PENDING_KEY), recordText, 'the record is untouched');
+  // A guest start would write; the autosave of any document is blocked while the record exists.
+  const doc = await documentModule('guest-start');
+  doc.markLocalSaveLoaded();
+  const guestGame = doc.initialGame(); guestGame.goals = guestGame.totalGoals = 5;
+  assert.equal(doc.persistLocalGame(guestGame), 'suspended');
+  identical(stateNow);
+  // The upload of any account is blocked too.
+  const other = new CloudSync('acct-b', { onNewerSave: () => {} });
+  other.start(); assert.equal(await other.upload(), false); assert.equal(fetchCalls, 0);
+  // The owner, after all that, recovers everything exactly.
+  assert.deepEqual(unresolvedPreviousSave('acct-a'), { [C.STORAGE_KEY]: game(1000), [C.LAYOUT_STORAGE_KEY]: 'layout-local', [C.TUTORIAL_STORAGE_KEY]: 'tutorial-local' });
+  assert.equal(recoverReplacement('acct-a'), true);
+  identical(before);
+  assert.equal(replacementCustody('acct-a'), 'none');
+});
+
+test('ownership: the record of a guest\'s save belongs to the account that moved it in, not to other accounts and not to a guest', () => {
+  const before = unsettled(null, 'acct-guest-source');
+  assert.equal(JSON.parse(store.get(REPLACE_PENDING_KEY)!).owner, null, 'the record says: a save without an account');
+  for (const other of ['acct-a', 'acct-b', null]) {
+    assert.equal(replacementCustody(other), 'other', `${other}`);
+    assert.equal(unresolvedPreviousSave(other), null);
+    assert.equal(recoverReplacement(other), false);
+    assert.equal(discardReplacementRecord(other), false);
+  }
+  assert.equal(replacementCustody('acct-guest-source'), 'custodian');
+  assert.equal(recoverReplacement('acct-guest-source'), true);
+  identical(before);
+});
+
+test('ownership: the custodian is the owner of the previous save, not whoever started the replacement', () => {
+  unsettled('acct-a', 'acct-b');
+  assert.equal(replacementCustody('acct-b'), 'other');
+  assert.equal(recoverReplacement('acct-b'), false);
+  assert.equal(replacementCustody('acct-a'), 'custodian');
+  assert.equal(recoverReplacement('acct-a'), true);
+});
+
+test('ownership: a wrong identity changes nothing, even when the right one then discards on purpose', () => {
+  unsettled('acct-a', 'acct-a');
+  const now = new Map(store);
+  assert.equal(discardReplacementRecord('acct-b'), false);
+  identical(now);
+  assert.equal(discardReplacementRecord('acct-a'), true);
   assert.equal(store.has(REPLACE_PENDING_KEY), false);
   assert.equal(cloudReplacementUnresolved(), false);
+});
+
+test('ownership: an unreadable marker has no custodian for anybody', () => {
+  seed();
+  unreadable = REPLACE_PENDING_KEY;
+  for (const id of ['acct-a', null]) assert.equal(replacementCustody(id), 'other');
+  assert.equal(discardReplacementRecord('acct-a'), false);
+  unreadable = null;
 });
