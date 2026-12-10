@@ -3,6 +3,7 @@
 // (Champ Simu fielded with four career points), the match is started with the real `cup-start` and played with the real `cup-tick` / `cup-resume` while the
 // clock (Date.now) and the random numbers (Math.random) are controlled. Nothing after the final whistle is written by the test: the points, appearances and OVR
 // come from recordMultiplayerSeasonMatch / recordCareerMatch. Host and guest read the same room, before and after a cache reset (the "reload").
+// The browser version with two real contexts is tests/browser/special-card-growth-coop.test.ts (fixture: tests/helpers/special-growth-world.ts).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getTableColumns } from 'drizzle-orm';
