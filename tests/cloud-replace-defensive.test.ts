@@ -531,3 +531,70 @@ test('finalization, exchange: a different transaction\'s record that appears at 
   assert.equal(JSON.parse(store.get(C.STORAGE_KEY)!).totalGoals, 7, 'the other transaction\'s state is not overwritten by our rollback');
   assert.equal(localPersistenceSuspended(), true);
 });
+
+// Cleanup before the first write: only what is provably this call's own record may be removed.
+const FOREIGN = JSON.stringify({ v: 3, other: 'transaction' });
+const markRemovals = () => removals.filter((k) => k === MARK).length;
+
+test('pre-write: a read failure before anything was written touches nothing, the marker key included', () => {
+  const before = seed();
+  unreadable = C.STORAGE_KEY;
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  unreadable = null;
+  assert.equal(writes.length, 0);
+  assert.equal(markRemovals(), 0, 'no removeItem on the marker: the write was never attempted');
+  identical(before);
+});
+
+test('pre-write: a marker that another tab installed since the check is preserved, nothing is written, play stays locked', () => {
+  seed();
+  onRead = (key) => { if (key === CLOUD_META_KEY && !store.has(MARK)) store.set(MARK, FOREIGN); };
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  onRead = null;
+  assert.equal(store.get(MARK), FOREIGN);
+  assert.equal(writes.length, 0);
+  assert.equal(markRemovals(), 0);
+  assert.equal(cloudReplacementUnresolved(), true);
+});
+
+test('pre-write: a marker that cannot be read at write time is unknown, not absent: nothing written, nothing removed', () => {
+  seed();
+  let markReads = 0;
+  onRead = (key) => { if (key === MARK && ++markReads === 2) throw new DOMException('Access denied', 'SecurityError'); };
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  onRead = null;
+  assert.equal(writes.length, 0);
+  assert.equal(markRemovals(), 0);
+});
+
+test('pre-write: the write fails while a different record appeared: that record is neither removed nor overwritten', () => {
+  seed();
+  failWrite = (key) => { if (key === MARK) { store.set(MARK, FOREIGN); return true; } return false; };
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  failWrite = null;
+  assert.equal(store.get(MARK), FOREIGN);
+  assert.equal(markRemovals(), 0);
+});
+
+test('pre-write: a readback that does not show our record proves no ownership: the marker is kept and play stays locked', () => {
+  seed();
+  readOverride = (key) => (key === MARK && writes.includes(MARK) ? FOREIGN : undefined);
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(false));
+  readOverride = null;
+  assert.equal(markRemovals(), 0, 'not removed without proof that it is ours');
+  assert.equal(store.has(MARK), true);
+  assert.equal(cloudReplacementUnresolved(), true);
+});
+
+test('pre-write: our own cut off or exact record is cleaned up (the only removals allowed); everything else stays', () => {
+  const before = seed();
+  failWrite = (key) => key === MARK;   // throws, nothing stored: absent, nothing to remove
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  failWrite = null;
+  assert.equal(markRemovals(), 0, 'absent marker: no removal at all');
+  truncateKey = MARK;                  // a cut off prefix of our own record
+  assert.throws(() => applyCloudSave('acct-a', cloudV4()), isRestored(true));
+  truncateKey = null;
+  assert.equal(markRemovals(), 1, 'exactly one removal: the verified prefix of our own record');
+  identical(before);
+});

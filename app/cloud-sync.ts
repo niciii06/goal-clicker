@@ -266,6 +266,26 @@ function ensureMarker(text: string) {
 }
 
 /**
+ * Cleanup of a record this call tried to install, and only of that. The marker may be removed only when it was read
+ * back right now and is (a) exactly this call's record text, or (b) a non-empty strict prefix of it (a write cut off by
+ * the browser; a different transaction's complete record can never be a strict prefix of ours, because a cut off JSON
+ * object is not a valid record). An absent marker needs nothing. A different, empty, unreadable or unknown marker is
+ * never touched. Returns true when no marker of ours remains (absent, or removed and read back as absent); false when
+ * a marker stays, which then keeps everything locked.
+ */
+function clearOwnPartialRecord(text: string) {
+  try {
+    const current = localStorage.getItem(REPLACE_PENDING_KEY);
+    if (current === null) return true;
+    if (current !== text && !(current.length > 0 && text.startsWith(current))) return false;
+    localStorage.removeItem(REPLACE_PENDING_KEY);
+    return localStorage.getItem(REPLACE_PENDING_KEY) === null;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The one way a replacement ends, for the successful exchange, the automatic rollback and the explicit recovery:
  * 1. At the boundary the marker must still be exactly this transaction's record and every affected key must read back
  *    as `expected`. Otherwise nothing is removed (a different record is never touched).
@@ -311,17 +331,26 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true);
   if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
   const previous: StoredValues = {};
-  let recordText = "";
+  let recordText: string;
+  // 1. Only reads: nothing in the storage is touched, so a failure here has nothing to clean up.
   try {
     for (const key of REPLACED_KEYS) previous[key] = localStorage.getItem(key);
     const { ownership, owner } = classifyOwner(previous[CLOUD_META_KEY] ?? null);
     recordText = JSON.stringify({ v: 3, ownership, owner, by: userId, at: Date.now(), previous, sum: recordSum(previous, ownership, owner, userId) } satisfies ReplaceRecord);
+  } catch (error) {
+    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, { cause: error });
+  }
+  // 2. Install the record only into a marker that is verifiably absent right now (another tab may have written one since
+  // the check above). A present or unreadable marker is somebody else's: it is left exactly as it is.
+  let absent = false;
+  try { absent = localStorage.getItem(REPLACE_PENDING_KEY) === null; } catch { /* unknown: not absent */ }
+  if (!absent) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
+  try {
     localStorage.setItem(REPLACE_PENDING_KEY, recordText);
     if (!markerIs(recordText)) throw new Error("Die Sicherungskopie ließ sich nicht prüfen.");
   } catch (error) {
-    // No safe recovery record: nothing was changed, and what was half written of the record goes again.
-    try { localStorage.removeItem(REPLACE_PENDING_KEY); } catch { /* the marker would block, which is the safe side */ }
-    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", true, { cause: error });
+    // Cleanup only of what is provably ours; otherwise the storage stays as it is (and, if a marker is there, locked).
+    throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", clearOwnPartialRecord(recordText), { cause: error });
   }
   try {
     for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
