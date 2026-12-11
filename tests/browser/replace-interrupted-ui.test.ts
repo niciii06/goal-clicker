@@ -82,7 +82,11 @@ const cloudRow = async () => (await admin`select version, save_json from cloud_s
 
 const EVIDENCE_KEY = 'goalClickerCloudReplaceEvidenceV1';
 const NEW_GOALS = 777;
-const putRequests: string[] = [];
+/** Every PUT to the cloud save with the phase it happened in: setup (before the fault), fault (from the replacement until the storage is back), after. Nothing is cleared. */
+type Phase = 'setup' | 'fault' | 'after';
+const putLog: { phase: Phase; at: number; url: string }[] = [];
+let phase: Phase = 'setup';
+const putsIn = (wanted: Phase) => putLog.filter((entry) => entry.phase === wanted);
 
 /** Armed per tab through window.name (survives a reload of the tab): after the marker was removed every Storage call throws until __storageUp(). */
 const OUTAGE_SCRIPT = `(() => {
@@ -92,7 +96,14 @@ const OUTAGE_SCRIPT = `(() => {
   let down = false;
   const fail = () => { throw new DOMException('Access denied', 'SecurityError'); };
   proto.getItem = function (key) { if (down) fail(); return get.call(this, key); };
-  proto.setItem = function (key, value) { if (down) fail(); return set.call(this, key, value); };
+  proto.setItem = function (key, value) {
+    if (down) fail();
+    // The exact transaction boundary: the whole storage as it is immediately before the first write of the recovery marker.
+    if (key === 'goalClickerCloudReplacePendingV1' && window.__baseline === undefined && get.call(this, key) === null) {
+      window.__baseline = Object.fromEntries(Object.keys(this).map((name) => [name, get.call(this, name)]));
+    }
+    return set.call(this, key, value);
+  };
   proto.removeItem = function (key) { if (down) fail(); const out = remove.call(this, key); if (key === 'goalClickerCloudReplacePendingV1') down = true; return out; };
   window.__storageUp = () => { down = false; };
   window.__storageIsDown = () => down;
@@ -133,7 +144,8 @@ const totalOf = (text: string | null | undefined) => (text ? (JSON.parse(text) a
 
 test('interrupted replacement through the UI: outage right after the marker went, recovery, reload: exact old save back, stale tab locked, no PUT', { skip }, async () => {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: 'de-CH', acceptDownloads: true });
-  context.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/api/save')) putRequests.push(request.url()); });
+  phase = 'setup'; putLog.length = 0;
+  context.on('request', (request) => { if (request.method() === 'PUT' && request.url().includes('/api/save')) putLog.push({ phase, at: Date.now(), url: request.url() }); });
   const a = await context.newPage();
   await a.addInitScript(OUTAGE_SCRIPT);
   await signUp(a, 'Outage');
@@ -151,7 +163,8 @@ test('interrupted replacement through the UI: outage right after the marker went
   // Another device stored a newer, different game in the cloud. Tab A will replace its local game with it at the next start.
   const newGame = await makeNewerCloudSave(userId);
   const cloudBefore = await cloudRow();
-  putRequests.length = 0;
+  const setupPuts = putsIn('setup').length;
+  phase = 'fault';
 
   // Arm the outage in tab A only, then start the normal replacement by reloading: sign in and sync run the real applyCloudSave.
   await a.evaluate(() => { window.name = '__outage_armed'; });
@@ -166,26 +179,39 @@ test('interrupted replacement through the UI: outage right after the marker went
   await b.evaluate(() => window.dispatchEvent(new Event('goalclicker:flush-save')));
   await b.waitForTimeout(2500);
   assert.deepEqual(await storageSnapshot(b), staleStorage, 'the stale tab writes nothing, not even on a flush');
-  assert.deepEqual(putRequests, [], 'no PUT from either tab');
+  assert.deepEqual(putsIn('fault'), [], 'no PUT from either tab while the fault is active');
   assert.equal(staleStorage[MARKER_KEY] != null || staleStorage[EVIDENCE_KEY] != null, true, 'the lock is in the shared storage');
+
+  // The exact old save, captured by the harness immediately before the first marker write: the byte for byte baseline.
+  const baseline = await a.evaluate(() => (window as unknown as { __baseline?: Record<string, string | null> }).__baseline);
+  assert.ok(baseline, 'the harness captured the storage immediately before the first marker write');
+  const exactOld = baseline[SAVE_KEY]!;
+  assert.ok(exactOld, 'the baseline holds the old game');
+  assert.ok(totalOf(exactOld)! >= 5 && totalOf(exactOld)! < NEW_GOALS, 'the baseline is the small old game, distinct from the new one');
+  assert.notEqual(exactOld, newGame);
 
   // Storage recovers (harness), and only then the tab reloads.
   await a.evaluate(() => { (window as unknown as { __storageUp: () => void }).__storageUp(); window.name = ''; });
   const afterOutage = await storageSnapshot(a);
-  assert.equal(afterOutage[MARKER_KEY] ?? null, null, 'the marker had been removed when the storage went down');
-  assert.ok(afterOutage[EVIDENCE_KEY], 'the evidence copy is the only proof left');
+  assert.ok(afterOutage[EVIDENCE_KEY], 'the evidence copy is there');
+  // The marker was removed when the storage went down. The stale tab may already have rebuilt it from the evidence: only then, and only as exactly the evidence.
+  assert.ok((afterOutage[MARKER_KEY] ?? null) === null || afterOutage[MARKER_KEY] === afterOutage[EVIDENCE_KEY], 'the marker is absent or exactly the evidence');
+  const record = JSON.parse(afterOutage[EVIDENCE_KEY]!) as { previous: Record<string, string | null> };
+  for (const [key, value] of Object.entries(record.previous)) assert.equal(value, baseline[key] ?? null, `the record holds the baseline value of ${key}`);
+  assert.equal(record.previous[SAVE_KEY], exactOld, 'the record holds the exact old game');
   assert.equal(totalOf(afterOutage[SAVE_KEY]), NEW_GOALS, 'the new synthetic save is what the storage holds now');
+  phase = 'after';
   await a.reload({ waitUntil: 'networkidle' });
   await a.getByRole('heading', { name: 'Spielstand gesichert halten' }).waitFor();
   assert.equal(await a.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'no game after the reload');
   assert.ok(await a.evaluate((key) => localStorage.getItem(key), MARKER_KEY), 'the marker is back');
-  assert.deepEqual(putRequests, [], 'still no PUT');
+  assert.deepEqual([...putsIn('fault'), ...putsIn('after')], [], 'no PUT during the fault, after the recovery or on the reload');
   assert.deepEqual(await cloudRow(), cloudBefore, 'the cloud save is untouched');
 
   // The exact old save is recoverable as a file, distinct from the new one.
   const [download] = await Promise.all([a.waitForEvent('download'), a.getByRole('button', { name: 'Spielstand als Datei sichern' }).click()]);
   const file = JSON.parse(await readFile((await download.path())!, 'utf8')) as { keys: Record<string, string> };
-  assert.equal(file.keys[SAVE_KEY], oldGame, 'exactly the old game');
+  assert.equal(file.keys[SAVE_KEY], exactOld, 'byte for byte the old game of the transaction boundary');
   assert.notEqual(file.keys[SAVE_KEY], newGame);
 
   // The restore brings the old save back and the lock goes (the stale tab then reloads on its own).
@@ -196,8 +222,9 @@ test('interrupted replacement through the UI: outage right after the marker went
   const restored = await storageSnapshot(a);
   assert.equal(restored[MARKER_KEY] ?? null, null);
   assert.equal(restored[EVIDENCE_KEY] ?? null, null);
-  assert.equal(totalOf(restored[SAVE_KEY]), totalOf(oldGame), 'the old game is back, not the new one');
-  assert.equal(putRequests.length, 0, 'the recovery uploaded nothing');
+  assert.equal(restored[SAVE_KEY], exactOld, 'the restore put back byte for byte the old game');
+  assert.deepEqual([...putsIn('fault'), ...putsIn('after')], [], 'the recovery uploaded nothing');
+  console.log(`PUT log: ${setupPuts} in setup, ${putsIn('fault').length} during the fault, ${putsIn('after').length} after the recovery`);
   await context.close();
 });
 
