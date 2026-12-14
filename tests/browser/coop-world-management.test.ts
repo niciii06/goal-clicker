@@ -210,4 +210,52 @@ for (const viewport of cases) {
     await host.context.close(); await guest.context.close();
   });
 }
+// Keyboard path: from Home the single "Welt verwalten" moves focus to the labelled world management region; ordinary Club navigation and a reload do not.
+for (const viewport of [cases[0], cases[2]]) {
+  test(`keyboard focus: "Welt verwalten" lands on the world management region, ${viewport.name}`, { skip }, async () => {
+    const hostName = `Host k${viewport.tag}`, guestName = `Gast k${viewport.tag}`;
+    const host = await device(viewport), guest = await device(viewport), outsider = await device(viewport);
+    await register(host.page, `Hostk${viewport.tag}`, hostName); await register(guest.page, `Gastk${viewport.tag}`, guestName); await register(outsider.page, `Extk${viewport.tag}`, `Extern k${viewport.tag}`);
+    await host.page.getByRole('button', { name: /Koop Multiplayer/ }).click();
+    await host.page.getByRole('button', { name: 'Welt erstellen' }).click(); await host.page.waitForTimeout(2500);
+    const [room] = await admin`select code from coop_rooms where host_name = ${hostName} limit 1`; const code = String(room.code);
+    await guest.page.getByRole('button', { name: /Koop Multiplayer/ }).click();
+    await guest.page.getByPlaceholder('ABC123').fill(code); await guest.page.getByPlaceholder('ABC123').press('Enter');
+    await guest.page.waitForFunction(() => !!document.querySelector('.coop-inline-room-bar'), null, { timeout: 15000 });
+    await guest.page.waitForTimeout(1500); await stable(code);
+    const beforeSnapshot = await sharedSnapshot(code); const beforeSeats = (await seats(code))[0];
+    const where = (page: Page) => page.evaluate(() => { const a = document.activeElement as HTMLElement | null; const panel = document.getElementById('coop-world'); return { id: a?.id ?? '', inPanel: !!(a && panel && panel.contains(a) && a !== panel), tag: a?.tagName ?? '', text: (a?.textContent ?? '').trim().slice(0, 30), path: location.pathname }; });
+    for (const [who, label] of [[host, 'host'], [guest, 'member']] as const) {
+      const page = who.page;
+      await openHome(page);
+      const control = page.getByRole('button', { name: 'Welt verwalten', exact: true });
+      assert.equal(await control.count(), 1, `${label}: exactly one "Welt verwalten" on Home`);
+      assert.equal(await page.locator('.coop-world-tools:visible').count(), 0, `${label}: the compact row stays, no full block on Home`);
+      await control.focus(); await page.keyboard.press('Enter'); await page.locator('#coop-world').waitFor(); await page.waitForTimeout(500);
+      let at = await where(page);
+      assert.equal(at.path, '/club'); assert.equal(at.id, 'coop-world', `${label}: focus is on the world management region (not on a trophy heading): ${JSON.stringify(at)}`);
+      assert.equal(await page.locator('#coop-world').getAttribute('aria-label'), 'Koop Welt verwalten', `${label}: the region is labelled`);
+      const box = await page.locator('#coop-world').boundingBox(); assert.ok(box && box.y >= 0 && box.y < viewport.height, `${label}: region is on screen`);
+      await page.keyboard.press('Tab'); at = await where(page);
+      assert.ok(at.inPanel, `${label}: the next Tab is the first control inside the region: ${JSON.stringify(at)}`);
+      assert.equal(at.text, 'Einladen', `${label}: the first control of the region is its invite button (document order)`);
+      // Back and Forward keep working and do not trap the focus.
+      await page.goBack(); await page.waitForTimeout(600); assert.ok(await page.locator('.coop-inline-room-bar.compact').isVisible(), `${label}: Back shows Home with the compact row`);
+      await page.goForward(); await page.locator('#coop-world').waitFor();
+      // Ordinary navigation into Club (the tab button) and a reload keep the usual heading focus, not the region.
+      await openHome(page); await page.getByRole('button', { name: 'Club & Mehr', exact: true }).first().click(); await page.locator('#coop-world').waitFor(); await page.waitForTimeout(500);
+      at = await where(page); assert.notEqual(at.id, 'coop-world', `${label}: ordinary Club navigation does not take the focus to the region`); assert.ok(/^H[234]$/.test(at.tag), `${label}: it lands on a heading as before: ${JSON.stringify(at)}`);
+      await page.reload({ waitUntil: 'networkidle' }); await page.locator('#coop-world').waitFor({ timeout: 20000 }); await page.waitForTimeout(1000);
+      at = await where(page); assert.notEqual(at.id, 'coop-world', `${label}: a reload does not steal the focus`);
+    }
+    // Not a member: no world management anywhere, ordinary Club navigation as before.
+    await outsider.page.getByRole('button', { name: 'Club & Mehr', exact: true }).first().click(); await outsider.page.waitForTimeout(600);
+    assert.equal(await outsider.page.locator('#coop-world').count(), 0); assert.equal(await outsider.page.getByRole('button', { name: 'Welt verwalten' }).count(), 0);
+    // Nothing changed in the world: same seats, same progress, same name.
+    const afterSeats = (await seats(code))[0]; await stable(code);
+    assert.deepEqual([afterSeats.room_name, afterSeats.guest_player_id, afterSeats.host_player_id], [beforeSeats.room_name, beforeSeats.guest_player_id, beforeSeats.host_player_id], 'seats and name unchanged');
+    assert.deepEqual(sameProgress(beforeSnapshot, await sharedSnapshot(code)), [], 'shared progress unchanged');
+    await host.context.close(); await guest.context.close(); await outsider.context.close();
+  });
+}
 test('no page errors while managing the co-op world', { skip }, () => { assert.deepEqual(problems, []); });
