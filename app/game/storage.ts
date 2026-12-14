@@ -1,7 +1,7 @@
 // Local save handling, normalisation of stored games and mini game cooldowns.
 import type { GameFeatures } from "../feature-data";
 import type { GameState, LayoutCardId, MiniGameCooldowns, MiniGameId } from "./types";
-import { ACHIEVEMENTS, BACKUP_STORAGE_KEY, BALANCE_VERSION, DEFAULT_LAYOUT_ORDER, LAYOUT_CARD_IDS, LEGACY_STORAGE_KEYS, MAX_SEASON_STARS, MINI_GAME_COOLDOWN_SECONDS, MINI_GAME_IDS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
+import { ACHIEVEMENTS, BACKUP_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, BALANCE_VERSION, DEFAULT_LAYOUT_ORDER, LAYOUT_CARD_IDS, LEGACY_STORAGE_KEYS, MAX_SEASON_STARS, MINI_GAME_COOLDOWN_SECONDS, MINI_GAME_IDS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
 import { compareStoredGameProgress, parseStoredGame, selectSafestStoredGame, shouldRejectRegressedSave } from "../save-safety";
 import type { StoredGameLike } from "../save-safety";
 import { getPassiveIncomePower, normalizeUpgrades } from "./economy";
@@ -100,7 +100,7 @@ export function claimLocalSave(now = Date.now()): "ok" | "stale" {
 
 /** Forgets every stored copy of the game, including backups and old save versions, so a reset stays a reset. */
 export function clearStoredGames() {
-  for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
+  for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
   resetLocalSaveCache();
   // Other tabs still hold the old game; the new revision keeps them from saving it back.
   try {
@@ -154,10 +154,13 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
     const nextRaw = JSON.stringify(toStore);
     const next = parseStoredGame(nextRaw);
     if (shouldRejectRegressedSave(current, next)) {
+      // Another tab may have started a cloud replacement since this call began: nothing durable is written then.
+      if (localPersistenceSuspended()) return "suspended";
       if (currentRaw) localStorage.setItem(BACKUP_STORAGE_KEY, currentRaw);
       setLocalSaveFailed(false);
       return "kept";
     }
+    if (localPersistenceSuspended()) return "suspended";
     // The backup (and the recovery copy behind it) only rotate once a minute: three 300 KB writes every few
     // seconds cost more than a backup that is a minute old.
     if (currentRaw && current && now - lastRotationAt >= BACKUP_ROTATION_INTERVAL_MS) {
@@ -170,6 +173,8 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
       }
     }
     lastWrite = null;
+    // The last look before the durable write (the rotation above may have taken a moment).
+    if (localPersistenceSuspended()) return "suspended";
     localStorage.setItem(STORAGE_KEY, nextRaw);
     knownRevision = bumpSaveRevision(localStorage);
     lastWrite = { raw: nextRaw, revision: knownRevision, parsed: next };

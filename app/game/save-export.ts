@@ -1,12 +1,14 @@
 // "Spielstand als Datei sichern" and loading such a file again. The file holds the same keys the cloud save holds
 // (app/cloud-save-rules.ts), so it works with and without an account. An import never replaces the game silently:
-// the file is checked first, the player sees what it holds and confirms, and the current game is saved as a file
-// and kept as the local backup before it is replaced.
-import { BACKUP_STORAGE_KEY, LEGACY_STORAGE_KEYS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
+// the file is checked first, the player sees what it holds and confirms, and the game as it is on screen is
+// stored in this browser (own key, read back and compared, never rotated by autosave) before anything is replaced.
+// A file download is only a request to the browser and proves nothing, so it is no part of that guarantee.
+import { BACKUP_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
 import { cleanCloudSaveKeys, hasProgress, readSaveSchemaVersion, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "../cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "../cloud-save-rules";
 import { isSaveFromNewerVersion } from "./save-schema";
-import { bumpSaveRevision } from "./save-revision";
+import { bumpSaveRevision, SAVE_REVISION_KEY } from "./save-revision";
+import { hasStoredProgress, parseStoredGame, selectSafestStoredGame } from "../save-safety";
 
 export const SAVE_FILE_FORMAT = "goal-clicker-save";
 export const SAVE_FILE_FORMAT_VERSION = 1;
@@ -59,20 +61,37 @@ export function parseSaveFile(text: string): ParsedSaveFile {
   if (isSaveFromNewerVersion(keys)) return { ok: false, error: "Dieser Spielstand stammt aus einer neueren Version. Bitte lade die Seite neu und versuche es nochmal." };
   const summary = summarizeSave(keys);
   if (!summary || !hasProgress(summary)) return { ok: false, error: "Die Datei enthält keinen Fortschritt." };
+  // The game that reads the save at start only trusts a main save with goals or clicks and would pick an older backup over this one.
+  if (!isLoadableGame(keys[STORAGE_KEY])) return { ok: false, error: "Dieser Spielstand hat weder Tore noch Klicks. Das Spiel könnte ihn nach dem Neuladen nicht verwenden." };
   return { ok: true, keys, summary, exportedAt: typeof file.exportedAt === "string" ? file.exportedAt : null };
 }
 
 type ReplaceStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** Whether the start of the game reads this main save as the game (the same test as app/save-safety.ts). */
+export function isLoadableGame(raw: string | null | undefined) {
+  const parsed = parseStoredGame(raw ?? null);
+  return Boolean(parsed && hasStoredProgress(parsed));
+}
+
+export type ReplaceOptions = {
+  /** Further keys that change as part of this replacement (the account's cloud metadata); they are put back on a failure. */
+  extraKeys?: readonly string[];
+  /** Runs after the game is written and before the revision moves: a failure here undoes the whole replacement. */
+  afterWrite?: () => void;
+};
+
 /**
  * Replaces this browser's game with an imported one. The previous main game becomes the local backup (and the
  * previous backup the recovery copy), so it stays in this browser as long as the imported game is not further
- * along. On a full storage everything is put back and the error is thrown.
+ * along. It is one outcome: either everything (game, companion keys, revision, `extraKeys`) is replaced, or
+ * everything is put back and the error is thrown. Before it counts as done, the game that the start of the game
+ * would read from this storage is checked to be the imported one.
  */
-export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys) {
+export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys, options: ReplaceOptions = {}) {
   const incoming = cleanCloudSaveKeys(keys);
   if (!incoming) throw new Error("Der Spielstand ist unvollständig.");
-  const touched = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+  const touched = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, SAVE_REVISION_KEY, ...(options.extraKeys ?? [])];
   const previous = new Map(touched.map((key) => [key, storage.getItem(key)] as const));
   const previousGame = previous.get(STORAGE_KEY) ?? null;
   const previousBackup = previous.get(BACKUP_STORAGE_KEY) ?? null;
@@ -91,17 +110,121 @@ export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys) {
     }
     // Old save versions could look more advanced than an imported game with less progress; they go.
     for (const key of LEGACY_STORAGE_KEYS) storage.removeItem(key);
-    // Other open tabs still hold the replaced game and must not save it back.
+    options.afterWrite?.();
+    // What the start of the game reads must be the imported game, not an older backup that looks further along.
+    const startup = selectSafestStoredGame([STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS].map((key) => ({ key, raw: storage.getItem(key) })));
+    if (startup?.key !== STORAGE_KEY) throw new Error("Der Spielstand würde beim Start nicht geladen.");
+    // Other open tabs still hold the replaced game and must not save it back. Last, so a failure before leaves the revision alone.
     bumpSaveRevision(storage);
   } catch (error) {
-    for (const [key, value] of previous) {
-      try {
-        if (value === null) storage.removeItem(key);
-        else if (storage.getItem(key) !== value) storage.setItem(key, value);
-      } catch { /* keep restoring the rest */ }
+    // Put every touched key back; one that refuses is tried once more. Only when each of them reads back as before is it "restored".
+    const differing = () => [...previous].filter(([key, value]) => { try { return storage.getItem(key) !== value; } catch { return true; } });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      for (const [key, value] of differing()) {
+        try {
+          if (value === null) storage.removeItem(key);
+          else storage.setItem(key, value);
+        } catch { /* keep restoring the rest */ }
+      }
     }
-    throw error;
+    throw new ReplaceFailed(error, differing().length === 0);
   }
+}
+
+/** The replacement failed. `restored`: every touched key reads back exactly as it was before. */
+export class ReplaceFailed extends Error {
+  constructor(readonly original: unknown, readonly restored: boolean) { super(original instanceof Error ? original.message : "Der Spielstand konnte nicht geladen werden."); }
+}
+
+// ---- The game as it was on screen, kept in this browser before a file replaces it -------------------------------------------------------
+
+type RecoveryRecord = { version: 1; savedAt: string; owner: string | null; keys: CloudSaveKeys };
+export type ImportRecovery = { savedAt: string; keys: CloudSaveKeys; summary: SaveSummary };
+
+/**
+ * The stored game from before the last import (or restore) of this browser and account, or null: nothing stored, not
+ * readable, from another account or a guest, or a game the start could not load. `owner` is the account the browser's save
+ * belongs to (null for a guest), so a guest copy never shows up in an account and the other way round.
+ */
+export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: string | null): ImportRecovery | null {
+  try {
+    const record = JSON.parse(storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) ?? "null") as Partial<RecoveryRecord> | null;
+    if (!record || record.version !== 1 || (record.owner ?? null) !== owner || typeof record.savedAt !== "string") return null;
+    const keys = cleanCloudSaveKeys(record.keys);
+    const summary = summarizeSave(keys);
+    return keys && summary && isLoadableGame(keys[STORAGE_KEY]) ? { savedAt: record.savedAt, keys, summary } : null;
+  } catch {
+    return null;
+  }
+}
+
+export type ImportOutcome =
+  | { ok: true }
+  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. Nothing was replaced in all three cases. */
+  | { ok: false; reason: "recovery" | "storage" | "changed"; restored: boolean };
+
+type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date };
+
+/**
+ * Replaces the game with `incoming`. The game on screen (with its companion keys) is stored under its own key first and read
+ * back; if that fails (or the game cannot even be read or serialized) nothing is replaced. Then the replacement is one outcome (see
+ * replaceLocalSave). The copy stays after a success, so the import can be taken back (restoreImportRecovery). After an undone
+ * replacement the previous copy is put back only when every key was verified to be as before; otherwise the new copy stays, it is the way back.
+ */
+export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys, options: ImportOptions): ImportOutcome {
+  let previousRecovery: string | null;
+  try {
+    const current = collectSaveKeys(storage, options.currentGame);
+    previousRecovery = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY);
+    // Only a game that the start would load needs protecting; an empty main save loses nothing.
+    if (isLoadableGame(current[STORAGE_KEY])) {
+      const record: RecoveryRecord = { version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys: JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys };
+      const text = JSON.stringify(record);
+      let stored = false;
+      try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, text); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === text; } catch { stored = false; }
+      if (!stored) { putRecoveryBack(storage, previousRecovery); return { ok: false, reason: "recovery", restored: true }; }
+    }
+  } catch {
+    return { ok: false, reason: "recovery", restored: true };
+  }
+  try {
+    replaceLocalSave(storage, incoming, options);
+    return { ok: true };
+  } catch (error) {
+    const restored = error instanceof ReplaceFailed && error.restored;
+    if (restored) putRecoveryBack(storage, previousRecovery);
+    return { ok: false, reason: "storage", restored };
+  }
+}
+
+function putRecoveryBack(storage: ReplaceStorage, previous: string | null) {
+  try { if (previous === null) storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); else storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, previous); } catch { /* keep going */ }
+}
+
+/** The raw text of the stored copy, to remember which copy a confirmation dialog showed. */
+export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
+  try { return storage.getItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { return null; }
+}
+
+/**
+ * Takes the last import back: the stored copy becomes the game again, and the game it replaces becomes the new copy (so this can be
+ * undone too). `confirmedRaw` is the copy the player confirmed; if the stored copy is another one by now (another tab imported or restored),
+ * nothing is applied.
+ */
+export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
+  if (options.confirmedRaw !== undefined && readImportRecoveryRaw(storage) !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
+  const recovery = readImportRecovery(storage, options.owner);
+  if (!recovery) return { ok: false, reason: "recovery", restored: true };
+  return importSaveKeys(storage, recovery.keys, options);
+}
+
+/** Runs a replacement with autosave suspended. It is resumed whenever the replacement did not happen, also when running it threw. */
+export function runReplacement(run: () => ImportOutcome, hooks: { suspend: () => void; resume: () => void }): ImportOutcome {
+  hooks.suspend();
+  let outcome: ImportOutcome;
+  try { outcome = run(); } catch { outcome = { ok: false, reason: "recovery", restored: true }; }
+  if (!outcome.ok) hooks.resume();
+  return outcome;
 }
 
 /** Offers the save as a file download in the browser. Returns false where the browser refused. */
