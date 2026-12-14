@@ -5,7 +5,7 @@
 // Signing in is required, so the save in the profile always wins: a device never asks, it takes the newer
 // cloud save. Only a cloud save from a device that merely collected passive goals (nobody clicked there)
 // is overwritten by a device that is actually played, so an idle tab cannot wipe real progress.
-import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
+import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
 import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "./cloud-save-rules";
 import type { CloudSaveKeys } from "./cloud-save-rules";
 import { bumpSaveRevision, localSaveFailed } from "./game/save-revision";
@@ -106,6 +106,14 @@ export function readLocalSaveKeys(): CloudSaveKeys {
   return keys;
 }
 
+function holdsOwnImportRecovery(userId: string): boolean {
+  if (!userId || readCloudMetaOwner() !== userId) return false;
+  try {
+    const record = JSON.parse(localStorage.getItem(IMPORT_RECOVERY_STORAGE_KEY) ?? "null") as { version?: unknown; owner?: unknown } | null;
+    return record?.version === 1 && record.owner === userId;
+  } catch { return false; }
+}
+
 /**
  * Replaces this browser's save with the cloud save. Backups and old save versions go too, otherwise the
  * game would pick an older local backup that looks more advanced.
@@ -114,7 +122,10 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   // A cloud answer without a game (a missing or broken row) must never wipe the game in this browser.
   const incoming = cleanCloudSaveKeys(save.keys);
   if (!incoming) throw new Error("Der Cloud Spielstand ist leer und wird nicht geladen.");
-  const keys = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS];
+  // The verified screen copy of an import survives only for the very same account: the account metadata that was
+  // there before this call and the copy itself both name this authenticated owner. Guest or foreign copies go.
+  const keepImportCopy = holdsOwnImportRecovery(userId);
+  const keys = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...(keepImportCopy ? [] : [IMPORT_RECOVERY_STORAGE_KEY]), ...LEGACY_STORAGE_KEYS];
   const previous = keys.flatMap((key) => { const value = localStorage.getItem(key); return value === null ? [] : [[key, value] as const]; });
   try {
     for (const key of keys) localStorage.removeItem(key);
@@ -132,7 +143,7 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
 
 /** Forgets the account's save on this device, after signing out or deleting the profile. */
 export function clearLocalAccountData() {
-  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
+  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
 }
 
 /**
