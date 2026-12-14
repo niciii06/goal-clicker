@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent } from "react";
 import { ConfirmDialog } from "./confirm-dialog";
-import { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMetaOwner } from "./cloud-sync";
+import { CLOUD_META_KEY, cloudReplacementUnresolved, markCloudMetaPlayed, readCloudMetaOwner, REPLACE_UNRESOLVED_MESSAGE } from "./cloud-sync";
 import { summarizeSave } from "./cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "./cloud-save-rules";
 import { IMPORT_RECOVERY_STORAGE_KEY } from "./game/constants";
@@ -28,6 +28,8 @@ type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: st
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
 function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void) {
+  // A cloud replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
+  if (cloudReplacementUnresolved()) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   if (outcome.ok) { window.location.reload(); return; }
   onMessage(outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : t("saveFile.rollbackFailed"));
