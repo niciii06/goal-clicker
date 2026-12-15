@@ -55,9 +55,32 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
       - name: Install Chromium for browser tests
         run: npx playwright-core install --with-deps chromium
-      - name: Run browser smoke tests against the production build
-        run: npm run test:browser
-      - name: Run account browser tests (login, profile, cloud save)
-        run: npm run test:account
+      # The four account test files used to run `next build` once each (same settings, so the same output, apart from the
+      # random per build secrets). Build once here; a failing build fails this step like the assertion in the tests did.
+      # The values are the ones the test files pass to `next build` and `next start`; each file still starts its own login
+      # stand in on its own port, empties the scratch database and serves the build on its own port.
+      - name: Build the app once with the account test login settings
+        run: npx next build && test -f .next-account/BUILD_ID
+        env:
+          NEXT_DIST_DIR: .next-account
+          NEON_AUTH_BASE_URL: http://127.0.0.1:54399/neondb/auth
+          NEON_AUTH_COOKIE_SECRET: browser-test-cookie-secret-0123456789abcdef
+          LEGACY_PASSWORD_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
+          AUTH_SESSION_CACHE_SECONDS: '0'
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
+      # The smoke suite (.next, port 8799, no database) and the account suites (.next-account, own ports, scratch database)
+      # share nothing, so they run side by side; each keeps its own server, browser and files and a failure in either
+      # fails the step. Both suites are waiting most of the time: measured on 4 cores, neither got slower.
+      - name: Run browser suites (smoke against the production build, account login, profile, cloud save)
+        run: |
+          (set -o pipefail; npm run test:browser 2>&1 | sed -u 's/^/[smoke] /') &
+          smoke=$!
+          (set -o pipefail; npm run test:account 2>&1 | sed -u 's/^/[account] /') &
+          account=$!
+          status=0
+          wait "$smoke" || status=1
+          wait "$account" || status=1
+          exit $status
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
+          ACCOUNT_TEST_REUSE_BUILD: '1'
