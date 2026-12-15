@@ -275,3 +275,36 @@ test('schema 9 is protected from older clients: a client of schema 8 keeps such 
   const old = JSON.stringify({ goals: 1, features: { ...JSON.parse(JSON.stringify(features)), schemaVersion: 8, weekly: undefined } });
   assert.equal(isGameFromNewerVersion(old), false);
 });
+
+// Status der Wochenziele in Club, Missionen: ein offenes Ziel zeigt den Status aus dem Katalog (data.weekly.open), auf Deutsch
+// unverändert «offen», auf Englisch «In progress». Abholen und Abgeholt, gesperrte Knöpfe, Titel und Fortschrittsbalken bleiben gleich.
+const i18n = await import('../app/i18n/runtime.ts');
+test('weekly goals: the status of an open goal follows the language, German unchanged, nothing else changes', () => {
+  const features = initialGameFeatures(WEDNESDAY);
+  ensureWeeklyGoals(features, MONDAY_EARLY, 0);
+  const week = features.weekly!.week;
+  features.weekly = { ...features.weekly!, goals: [
+    { id: `${week}:1:leagueWins`, metric: 'leagueWins', target: 2, reward: { kind: 'fragments', amount: 500 } },
+    { id: `${week}:2:packsOpened`, metric: 'packsOpened', target: 4, reward: { kind: 'fragments', amount: 600 } },
+    { id: `${week}:3:minigameWins`, metric: 'minigameWins', target: 2, reward: { kind: 'fragments', amount: 700 } },
+  ] };
+  features.chronicle.totals.leagueWins += 2;
+  const stored = JSON.stringify(features.weekly);
+  const html = () => renderToStaticMarkup(React.createElement(WeeklyGoalsPanel, { features, minigameWins: 1, coop: false, busy: false, now: WEDNESDAY, onClaim: () => {} }));
+  const buttons = () => [...html().matchAll(/<button type="button" class="feature-buy-button"( disabled="")?>([^<]*)<\/button>/g)].map((m) => [m[2], Boolean(m[1])]);
+  const bars = () => [...html().matchAll(/role="progressbar" aria-label="([^"]*)"/g)].map((m) => m[1]);
+  i18n.resetLocaleForTests();
+  assert.deepEqual(buttons(), [['Abholen', false], ['offen', true], ['offen', true]]);
+  const deBars = bars();
+  assert.deepEqual(deBars, ['Ligasiege', 'Packfieber', 'Trainingsplatz']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(buttons(), [['Collect', false], ['In progress', true], ['In progress', true]]);
+  assert.deepEqual(bars(), ['League wins', 'Pack fever', 'Training ground']);
+  assert.doesNotMatch(html(), />offen</);
+  claimWeeklyGoal(features, `${week}:1:leagueWins`, WEDNESDAY);
+  assert.deepEqual(buttons(), [['Collected', true], ['In progress', true], ['In progress', true]]);
+  i18n.resetLocaleForTests();
+  assert.deepEqual(buttons(), [['Abgeholt', true], ['offen', true], ['offen', true]]);
+  assert.deepEqual(bars(), deBars);
+  assert.deepEqual(JSON.parse(JSON.stringify(features.weekly)).goals, JSON.parse(stored).goals, 'goals, targets and rewards unchanged');
+});

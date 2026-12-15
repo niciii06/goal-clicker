@@ -801,6 +801,7 @@ export const gameDe = {
   "data.weekly.newGoals": ". Neue Ziele {time}.",
   "data.weekly.notReached": "Dieses Wochenziel ist noch nicht erreicht.",
   "data.weekly.note": "Jeden Montag gibt es neue Ziele, passend zu deiner besten Liga. Es zählt nur, was in dieser Woche passiert",
+  "data.weekly.open": "offen",
   "data.weekly.packsOpened": "Packfieber",
   "data.weekly.packsOpenedText": { one: "Öffne {count} Pack.", other: "Öffne {count} Packs." },
   "data.weekly.pastWeek": "Dieses Wochenziel gehört zu einer vergangenen Woche.",
