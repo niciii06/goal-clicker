@@ -1,12 +1,15 @@
 // #100 (save file import copy) together with #105 (interrupted cloud replacement), through the UI of a real browser with the mock login
 // and a scratch database: import C while B is on screen, a newer cloud save D of the same owner, a forced late failure of the evidence write,
 // sign out during the lock, guest and account B, recovery by the owner and the normal sign out afterwards. Synthetic accounts and saves only.
-// Run by hand: TEST_DATABASE_URL=postgres://... node --import tsx --test --test-concurrency=1 tests/browser/import-cloud-integration.test.ts
+// Registered in npm run test:account (the account job: scratch database, one build in .next-account reused through ACCOUNT_TEST_REUSE_BUILD). By hand:
+//   TEST_DATABASE_URL=postgres://...@127.0.0.1:5432/scratch node --import tsx --test --test-concurrency=1 tests/browser/import-cloud-integration.test.ts
+// The suite truncates every table of the database it is given, so it refuses anything but a loopback host, and in CI (CI=true) it fails instead of skipping when the database is missing.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import type { ChildProcess } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
+import { existsSync } from 'node:fs';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
@@ -15,6 +18,8 @@ import type { Browser, Page } from 'playwright-core';
 import { startMockNeonAuth } from './mock-neon-auth.ts';
 
 const databaseUrl = process.env.TEST_DATABASE_URL ?? '';
+if (!databaseUrl && process.env.CI) throw new Error('TEST_DATABASE_URL is not set in CI: this suite must run, not skip');
+if (databaseUrl && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(databaseUrl).hostname)) throw new Error('Refusing to run: TEST_DATABASE_URL is not on a loopback host (this suite truncates the whole database)');
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
 const AUTH_PORT = 54399;
 const PORT = Number(process.env.INTEGRATION_TEST_PORT ?? 8799);
@@ -23,7 +28,7 @@ const SAVE_KEY = 'goalClickerSiteSaveV3';
 const MARKER_KEY = 'goalClickerCloudReplacePendingV1';
 const env = {
   ...process.env,
-  NEXT_DIST_DIR: '.next-integration',
+  NEXT_DIST_DIR: '.next-account',
   NEON_AUTH_BASE_URL: `http://127.0.0.1:${AUTH_PORT}/neondb/auth`,
   NEON_AUTH_COOKIE_SECRET: 'browser-test-cookie-secret-0123456789abcdef',
   LEGACY_PASSWORD_DATABASE_URL: databaseUrl,
@@ -45,7 +50,8 @@ before(async () => {
   await admin`create table if not exists migration_private.legacy_passwords(account_id uuid primary key,login_email text unique not null,password_hash text not null)`;
   await admin`truncate migration_private.legacy_passwords`;
   auth = startMockNeonAuth(AUTH_PORT);
-  if (process.env.INTEGRATION_TEST_REUSE_BUILD !== '1') {
+  // The account job builds .next-account once with the same settings (ACCOUNT_TEST_REUSE_BUILD=1); a lone run builds it here.
+  if (process.env.ACCOUNT_TEST_REUSE_BUILD !== '1' && process.env.INTEGRATION_TEST_REUSE_BUILD !== '1' && !existsSync('.next-account/BUILD_ID')) {
     const build = spawnSync('node_modules/.bin/next', ['build'], { env, stdio: 'inherit' });
     assert.equal(build.status, 0, 'next build with the test login settings failed');
   }
