@@ -1,5 +1,5 @@
-// Uploads around a save file import, kept apart from the restore fix: a failed first upload after an import, and an upload of the old game
-// that was already being prepared when the import replaced it. Function level with the real CloudSync and save code; synthetic saves,
+// Uploads around a save file import or restore: a failed first upload after an import, and an upload that was already being prepared
+// (read, compressed) when an import, a restore or an ordinary autosave changed the save. What is sent is always the save as it is now. Function level with the real CloudSync and save code; synthetic saves,
 // a mocked /api/save, no server, no database.
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -9,7 +9,7 @@ const store = new Map<string, string>();
 const target = new EventTarget();
 type Put = { goals: number | null; baseVersion: number };
 const puts: Put[] = [];
-let answer: (put: Put) => Response = () => new Response('{}', { status: 500 });
+let answer: (put: Put) => Response | Promise<Response> = () => new Response('{}', { status: 500 });
 Object.assign(globalThis, {
   localStorage: {
     getItem: (k: string) => store.get(k) ?? null,
@@ -31,9 +31,9 @@ Object.assign(globalThis, {
 });
 const K = await import('../app/game/constants.ts');
 const { initialGame, resumeLocalPersistence } = await import('../app/game/storage.ts');
-const { buildSaveFile, importSaveKeys, parseSaveFile, readImportRecovery } = await import('../app/game/save-export.ts');
+const { buildSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, restoreImportRecovery } = await import('../app/game/save-export.ts');
 const { CLOUD_META_KEY, CloudSync, markCloudMetaPlayed, readCloudMeta } = await import('../app/cloud-sync.ts');
-const { SAVE_REVISION_KEY } = await import('../app/game/save-revision.ts');
+const { SAVE_REVISION_KEY, bumpSaveRevision } = await import('../app/game/save-revision.ts');
 
 const game = (goals: number) => JSON.stringify({ ...initialGame(), goals, totalGoals: goals, clicks: Math.max(1, Math.floor(goals / 10)), seasons: 2 });
 const account = { owner: 'acct-a' as string | null, extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed };
@@ -66,13 +66,105 @@ test('failed first upload after an import: C and the copy of B stay, the retry s
   assert.equal(readImportRecovery(localStorage, 'acct-a')?.summary.totalGoals, 5000, 'the copy of B outlives the upload (it lives only in this browser)');
 });
 
-test('an upload of B that was prepared before an import replaced it is not sent afterwards', { todo: 'separate finding: the upload only checks for a cloud replacement, not for a local import (save revision)' }, async () => {
-  seed();
-  answer = () => ok(4);
-  store.set(CLOUD_META_KEY, JSON.stringify({ userId: 'acct-a', version: 3, hash: 'older', played: true }));
+
+const importC = () => assert.deepEqual(importSaveKeys(localStorage, fileC(), { currentGame: JSON.parse(game(5000)), ...account }), { ok: true });
+const playedSeed = () => { seed(); store.set(CLOUD_META_KEY, JSON.stringify({ userId: 'acct-a', version: 3, hash: 'older', played: true })); };
+const goalsSent = () => puts.map((put) => put.goals);
+
+test('import while an upload of B is being prepared: B is not sent, C is sent once on the same base version', async () => {
+  playedSeed(); answer = () => ok(4);
   const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
-  sync.start();                                  // reads B and starts preparing the upload (compression is asynchronous)
-  assert.deepEqual(importSaveKeys(localStorage, fileC(), { currentGame: JSON.parse(game(5000)), ...account }), { ok: true });
+  sync.start();                                  // reads B and starts compressing it
+  importC();
   await sync.settle(); sync.stop();
-  assert.deepEqual(puts.filter((put) => put.goals === 5000), [], `no PUT of B after the import (${JSON.stringify(puts)})`);
+  assert.deepEqual(puts, [{ goals: 40, baseVersion: 3 }]);
+  assert.equal(readCloudMeta('acct-a')?.version, 4);
+});
+
+test('restore while an upload of C is being prepared: C is not sent, B is sent once', async () => {
+  playedSeed(); importC(); answer = () => ok(4);
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start();                                  // reads C
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: JSON.parse(store.get(K.STORAGE_KEY)!), ...account }), { ok: true });
+  await sync.settle(); sync.stop();
+  assert.deepEqual(goalsSent(), [5000]);
+});
+
+test('no change: a cancelled import and an import that is refused (full storage, fully undone) leave the upload of B as it was', async () => {
+  for (const refuse of [false, true]) {
+    playedSeed(); answer = () => ok(4);
+    const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+    sync.start();
+    if (refuse) {
+      const real = localStorage.setItem;
+      localStorage.setItem = (k: string, v: string) => { if (k === K.STORAGE_KEY && v.includes('"totalGoals":40')) throw new DOMException('Quota exceeded', 'QuotaExceededError'); real(k, v); };
+      assert.deepEqual(importSaveKeys(localStorage, fileC(), { currentGame: JSON.parse(game(5000)), ...account }), { ok: false, reason: 'storage', restored: true });
+      localStorage.setItem = real;
+    }
+    await sync.settle(); sync.stop();
+    assert.deepEqual(puts, [{ goals: 5000, baseVersion: 3 }], refuse ? 'refused import' : 'cancelled import');
+  }
+});
+
+test('an ordinary autosave (new revision, more goals) while the upload is prepared: the newer save is sent, nothing is dropped', async () => {
+  playedSeed(); answer = () => ok(4);
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start();
+  store.set(K.STORAGE_KEY, game(5100)); bumpSaveRevision(localStorage);
+  await sync.settle(); sync.stop();
+  assert.deepEqual(puts, [{ goals: 5100, baseVersion: 3 }]);
+});
+
+test('a new revision with the same save is not a change: one PUT, no loop', async () => {
+  playedSeed(); answer = () => ok(4);
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start();
+  bumpSaveRevision(localStorage);
+  await sync.settle(); sync.stop();
+  assert.deepEqual(puts, [{ goals: 5000, baseVersion: 3 }]);
+});
+
+test('duplicates: two queued uploads around an import send C exactly once and never B', async () => {
+  playedSeed(); answer = () => ok(4);
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start();
+  const second = sync.upload();
+  importC();
+  await second; await sync.settle(); sync.stop();
+  assert.deepEqual(puts, [{ goals: 40, baseVersion: 3 }]);
+});
+
+test('an upload of B already on its way when C is imported: the import stays marked as played, and the next upload sends C on the new version', async () => {
+  playedSeed();
+  let release!: () => void;
+  answer = (put) => put.goals === 5000 ? new Promise<Response>((resolve) => { release = () => resolve(ok(4)); }) : ok(5);
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start();
+  for (let i = 0; i < 50 && puts.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+  assert.deepEqual(goalsSent(), [5000], 'B was dispatched before the import');
+  store.set(CLOUD_META_KEY, JSON.stringify({ ...JSON.parse(store.get(CLOUD_META_KEY)!), played: false }));
+  importC();
+  assert.equal(readCloudMeta('acct-a')?.played, true, 'the import marked the device as played');
+  release();
+  await sync.settle();
+  assert.equal(readCloudMeta('acct-a')?.version, 4, 'the cloud has B as version 4');
+  assert.equal(readCloudMeta('acct-a')?.played, true, 'the answer for B does not clear the mark the import set');
+  await sync.upload(); sync.stop();                // the next regular upload (or the start after the reload)
+  assert.deepEqual(puts, [{ goals: 5000, baseVersion: 3 }, { goals: 40, baseVersion: 4 }], 'C follows on top of the version B got');
+  assert.equal(readCloudMeta('acct-a')?.version, 5);
+});
+
+test('a save that changes during every preparation: a bounded number of restarts, no older state sent, the next regular upload sends the newest', async () => {
+  playedSeed(); answer = () => ok(4);
+  const real = localStorage.getItem;
+  let reads = 0, goals = 5000;
+  // Every second read of the game (the check just before sending) finds a newer autosave.
+  localStorage.getItem = (k: string) => { if (k === K.STORAGE_KEY && ++reads % 2 === 0) { goals += 10; store.set(K.STORAGE_KEY, game(goals)); } return real(k); };
+  const sync = new CloudSync('acct-a', { onNewerSave: () => {} });
+  sync.start(); await sync.settle();
+  assert.deepEqual(puts, [], 'nothing older than the save is sent');
+  assert.equal(reads, 8, 'four tries: the first one and three restarts');
+  localStorage.getItem = real;
+  assert.equal(await sync.upload(), true); sync.stop();
+  assert.deepEqual(puts, [{ goals, baseVersion: 3 }], 'the newest save goes out on the next upload');
 });

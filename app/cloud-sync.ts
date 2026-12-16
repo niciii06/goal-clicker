@@ -540,6 +540,8 @@ function byteLength(text: string) {
 
 /** How often one upload may follow a conflict with an overwrite before it waits for the next regular upload. */
 const MAX_OVERWRITE_ATTEMPTS = 3;
+/** How often one upload starts over because the save changed while it was prepared, before it waits for the next regular upload. */
+const MAX_UPLOAD_RESTARTS = 3;
 type UploadOptions = {
   /** The page is going away: send with keepalive where the body fits. */
   keepalive?: boolean;
@@ -547,6 +549,7 @@ type UploadOptions = {
   immediate?: boolean;
   overwriteVersion?: number;
   attempt?: number;
+  restart?: number;
 };
 
 type SyncHandlers = {
@@ -558,6 +561,12 @@ type SyncHandlers = {
  * Uploads the save whenever it changed: every few seconds, when the tab goes to the background and when it
  * closes. When the tab comes back it first looks for a newer save from another device.
  */
+/** The hash of the save as this browser holds it now, as an upload would send it (null without a game). */
+function savedKeysHash() {
+  const keys = cleanCloudSaveKeys(readLocalSaveKeys());
+  return keys ? hashText(serializeCloudSaveKeys(keys)) : null;
+}
+
 export class CloudSync {
   private timer: number | null = null;
   private running: Promise<boolean> | null = null;
@@ -677,7 +686,7 @@ export class CloudSync {
     return run;
   }
 
-  private async uploadOnce({ keepalive = false, immediate = false, overwriteVersion, attempt = 0 }: UploadOptions): Promise<boolean> {
+  private async uploadOnce({ keepalive = false, immediate = false, overwriteVersion, attempt = 0, restart = 0 }: UploadOptions): Promise<boolean> {
     if (this.stopped && overwriteVersion === undefined) return false;
     // The game saves every few seconds on its own; the upload must not miss the clicks since then.
     window.dispatchEvent(new Event(FLUSH_SAVE_EVENT));
@@ -724,11 +733,18 @@ export class CloudSync {
     if (generation !== this.generation) return false;
     // A replacement (here or in another tab) began while this save was read or compressed: it is no longer the save.
     if (cloudReplacementUnresolved()) return false;
+    // The save may have changed while it was read and compressed (a file import or restore, an autosave): an older state is not sent.
+    // The upload starts over with the save as it is now, so nothing newer is dropped; a bare new revision with the same save is no change.
+    const latest = readCloudMeta(this.userId) ?? { userId: this.userId, version: 0, hash: "" };
+    if (savedKeysHash() !== hash || (overwriteVersion === undefined && latest.version !== meta.version)) {
+      if (restart >= MAX_UPLOAD_RESTARTS) { setStatus("offline"); return false; }
+      return this.uploadOnce({ keepalive, immediate, overwriteVersion, attempt, restart: restart + 1 });
+    }
     const body = gzipped ?? json;
     setStatus("saving");
     // Remembered until an answer arrives: if the page closes or the request fails first, the next start or
-    // retry recognises this save in the cloud. Earlier unanswered uploads stay on the list.
-    writeCloudMeta({ ...meta, pending: [...(meta.pending ?? []).filter((item) => item !== hash), hash].slice(-MAX_PENDING_UPLOADS) });
+    // retry recognises this save in the cloud. Earlier unanswered uploads stay on the list. Written onto the metadata as it is now.
+    writeCloudMeta({ ...latest, pending: [...(latest.pending ?? []).filter((item) => item !== hash), hash].slice(-MAX_PENDING_UPLOADS) });
     try {
       const headers: Record<string, string> = { "content-type": "application/json", ...(gzipped ? { "content-encoding": "gzip" } : {}) };
       const size = typeof body === "string" ? jsonBytes : body.byteLength;
@@ -738,7 +754,9 @@ export class CloudSync {
       if (response.ok && typeof data.version === "number") {
         this.inputsAtLastSave = inputs;
         this.playedMarked = this.played;
-        writeCloudMeta({ userId: this.userId, version: data.version, hash, played: this.played });
+        // The save changed while this one was on its way (an import marks the device as played): that mark stays until the newer save is uploaded.
+        const keepPlayed = savedKeysHash() !== hash && readCloudMeta(this.userId)?.played === true;
+        writeCloudMeta({ userId: this.userId, version: data.version, hash, played: this.played || keepPlayed });
         this.lastUploadAt = Date.now();
         setStatus("saved");
         return true;
