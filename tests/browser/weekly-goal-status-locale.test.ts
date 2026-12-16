@@ -1,5 +1,5 @@
-// Club, Missionen: Status der Wochenziele im echten Spiel (Produktionsbuild, next start), nur ein synthetischer Gastspielstand. Run by hand after
-// npm run build, not part of npm run test:browser:
+// Club, Missionen: Status der Wochenziele im echten Spiel (Produktionsbuild, next start), nur ein synthetischer Gastspielstand. Part of npm run test:browser;
+// on its own after npm run build:
 //   node --import tsx --test --test-concurrency=1 tests/browser/weekly-goal-status-locale.test.ts
 // Ein offenes Ziel zeigt auf Deutsch unverändert «offen», auf Englisch «In progress»; ein erreichtes «Abholen» / «Collect», ein abgeholtes
 // «Abgeholt» / «Collected». Gewechselt wird mit der echten Sprachwahl im Club und zurück in die Missionen ohne Neuladen, danach Neuladen.
