@@ -73,7 +73,8 @@ import { monotonicNow } from "./game/clock";
 import { NEWER_VERSION_MESSAGE } from "./game/save-schema";
 import { exportCurrentSave, SaveFileControls } from "./save-file-controls";
 import { MATCH_RAN_WHILE_AWAY, matchRanWhileAway, missedMatchCaughtUp, summarizeMissedMatch } from "./match-missed";
-import { claimWeeklyGoal, ensureWeeklyGoals, notePackOpened, weeklyGoalsNeedUpdate } from "./weekly-goals";
+import { claimWeeklyGoal, ensureWeeklyGoals, notePackOpened, weeklyGoalsNeedUpdate, weeklyRewardLabel } from "./weekly-goals";
+import { useWeeklyClaimToast } from "./weekly-claim-toast";
 import { WeeklyGoalsPanel } from "./weekly-goals-panel";
 import { appBadgeCount, claimableAlbumGroupsOf, getOpenActions, returnSummary, sectionBadges, statusTitle } from "./qol/status";
 import type { OpenAction } from "./qol/status";
@@ -1279,6 +1280,10 @@ export function App() {
     // Server answers arrive in German; the toast shows them in the chosen language (localizeText, Etappe 6).
     setToastState((current) => pushToast(current, { text: localizeText(message), priority }));
   }
+  const requestWeeklyClaimToast = useWeeklyClaimToast(game.features, game.minigameWins, (goal) => {
+    const reward = dataText(weeklyRewardLabel(goal.reward));
+    showToast(`${t("logic.weeklyDone", { title: localizeText(goal.title) })}${goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: reward }) : `+${reward}`}`);
+  });
   const currentToast = toastState.current;
   useEffect(() => {
     if (!currentToast) return;
@@ -2788,20 +2793,11 @@ export function App() {
       setCoopBusy(false);
       return;
     }
-    // React may run the updater only during the next render (pending passive goals are flushed first), so the message
-    // follows from inside it, once, as with star packs. A refused claim (already collected, a second tap) shows nothing.
-    let announced = false;
+    // The updater stays pure; the message follows the committed claim (useWeeklyClaimToast), once, never for a refused one.
+    requestWeeklyClaimToast(goalId);
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
-      const claim = claimWeeklyGoal(features, goalId, Date.now(), current.minigameWins);
-      if (!claim.ok) return current;
-      if (!announced) {
-        announced = true;
-        const reward = dataText(claim.label);
-        const message = `${t("logic.weeklyDone", { title: localizeText(claim.goal.title) })}${claim.goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: reward }) : `+${reward}`}`;
-        window.setTimeout(() => showToast(message), 0);
-      }
-      return { ...current, features };
+      return claimWeeklyGoal(features, goalId, Date.now(), current.minigameWins).ok ? { ...current, features } : current;
     });
   }
 
