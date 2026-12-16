@@ -1,5 +1,5 @@
 // Club, Missionen: Meldung beim Abholen eines Wochenziels im echten Spiel (Produktionsbuild, next start), nur synthetische Gastspielstände.
-// On its own after npm run build:
+// Part of npm run test:browser; on its own after npm run build:
 //   node --import tsx --test --test-concurrency=1 tests/browser/weekly-goal-toast.test.ts
 // Der Club verdient passiv Tore (ein Balljunge), damit beim Abholen wie im echten Spiel Tore auf den Zustand warten. Jedes Abholen zeigt
 // genau eine Meldung, auf Englisch mit englischer Prämie («+40 fragments», «Small reward pack»). Ein zweiter Tipp im selben Moment wird
