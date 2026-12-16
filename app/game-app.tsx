@@ -2794,6 +2794,7 @@ export function App() {
       return;
     }
     // The updater stays pure; the message follows the committed claim (useWeeklyClaimToast), once, never for a refused one.
+    // Called in the tap itself, before any await, so the request and the claim share one task.
     requestWeeklyClaimToast(goalId);
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);

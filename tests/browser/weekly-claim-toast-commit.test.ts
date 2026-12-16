@@ -3,7 +3,8 @@
 // claimWeeklyGoal in Chromium, ohne Server und ohne Produktionsbuild:
 // * ein Abholen in einem Übergang, dessen Render nie fertig wird: keine Meldung, nichts abgeholt;
 // * zwei Tipps im selben Moment: eine Prämie, genau eine Meldung, erst nach dem Übernehmen;
-// * ein schon abgeholtes Ziel beim Laden (Neuladen, Cloud Spielstand): keine Meldung.
+// * ein schon abgeholtes Ziel beim Laden (Neuladen, Cloud Spielstand): keine Meldung;
+// * ein abgelehnter oder nie übernommener Tipp, danach ein ersetzter Spielstand mit diesem Ziel abgeholt: keine Meldung.
 // Part of npm run test:browser; on its own: node --import tsx --test tests/browser/weekly-claim-toast-commit.test.ts
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
@@ -41,6 +42,7 @@ function App({ initial }) {
   const claim = (id) => { requestToast(id); setGame(claimUpdater(id)); };
   return <>
     <button id="claim" onClick={() => claim(window.__goal)}>claim</button>
+    <button id="replace" onClick={() => setGame({ features: window.__replacement })}>replace</button>
     <button id="stuck" onClick={() => startTransition(() => { claim(window.__goal); setStuck(true); })}>stuck</button>
     <Suspense fallback={<p>waiting</p>}>{stuck ? <Never /> : <p id="ready">ready</p>}</Suspense>
   </>;
@@ -64,6 +66,7 @@ async function open(claimed: string[]) {
   return page;
 }
 const toasts = (page: Page) => page.evaluate(() => [...(window as unknown as { __toasts: string[] }).__toasts]);
+const OPEN = `${week}:2:packsOpened`;
 const committed = (page: Page) => page.evaluate(() => (window as unknown as { __committed: () => { claimed: string[]; fragments: number; packs: string[] } }).__committed());
 
 test('a claim whose render never commits shows no message and collects nothing', async () => {
@@ -100,4 +103,18 @@ test('goals already collected when the game loads show no message', async () => 
   assert.deepEqual(await toasts(page), []);
   assert.deepEqual((await committed(page)).claimed, [FRAGMENTS, PACK]);
   await page.close();
+});
+
+test('a refused or never committed tap does not wait for a later save that holds the goal as collected', async () => {
+  for (const [button, id] of [['claim', OPEN], ['stuck', PACK]] as const) {
+    const page = await open([]);
+    await page.evaluate(([button, id]) => { (window as unknown as { __goal: string }).__goal = id; (document.getElementById(button) as HTMLButtonElement).click(); }, [button, id] as const);
+    await page.waitForTimeout(400);
+    assert.deepEqual(await toasts(page), [], `${button}: the tap itself shows nothing`);
+    await page.evaluate((replacement) => { (window as unknown as { __replacement: unknown }).__replacement = replacement; (document.getElementById('replace') as HTMLButtonElement).click(); }, features([id]) as unknown as Record<string, unknown>);
+    await page.waitForTimeout(400);
+    assert.deepEqual((await committed(page)).claimed, [id], `${button}: the replaced save is shown`);
+    assert.deepEqual(await toasts(page), [], `${button}: no message for a goal collected in a loaded save`);
+    await page.close();
+  }
 });
