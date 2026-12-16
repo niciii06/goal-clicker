@@ -73,7 +73,8 @@ import { monotonicNow } from "./game/clock";
 import { NEWER_VERSION_MESSAGE } from "./game/save-schema";
 import { exportCurrentSave, SaveFileControls } from "./save-file-controls";
 import { MATCH_RAN_WHILE_AWAY, matchRanWhileAway, missedMatchCaughtUp, summarizeMissedMatch } from "./match-missed";
-import { claimWeeklyGoal, ensureWeeklyGoals, notePackOpened, weeklyGoalsNeedUpdate } from "./weekly-goals";
+import { claimWeeklyGoal, ensureWeeklyGoals, notePackOpened, weeklyGoalsNeedUpdate, weeklyRewardLabel } from "./weekly-goals";
+import { useWeeklyClaimToast } from "./weekly-claim-toast";
 import { WeeklyGoalsPanel } from "./weekly-goals-panel";
 import { appBadgeCount, claimableAlbumGroupsOf, getOpenActions, returnSummary, sectionBadges, statusTitle } from "./qol/status";
 import type { OpenAction } from "./qol/status";
@@ -1279,6 +1280,10 @@ export function App() {
     // Server answers arrive in German; the toast shows them in the chosen language (localizeText, Etappe 6).
     setToastState((current) => pushToast(current, { text: localizeText(message), priority }));
   }
+  const requestWeeklyClaimToast = useWeeklyClaimToast(game.features, game.minigameWins, (goal) => {
+    const reward = dataText(weeklyRewardLabel(goal.reward));
+    showToast(`${t("logic.weeklyDone", { title: localizeText(goal.title) })}${goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: reward }) : `+${reward}`}`);
+  });
   const currentToast = toastState.current;
   useEffect(() => {
     if (!currentToast) return;
@@ -2788,14 +2793,13 @@ export function App() {
       setCoopBusy(false);
       return;
     }
-    let message = "";
+    // The updater stays pure; the message follows the committed claim (useWeeklyClaimToast), once, never for a refused one.
+    // Called in the tap itself, before any await, so the request and the claim share one task.
+    requestWeeklyClaimToast(goalId);
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
-      const claim = claimWeeklyGoal(features, goalId, Date.now(), current.minigameWins);
-      message = claim.ok ? `${t("logic.weeklyDone", { title: localizeText(claim.goal.title) })}${claim.goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: claim.label }) : `+${claim.label}`}` : claim.error;
-      return claim.ok ? { ...current, features } : current;
+      return claimWeeklyGoal(features, goalId, Date.now(), current.minigameWins).ok ? { ...current, features } : current;
     });
-    if (message) showToast(message);
   }
 
   // Single player: a new Zurich week starts its goals (and the baseline of every counter) as soon as it begins.

@@ -105,15 +105,33 @@ function availableMetrics(features: CounterFeatures): WeeklyMetric[] {
   });
 }
 
-/** The three goals of a week, the same for everybody with the same week and best league (and what is available). */
-export function generateWeeklyGoals(week: string, features: CounterFeatures): WeeklyGoal[] {
+/**
+ * Whether the mini games can be played. They are hidden (`.mini-game-hub, .mini-game-panel` in app/styles/base.css),
+ * so «Trainingsplatz» could never be reached. While this is false, a newly drawn week skips it; weeks already stored
+ * keep their goals, progress and claims. Set it to true together with showing the mini games again.
+ */
+export const WEEKLY_MINIGAMES_AVAILABLE = false;
+
+/**
+ * The three goals of a week, the same for everybody with the same week and best league (and what is available).
+ * The shuffle never depends on the mini games: without them, only a week that drew «Trainingsplatz» changes, where
+ * the next goal of the same shuffle takes its place, tier and reward. Every other week stays exactly as before.
+ */
+export function generateWeeklyGoals(week: string, features: CounterFeatures, minigamesAvailable = WEEKLY_MINIGAMES_AVAILABLE): WeeklyGoal[] {
   const division = features.seasonMode.highestDivision;
   const random = seededRandom(`${week}|${division}`);
   const pool = availableMetrics(features);
   for (let i = pool.length - 1; i > 0; i -= 1) { const j = Math.floor(random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+  const chosen = pool.slice(0, WEEKLY_GOAL_COUNT);
+  if (!minigamesAvailable) {
+    const slot = chosen.indexOf('minigameWins');
+    const next = pool.slice(WEEKLY_GOAL_COUNT).find((metric) => metric !== 'minigameWins');
+    if (slot >= 0 && next) chosen[slot] = next;
+    else if (slot >= 0) chosen.splice(slot, 1);
+  }
   const [easy, medium] = getWeeklyFragmentRewards(division);
   const pack = getTournamentRewardPack('cup', division).id as RewardPackId;
-  return pool.slice(0, WEEKLY_GOAL_COUNT).map((metric, tier) => ({
+  return chosen.map((metric, tier) => ({
     id: `${week}:${tier + 1}:${metric}`, metric, target: WEEKLY_METRIC_DEFINITIONS[metric].targets[tier],
     reward: tier === 0 ? { kind: 'fragments', amount: easy } : tier === 1 ? { kind: 'fragments', amount: medium } : { kind: 'pack', packId: pack },
   }));
