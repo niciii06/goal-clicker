@@ -1725,6 +1725,7 @@ export const gameEn = {
   "saveFile.restoreConfirm": "Restore",
   "saveFile.restoreCopy": "Copy in this browser",
   "saveFile.restoreTitle": "Restore previous save?",
+  "saveFile.restoreRollbackFailed": "The previous save could not be restored, and the attempt could not be fully undone. The copy of your previous save is still stored unchanged, you can try again.",
   "saveFile.rollbackFailed": "The save could not be loaded cleanly and could not be fully undone. Your previous save is kept as a copy in this browser: \"Restore previous save\".",
   "saveFile.storageFull": "The save could not be loaded because the browser storage is full. Your previous save is unchanged.",
   "saveFile.summary": "{goals} goals in total, {seasons} seasons, {stars} stars",

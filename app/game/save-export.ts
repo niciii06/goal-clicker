@@ -114,6 +114,8 @@ export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys, o
     // What the start of the game reads must be the imported game, not an older backup that looks further along.
     const startup = selectSafestStoredGame([STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS].map((key) => ({ key, raw: storage.getItem(key) })));
     if (startup?.key !== STORAGE_KEY) throw new Error("Der Spielstand würde beim Start nicht geladen.");
+    // Every key of the new game reads back as written (a storage that accepts a write but keeps something else counts as a failure).
+    if (SYNCED_SAVE_KEYS.some((key) => storage.getItem(key) !== (incoming[key] ?? null))) throw new Error("Der Spielstand liess sich nicht prüfen.");
     // Other open tabs still hold the replaced game and must not save it back. Last, so a failure before leaves the revision alone.
     bumpSaveRevision(storage);
   } catch (error) {
@@ -210,12 +212,45 @@ export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
  * Takes the last import back: the stored copy becomes the game again, and the game it replaces becomes the new copy (so this can be
  * undone too). `confirmedRaw` is the copy the player confirmed; if the stored copy is another one by now (another tab imported or restored),
  * nothing is applied.
+ *
+ * The copy is the only place of the game from before the import, so it stays until the restore is verified. First the same record is
+ * stored with the game on screen added under `replaced` (readers of the copy still see the previous game); then the replacement runs;
+ * only when it went through does the game on screen become the copy. A crash after any write, or an undo that only partly worked,
+ * leaves the previous game as the game or as the copy, and the game that was on screen in the record or the game.
  */
 export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
-  if (options.confirmedRaw !== undefined && readImportRecoveryRaw(storage) !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
+  const original = readImportRecoveryRaw(storage);
+  if (options.confirmedRaw !== undefined && original !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
   const recovery = readImportRecovery(storage, options.owner);
-  if (!recovery) return { ok: false, reason: "recovery", restored: true };
-  return importSaveKeys(storage, recovery.keys, options);
+  if (!recovery || original === null) return { ok: false, reason: "recovery", restored: true };
+  let next: string | null = null;
+  try {
+    const current = collectSaveKeys(storage, options.currentGame);
+    if (isLoadableGame(current[STORAGE_KEY])) {
+      const savedAt = (options.now ?? new Date()).toISOString();
+      const keys = JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys;
+      next = JSON.stringify({ version: 1, savedAt, owner: options.owner, keys } satisfies RecoveryRecord);
+      const both = JSON.stringify({ ...(JSON.parse(original) as RecoveryRecord), replaced: { savedAt, keys } });
+      let stored = false;
+      try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, both); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === both; } catch { stored = false; }
+      if (!stored) { putRecoveryBack(storage, original); return { ok: false, reason: "recovery", restored: true }; }
+    }
+  } catch {
+    putRecoveryBack(storage, original);
+    return { ok: false, reason: "recovery", restored: true };
+  }
+  try {
+    replaceLocalSave(storage, recovery.keys, options);
+  } catch (error) {
+    const restored = error instanceof ReplaceFailed && error.restored;
+    // Fully undone: the copy goes back to exactly what it was. Otherwise it stays as it is now: the previous game, plus the game from the screen.
+    if (restored) putRecoveryBack(storage, original);
+    return { ok: false, reason: "storage", restored };
+  }
+  // The previous game is the game now (replaceLocalSave read it back). The game from the screen becomes the copy; if that write is
+  // refused, the record keeps both games and the restore still counts.
+  if (next !== null) { try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, next); } catch { /* both games stay in the record */ } }
+  return { ok: true };
 }
 
 /** Runs a replacement with autosave suspended. It is resumed whenever the replacement did not happen, also when running it threw. */

@@ -1,6 +1,6 @@
 // Browser proof for "Spielstand aus Datei laden" (Chromium; the same file runs in Linux WebKit when the harness swaps the browser): the game on screen stays
 // recoverable without any file download, cancel and invalid files change nothing, a full storage aborts cleanly, an import reloads exactly once, a second tab
-// cannot bring the old game back. Guest contexts with synthetic saves only (an older Prestige 1 game and a Prestige 2 file). Run by hand after npm run build:
+// cannot bring the old game back, a failed restore keeps the copy of the previous game. Guest contexts with synthetic saves only (an older Prestige 1 game and a Prestige 2 file). Run by hand after npm run build:
 //   node --import tsx --test --test-concurrency=1 tests/browser/save-import-recovery.test.ts
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -225,5 +225,48 @@ test('6: a partly failed undo (the game and a companion key refuse) keeps the co
     await restore.getByRole('button', { name: 'Wiederherstellen' }).click();
     await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
     assert.ok((await stored(page))!.clicks >= 308, 'B is back'); assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), layoutA);
+  } finally { await context.close(); }
+});
+
+test('7: a restore that fails and cannot be fully undone keeps the copy of the previous game, says so truthfully, does not reload, and a retry restores it', async () => {
+  const { context, page, counts } = await open(A());
+  try {
+    const layoutA = await page.evaluate((key) => localStorage.getItem(key)!, LAYOUT_STORAGE_KEY);
+    await clubTab(page);
+    await pick(page, fileOf(C(), { [LAYOUT_STORAGE_KEY]: '["c-layout"]' }));
+    const confirm = dialog(page, 'Spielstand aus Datei laden?'); await confirm.waitFor();
+    await confirm.getByRole('button', { name: 'Spielstand ersetzen' }).click();
+    await page.waitForFunction(() => document.readyState === 'complete'); await page.waitForLoadState('networkidle'); await page.waitForTimeout(1500);
+    assert.equal(counts().loads, 2, 'the import reloaded once');
+    assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 2, 'C is the game');
+    await clubTab(page);
+    // Restoring: the previous game cannot be written, and putting back the layout stored now is refused as well.
+    const before = await page.evaluate(([importKey, layoutKey]) => ({ copy: JSON.parse(localStorage.getItem(importKey)!) as { keys: Record<string, string> }, layout: localStorage.getItem(layoutKey) }), [IMPORT_RECOVERY_STORAGE_KEY, LAYOUT_STORAGE_KEY] as const);
+    // The restore writes the previous game re-serialized; its save time identifies it.
+    const previousGame = `"lastSaved":${(JSON.parse(before.copy.keys[SAVE_KEY]) as { lastSaved: number }).lastSaved}`;
+    assert.ok(before.layout && before.layout !== layoutA, `the layout stored now is not the previous one (${before.layout})`);
+    // The seeding script returns early after the first load, so the full storage rule is installed again in this document.
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k: string, v: string) { const rules = (window as unknown as { __rule?: { key: string; contains?: string }[] | null }).__rule; if (rules && this === localStorage && rules.some((rule) => k === rule.key && (!rule.contains || String(v).includes(rule.contains)))) throw new DOMException('Quota exceeded', 'QuotaExceededError'); return original.call(this, k, v); };
+    });
+    await rule(page, [{ key: SAVE_KEY, contains: previousGame }, { key: LAYOUT_STORAGE_KEY, contains: before.layout! }]);
+    await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();
+    const restore = dialog(page, 'Vorherigen Stand wiederherstellen?'); await restore.waitFor();
+    await restore.getByRole('button', { name: 'Wiederherstellen' }).click();
+    await toast(page, /Kopie deines vorherigen Stands ist unverändert/);
+    await rule(page, null);
+    assert.equal(counts().loads, 2, 'no reload');
+    const copy = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { keys: Record<string, string> }, IMPORT_RECOVERY_STORAGE_KEY);
+    assert.equal(JSON.parse(copy.keys[SAVE_KEY]).features.seasonMode.prestigeCount, 1, 'the copy is still the previous game');
+    assert.equal(copy.keys[LAYOUT_STORAGE_KEY], layoutA, 'with its layout');
+    // The retry brings the previous game and its layout back.
+    await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();
+    const again = dialog(page, 'Vorherigen Stand wiederherstellen?'); await again.waitFor();
+    await again.getByRole('button', { name: 'Wiederherstellen' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    assert.equal(counts().loads, 3, 'one reload for the successful restore');
+    assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 1, 'the previous game is back');
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), layoutA);
   } finally { await context.close(); }
 });

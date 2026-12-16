@@ -1726,6 +1726,7 @@ export const gameDe = {
   "saveFile.restoreConfirm": "Wiederherstellen",
   "saveFile.restoreCopy": "Kopie im Browser",
   "saveFile.restoreTitle": "Vorherigen Stand wiederherstellen?",
+  "saveFile.restoreRollbackFailed": "Der vorherige Stand konnte nicht wiederhergestellt und der Versuch nicht ganz zurückgenommen werden. Die Kopie deines vorherigen Stands ist unverändert gespeichert, du kannst es nochmal versuchen.",
   "saveFile.rollbackFailed": "Der Spielstand konnte nicht sauber geladen werden und nicht ganz zurückgesetzt werden. Dein vorheriger Stand liegt als Kopie im Browser bereit: «Vorherigen Stand wiederherstellen».",
   "saveFile.storageFull": "Der Spielstand konnte nicht geladen werden, der Browser Speicher ist voll. Dein bisheriger Spielstand ist unverändert.",
   "saveFile.summary": "{goals} Tore insgesamt, {seasons} Saisons, {stars} Sterne",

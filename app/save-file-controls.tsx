@@ -27,12 +27,12 @@ export function exportCurrentSave(currentGame: unknown) {
 type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: string | null; current: SaveSummary | null };
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
-function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void) {
+function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
   // A cloud replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
   if (cloudReplacementUnresolved()) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   if (outcome.ok) { window.location.reload(); return; }
-  onMessage(outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : t("saveFile.rollbackFailed"));
+  onMessage(outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : restoring ? t("saveFile.restoreRollbackFailed") : t("saveFile.rollbackFailed"));
 }
 
 function subscribeStorage(onChange: () => void) {
@@ -87,7 +87,7 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     const confirmedRaw = restoring;
     setRestoring(null);
     if (confirmedRaw === null) return;
-    replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage);
+    replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage, true);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;
