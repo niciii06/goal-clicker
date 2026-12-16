@@ -10,8 +10,13 @@ on:
 permissions:
   contents: read
 
+# The checks used to run one after the other in a single job under a 25 minute limit. The production smoke suite alone now takes about
+# 16 minutes, so the account suites were cut off by the limit (no failed assertion, the job was cancelled). The same checks now run in three
+# jobs side by side, each with its own runner, scratch database and 25 minute limit, and `validate` is the one gate that is green only when
+# every one of them succeeded. Nothing was removed, shortened or loosened: the same npm commands, test lists, audit level and database checks.
 jobs:
-  validate:
+  # Types, lint, dependency audit, unit tests (with the production build and the rendered HTML test) and the PostgreSQL tests.
+  checks:
     # Pinned: playwright-core 1.56.1 supports Chromium on Ubuntu 24.04, but not on the Ubuntu 26.04 that
     # ubuntu-latest now resolves to ("Playwright does not support chromium on ubuntu26.04-x64").
     # Move to a newer image together with a playwright-core upgrade that supports it.
@@ -53,11 +58,89 @@ jobs:
         run: npm run test:db
         env:
           TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
+
+  # The browser smoke suite against the production build (.next, port 8799). It needs no database.
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci --no-fund
+      - name: Build the production app
+        run: npm run build
       - name: Install Chromium for browser tests
         run: npx playwright-core install --with-deps chromium
       - name: Run browser smoke tests against the production build
         run: npm run test:browser
+
+  # The account browser suites (login, profile, cloud save) with their own scratch database. The four files used to run `next build`
+  # once each with the same settings; one build here is reused through ACCOUNT_TEST_REUSE_BUILD (every file starts its own login
+  # stand in on its own port, empties the scratch database and serves the build on its own port).
+  account:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: goalclicker_account_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install exact dependencies
+        run: npm ci --no-fund
+      - name: Install Chromium for browser tests
+        run: npx playwright-core install --with-deps chromium
+      # The values are the ones the test files pass to `next build` and `next start`; a failing build fails this step like the assertion in the tests did.
+      - name: Build the app once with the account test login settings
+        run: npx next build && test -f .next-account/BUILD_ID
+        env:
+          NEXT_DIST_DIR: .next-account
+          NEON_AUTH_BASE_URL: http://127.0.0.1:54399/neondb/auth
+          NEON_AUTH_COOKIE_SECRET: browser-test-cookie-secret-0123456789abcdef
+          LEGACY_PASSWORD_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_account_test
+          AUTH_SESSION_CACHE_SECONDS: '0'
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_account_test
       - name: Run account browser tests (login, profile, cloud save)
         run: npm run test:account
         env:
-          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_test
+          TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/goalclicker_account_test
+          ACCOUNT_TEST_REUSE_BUILD: '1'
+
+  # The one stable gate (same name as the former single job). `always()` makes it run when a job failed, was skipped or was cancelled, and it
+  # is green only when all three finished with exactly "success".
+  validate:
+    needs: [checks, smoke, account]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require every job to have succeeded
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          SMOKE_RESULT: ${{ needs.smoke.result }}
+          ACCOUNT_RESULT: ${{ needs.account.result }}
+        run: |
+          status=0
+          for entry in "checks=$CHECKS_RESULT" "smoke=$SMOKE_RESULT" "account=$ACCOUNT_RESULT"; do
+            echo "${entry%%=*}: ${entry#*=}"
+            if [ "${entry#*=}" != "success" ]; then status=1; fi
+          done
+          if [ "$status" -ne 0 ]; then echo "At least one required job did not succeed (failed, skipped or cancelled)."; fi
+          exit "$status"
