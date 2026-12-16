@@ -2788,14 +2788,21 @@ export function App() {
       setCoopBusy(false);
       return;
     }
-    let message = "";
+    // React may run the updater only during the next render (pending passive goals are flushed first), so the message
+    // follows from inside it, once, as with star packs. A refused claim (already collected, a second tap) shows nothing.
+    let announced = false;
     setGame((current) => {
       const features = normalizeGameFeatures(current.features);
       const claim = claimWeeklyGoal(features, goalId, Date.now(), current.minigameWins);
-      message = claim.ok ? `${t("logic.weeklyDone", { title: localizeText(claim.goal.title) })}${claim.goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: claim.label }) : `+${claim.label}`}` : claim.error;
-      return claim.ok ? { ...current, features } : current;
+      if (!claim.ok) return current;
+      if (!announced) {
+        announced = true;
+        const reward = dataText(claim.label);
+        const message = `${t("logic.weeklyDone", { title: localizeText(claim.goal.title) })}${claim.goal.reward.kind === "pack" ? t("logic.weeklyPackReady", { label: reward }) : `+${reward}`}`;
+        window.setTimeout(() => showToast(message), 0);
+      }
+      return { ...current, features };
     });
-    if (message) showToast(message);
   }
 
   // Single player: a new Zurich week starts its goals (and the baseline of every counter) as soon as it begins.
