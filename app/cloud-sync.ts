@@ -5,10 +5,11 @@
 // Signing in is required, so the save in the profile always wins: a device never asks, it takes the newer
 // cloud save. Only a cloud save from a device that merely collected passive goals (nobody clicked there)
 // is overwritten by a device that is actually played, so an idle tab cannot wipe real progress.
-import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
+import { BACKUP_STORAGE_KEY, COOP_ROOM_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, PLAYER_NAME_KEY, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./game/constants";
 import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "./cloud-save-rules";
 import type { CloudSaveKeys } from "./cloud-save-rules";
 import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
+import { readEffectiveImportRecoveryRaw, settleImportRestore } from "./game/import-recovery";
 import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
 import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
@@ -112,7 +113,7 @@ export function readLocalSaveKeys(): CloudSaveKeys {
 function holdsOwnImportRecovery(userId: string): boolean {
   if (!userId || readCloudMetaOwner() !== userId) return false;
   try {
-    const record = JSON.parse(localStorage.getItem(IMPORT_RECOVERY_STORAGE_KEY) ?? "null") as { version?: unknown; owner?: unknown } | null;
+    const record = JSON.parse(readEffectiveImportRecoveryRaw(localStorage) ?? "null") as { version?: unknown; owner?: unknown } | null;
     return record?.version === 1 && record.owner === userId;
   } catch { return false; }
 }
@@ -128,7 +129,9 @@ const BASE_REPLACED_KEYS = [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_ST
  * of new records. An older record has no such field: its omission does not prove the copy was absent, so recovering
  * from it neither writes, removes nor verifies that key (see `matches` and `restorePrevious`).
  */
-const REPLACED_KEYS = [...BASE_REPLACED_KEYS, IMPORT_RECOVERY_STORAGE_KEY];
+/** Keys newer records hold and older ones may omit; an omitted one is neither written, removed nor verified on recovery. */
+const OPTIONAL_REPLACED_KEYS = [IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY];
+const REPLACED_KEYS = [...BASE_REPLACED_KEYS, ...OPTIONAL_REPLACED_KEYS];
 export type StoredValues = Record<string, string | null>;
 /**
  * Whose the previous save was: "account" (its meta names an account), "guest" (there is no meta at all: a save
@@ -153,9 +156,8 @@ export class CloudApplyError extends Error {
   }
 }
 
-// The import copy only enters the checksum where the record has the field, so records of earlier versions stay valid as written.
-const hasImportField = (previous: StoredValues) => Object.hasOwn(previous, IMPORT_RECOVERY_STORAGE_KEY);
-const recordSum = (previous: StoredValues, ownership: Ownership, owner: string | null, by: string) => hashText(JSON.stringify([ownership, owner, by, ...BASE_REPLACED_KEYS.map((key) => [key, previous[key] ?? null]), ...(hasImportField(previous) ? [[IMPORT_RECOVERY_STORAGE_KEY, previous[IMPORT_RECOVERY_STORAGE_KEY] ?? null]] : [])]));
+// The import copy keys only enter the checksum where the record has the field, so records of earlier versions stay valid as written.
+const recordSum = (previous: StoredValues, ownership: Ownership, owner: string | null, by: string) => hashText(JSON.stringify([ownership, owner, by, ...BASE_REPLACED_KEYS.map((key) => [key, previous[key] ?? null]), ...OPTIONAL_REPLACED_KEYS.filter((key) => Object.hasOwn(previous, key)).map((key) => [key, previous[key] ?? null])]));
 
 /** No meta: a guest's save. A meta with a usable account: that account. Anything else that is present: unknown. */
 function classifyOwner(metaText: string | null): { ownership: Ownership; owner: string | null } {
@@ -180,11 +182,12 @@ function parseRecord(text: string | null): ReplaceRecord | null {
       if (value !== null && typeof value !== "string") return null;
       previous[key] = value;
     }
-    // Optional: a record without the import copy field says nothing about it.
-    if (Object.hasOwn(raw.previous, IMPORT_RECOVERY_STORAGE_KEY)) {
-      const value = (raw.previous as Record<string, unknown>)[IMPORT_RECOVERY_STORAGE_KEY];
+    // Optional: a record without an import copy field says nothing about that key.
+    for (const key of OPTIONAL_REPLACED_KEYS) {
+      if (!Object.hasOwn(raw.previous, key)) continue;
+      const value = (raw.previous as Record<string, unknown>)[key];
       if (value !== null && typeof value !== "string") return null;
-      previous[IMPORT_RECOVERY_STORAGE_KEY] = value;
+      previous[key] = value;
     }
     const owner = raw.owner as string | null;
     return raw.sum === recordSum(previous, ownership, owner, raw.by) ? { v: 3, ownership, owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
@@ -380,6 +383,8 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
   const incoming = cleanCloudSaveKeys(save.keys);
   if (!incoming) throw new CloudApplyError("Der Cloud Spielstand ist leer und wird nicht geladen.", true);
   if (cloudReplacementUnresolved()) throw new CloudApplyError("Ein früherer Austausch ist nicht abgeschlossen.", false);
+  // A restore of a file import cut off before its copy moved is finished first, while the stored game still shows what it wrote.
+  settleImportRestore(localStorage, { markerChecked: true });
   const previous: StoredValues = {};
   let recordText: string;
   // The verified screen copy of an import survives only for the very same account: the account metadata that was
@@ -408,7 +413,7 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
     throw new CloudApplyError("Der Speicher ist nicht lesbar oder voll.", clearOwnPartialRecord(recordText), { cause: error });
   }
   try {
-    for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...(keepImportCopy ? [] : [IMPORT_RECOVERY_STORAGE_KEY]), ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
+    for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...(keepImportCopy ? [] : [IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY]), ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
     for (const [key, value] of Object.entries(incoming)) if (value !== undefined) localStorage.setItem(key, value);
     const meta: CloudMeta = { userId, version: save.version, hash: hashText(serializeCloudSaveKeys(incoming)), played: false };
     writeCloudMeta(meta);
@@ -417,7 +422,7 @@ export function applyCloudSave(userId: string, save: CloudSaveState) {
     // The new state, complete and as written (a tab that wrote in between would show here), before anything unlocks.
     const expected: StoredValues = {};
     for (const key of REPLACED_KEYS) expected[key] = (incoming as Record<string, string | undefined>)[key] ?? null;
-    expected[IMPORT_RECOVERY_STORAGE_KEY] = keepImportCopy ? previous[IMPORT_RECOVERY_STORAGE_KEY] ?? null : null;
+    for (const key of OPTIONAL_REPLACED_KEYS) expected[key] = keepImportCopy ? previous[key] ?? null : null;
     expected[CLOUD_META_KEY] = JSON.stringify(meta);
     expected[SAVE_REVISION_KEY] = String(revision);
     if (!finalize(recordText, expected)) throw new Error("Der neue Stand ließ sich nicht verifiziert abschließen.");
@@ -437,7 +442,7 @@ export function clearLocalAccountData() {
   // While a replacement is unsettled, the keys in this browser belong to its recovery: nobody clears them, whoever signs out.
   // That includes the import copy; a normal sign out after the lock has cleared removes it as before.
   if (cloudReplacementUnresolved()) return;
-  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
+  for (const key of [...SYNCED_SAVE_KEYS, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY, ...LEGACY_STORAGE_KEYS, CLOUD_META_KEY, COOP_ROOM_KEY, PLAYER_NAME_KEY]) localStorage.removeItem(key);
   // The recovery record of an unsettled replacement is deliberately not part of this: only a verified recoverReplacement
   // (or the replacement itself, once it is verified) ever removes it.
 }

@@ -1721,6 +1721,7 @@ export const gameEn = {
   "saveFile.saved": "Download of the backup file started. Check that the file was really saved.",
   "saveFile.restore": "Restore previous save",
   "saveFile.restoreBody": "This copy replaces your current save. The current save then stays as a temporary copy in this browser.",
+  "saveFile.copySame": "The copy is the same save as the current one. Nothing was replaced.",
   "saveFile.copyChanged": "The copy has changed in the meantime. Nothing was replaced. Please open the restore again.",
   "saveFile.restoreConfirm": "Restore",
   "saveFile.restoreCopy": "Copy in this browser",

@@ -12,7 +12,7 @@ import type { Browser, Page } from 'playwright-core';
 import { normalizeGameFeatures } from '../../app/feature-data.ts';
 import type { GameFeatures } from '../../app/feature-data.ts';
 import { buildSaveFile } from '../../app/game/save-export.ts';
-import { ALBUM_MILESTONES_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LAYOUT_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
+import { ALBUM_MILESTONES_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LAYOUT_STORAGE_KEY, TUTORIAL_STORAGE_KEY, WHATS_NEW_STORAGE_KEY } from '../../app/game/constants.ts';
 import { WHATS_NEW } from '../../app/whats-new.ts';
 
 const PORT = Number(process.env.SAVE_IMPORT_PORT ?? 8941), BASE = `http://127.0.0.1:${PORT}`, SAVE_KEY = 'goalClickerSiteSaveV3';
@@ -268,5 +268,54 @@ test('7: a restore that fails and cannot be fully undone keeps the copy of the p
     assert.equal(counts().loads, 3, 'one reload for the successful restore');
     assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 1, 'the previous game is back');
     assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), layoutA);
+  } finally { await context.close(); }
+});
+
+/** The goals a summary line in the restore dialog names ("600’000 Tore insgesamt" gives 600000), per paragraph. */
+const dialogGoals = (page: Page) => dialog(page, 'Vorherigen Stand wiederherstellen?').locator('p').evaluateAll((items) => items.map((p) => { const m = /([\d’'.,\s]+) Tore insgesamt/.exec(p.textContent ?? ''); return m ? Number(m[1].replace(/\D/g, '')) : null; }));
+const recordOf = (save: Save, extra: Record<string, string> = {}) => JSON.stringify({ version: 1, savedAt: new Date().toISOString(), owner: null, keys: { [SAVE_KEY]: JSON.stringify(save), ...extra } });
+
+test('8: a restore cut off after the game was written: after the reload the button offers the game that was on screen (C), the dialog says so, and it restores', async () => {
+  // Left behind by the cut off restore: the restored game A (with its companion keys) is the game, its copy record still names A, and C waits.
+  const a = A(), c = C();
+  const { context, page, problems, counts } = await open(a, { ...COMPANIONS_A, [IMPORT_RECOVERY_STORAGE_KEY]: recordOf(a, COMPANIONS_A), [IMPORT_RECOVERY_NEXT_STORAGE_KEY]: recordOf(c, { [LAYOUT_STORAGE_KEY]: '["side","feature","shop","hero"]', [WHATS_NEW_STORAGE_KEY]: WHATS_NEW[0].id, [TUTORIAL_STORAGE_KEY]: '{"status":"done"}' }) });
+  try {
+    const keys = await page.evaluate(([copyKey, nextKey]) => ({ copy: localStorage.getItem(copyKey), next: localStorage.getItem(nextKey) }), [IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY] as const);
+    assert.equal(keys.next, null, 'the start settled the waiting copy');
+    assert.equal(JSON.parse(JSON.parse(keys.copy!).keys[SAVE_KEY]).features.seasonMode.prestigeCount, 2, 'C is the copy now');
+    assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 1, 'A is the game');
+    await clubTab(page);
+    await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();
+    await dialog(page, 'Vorherigen Stand wiederherstellen?').waitFor();
+    const [copyGoals, currentGoals] = await dialogGoals(page);
+    assert.equal(copyGoals, c.totalGoals, 'the dialog names C as the copy'); assert.ok(currentGoals !== null && currentGoals >= a.totalGoals, `and A as the current save (${currentGoals})`);
+    await dialog(page, 'Vorherigen Stand wiederherstellen?').getByRole('button', { name: 'Wiederherstellen' }).click();
+    await page.waitForLoadState('networkidle'); await page.waitForTimeout(4000);
+    assert.equal(counts().loads, 2, 'one reload for the restore');
+    assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 2, 'C is the game');
+    assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), '["side","feature","shop","hero"]', 'with its layout (a valid one, so the start keeps it)');
+    await clubTab(page);
+    await page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true }).click();
+    const [backGoals] = await dialogGoals(page);
+    assert.ok(backGoals !== null && backGoals >= a.totalGoals, `A is offered back (${backGoals})`);
+    assert.deepEqual(problems, []);
+  } finally { await context.close(); }
+});
+
+test('9: a copy that is the stored game itself is not offered: no restore button, and a different copy is', async () => {
+  const { context, page, problems } = await open(A());
+  try {
+    // Autosave cannot change the stored game during the check (its writes are refused the way a full storage does).
+    await rule(page, { key: SAVE_KEY });
+    await page.evaluate(([copyKey, saveKey]) => { localStorage.setItem(copyKey, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), owner: null, keys: { [saveKey]: localStorage.getItem(saveKey) } })); }, [IMPORT_RECOVERY_STORAGE_KEY, SAVE_KEY] as const);
+    await clubTab(page);
+    const restoreButton = page.getByRole('button', { name: 'Vorherigen Stand wiederherstellen', exact: true });
+    await page.getByRole('button', { name: 'Spielstand als Datei sichern', exact: true }).waitFor();
+    assert.equal(await restoreButton.count(), 0, 'no restore of the game onto itself');
+    // Control: the same page with a copy of another game offers it.
+    await page.evaluate(([copyKey, record]) => { localStorage.setItem(copyKey, record); window.dispatchEvent(new StorageEvent('storage', { key: copyKey })); }, [IMPORT_RECOVERY_STORAGE_KEY, recordOf(C())] as const);
+    await restoreButton.waitFor({ state: 'visible', timeout: 5000 });
+    await rule(page, null);
+    assert.deepEqual(problems, []);
   } finally { await context.close(); }
 });

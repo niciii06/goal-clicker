@@ -3,12 +3,15 @@
 // the file is checked first, the player sees what it holds and confirms, and the game as it is on screen is
 // stored in this browser (own key, read back and compared, never rotated by autosave) before anything is replaced.
 // A file download is only a request to the browser and proves nothing, so it is no part of that guarantee.
-import { BACKUP_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
+import { BACKUP_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, LEGACY_STORAGE_KEYS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
 import { cleanCloudSaveKeys, hasProgress, readSaveSchemaVersion, serializeCloudSaveKeys, summarizeSave, SYNCED_SAVE_KEYS } from "../cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "../cloud-save-rules";
 import { isSaveFromNewerVersion } from "./save-schema";
 import { bumpSaveRevision, SAVE_REVISION_KEY } from "./save-revision";
 import { hasStoredProgress, parseStoredGame, selectSafestStoredGame } from "../save-safety";
+import { readEffectiveImportRecoveryRaw, settleImportRestore } from "./import-recovery";
+
+export { settleImportRestore };
 
 export const SAVE_FILE_FORMAT = "goal-clicker-save";
 export const SAVE_FILE_FORMAT_VERSION = 1;
@@ -150,7 +153,7 @@ export type ImportRecovery = { savedAt: string; keys: CloudSaveKeys; summary: Sa
  */
 export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: string | null): ImportRecovery | null {
   try {
-    const record = JSON.parse(storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) ?? "null") as Partial<RecoveryRecord> | null;
+    const record = JSON.parse(readEffectiveImportRecoveryRaw(storage) ?? "null") as Partial<RecoveryRecord> | null;
     if (!record || record.version !== 1 || (record.owner ?? null) !== owner || typeof record.savedAt !== "string") return null;
     const keys = cleanCloudSaveKeys(record.keys);
     const summary = summarizeSave(keys);
@@ -162,8 +165,8 @@ export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: str
 
 export type ImportOutcome =
   | { ok: true }
-  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. Nothing was replaced in all three cases. */
-  | { ok: false; reason: "recovery" | "storage" | "changed"; restored: boolean };
+  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. `same`: the copy is the game itself, there is nothing to restore. Nothing was replaced in all four cases. */
+  | { ok: false; reason: "recovery" | "storage" | "changed" | "same"; restored: boolean };
 
 type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date };
 
@@ -174,6 +177,8 @@ type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | n
  * replacement the previous copy is put back only when every key was verified to be as before; otherwise the new copy stays, it is the way back.
  */
 export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys, options: ImportOptions): ImportOutcome {
+  // A restore cut off before its copy moved is finished first, so the copy this import replaces is the settled one.
+  settleImportRestore(storage);
   let previousRecovery: string | null;
   try {
     const current = collectSaveKeys(storage, options.currentGame);
@@ -191,65 +196,85 @@ export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys,
   }
   try {
     replaceLocalSave(storage, incoming, options);
-    return { ok: true };
   } catch (error) {
     const restored = error instanceof ReplaceFailed && error.restored;
     if (restored) putRecoveryBack(storage, previousRecovery);
     return { ok: false, reason: "storage", restored };
   }
+  // A copy still waiting from an earlier cut off restore belongs to a game that is not on screen any more.
+  try { storage.removeItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY); } catch { /* it is never offered next to a settled copy */ }
+  return { ok: true };
 }
 
+function putKeyBack(storage: ReplaceStorage, key: string, previous: string | null) {
+  try { if (previous === null) storage.removeItem(key); else storage.setItem(key, previous); } catch { /* keep going */ }
+}
 function putRecoveryBack(storage: ReplaceStorage, previous: string | null) {
-  try { if (previous === null) storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); else storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, previous); } catch { /* keep going */ }
+  putKeyBack(storage, IMPORT_RECOVERY_STORAGE_KEY, previous);
 }
 
 /** The raw text of the stored copy, to remember which copy a confirmation dialog showed. */
 export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
-  try { return storage.getItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { return null; }
+  try { return readEffectiveImportRecoveryRaw(storage); } catch { return null; }
 }
 
 /**
  * Takes the last import back: the stored copy becomes the game again, and the game it replaces becomes the new copy (so this can be
  * undone too). `confirmedRaw` is the copy the player confirmed; if the stored copy is another one by now (another tab imported or restored),
- * nothing is applied.
+ * nothing is applied. A copy that is the game itself is not restored (`same`).
  *
- * The copy is the only place of the game from before the import, so it stays until the restore is verified. First the same record is
- * stored with the game on screen added under `replaced` (readers of the copy still see the previous game); then the replacement runs;
- * only when it went through does the game on screen become the copy. A crash after any write, or an undo that only partly worked,
- * leaves the previous game as the game or as the copy, and the game that was on screen in the record or the game.
+ * The copy is the only place of the game from before the import, so it stays until the restore is verified. First the game on screen is
+ * stored under its own waiting key and read back; then the replacement runs; only when it went through does the copy key go and the
+ * waiting game take its place. A crash after any write, a refused last write or an undo that only partly worked leaves the copy's game as
+ * the game or as the copy, and the game from the screen as the game or waiting; the next start settles the waiting game into the copy
+ * when the stored game is the copy's game (app/game/import-recovery.ts), before autosave can change it.
  */
 export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
+  settleImportRestore(storage);
   const original = readImportRecoveryRaw(storage);
   if (options.confirmedRaw !== undefined && original !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
   const recovery = readImportRecovery(storage, options.owner);
   if (!recovery || original === null) return { ok: false, reason: "recovery", restored: true };
+  let current: CloudSaveKeys;
+  let waiting: string | null;
+  try {
+    // The copy has to be in its own key (settled), so the waiting key is free for the game on screen.
+    if (storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) !== original) return { ok: false, reason: "recovery", restored: true };
+    current = collectSaveKeys(storage, options.currentGame);
+    waiting = storage.getItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY);
+  } catch {
+    return { ok: false, reason: "recovery", restored: true };
+  }
+  if (current[STORAGE_KEY] !== undefined && current[STORAGE_KEY] === recovery.keys[STORAGE_KEY]) return { ok: false, reason: "same", restored: true };
   let next: string | null = null;
   try {
-    const current = collectSaveKeys(storage, options.currentGame);
     if (isLoadableGame(current[STORAGE_KEY])) {
-      const savedAt = (options.now ?? new Date()).toISOString();
       const keys = JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys;
-      next = JSON.stringify({ version: 1, savedAt, owner: options.owner, keys } satisfies RecoveryRecord);
-      const both = JSON.stringify({ ...(JSON.parse(original) as RecoveryRecord), replaced: { savedAt, keys } });
+      next = JSON.stringify({ version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys } satisfies RecoveryRecord);
       let stored = false;
-      try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, both); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === both; } catch { stored = false; }
-      if (!stored) { putRecoveryBack(storage, original); return { ok: false, reason: "recovery", restored: true }; }
+      try { storage.setItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY, next); stored = storage.getItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY) === next; } catch { stored = false; }
+      if (!stored) { putKeyBack(storage, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting); return { ok: false, reason: "recovery", restored: true }; }
     }
   } catch {
-    putRecoveryBack(storage, original);
+    putKeyBack(storage, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting);
     return { ok: false, reason: "recovery", restored: true };
   }
   try {
     replaceLocalSave(storage, recovery.keys, options);
   } catch (error) {
     const restored = error instanceof ReplaceFailed && error.restored;
-    // Fully undone: the copy goes back to exactly what it was. Otherwise it stays as it is now: the previous game, plus the game from the screen.
-    if (restored) putRecoveryBack(storage, original);
+    // Fully undone: everything is exactly as before (the copy too, in case another tab's start settled it while the game was written).
+    // Otherwise the copy stays unchanged and the game from the screen keeps waiting.
+    if (restored) { putRecoveryBack(storage, original); putKeyBack(storage, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting); }
     return { ok: false, reason: "storage", restored };
   }
-  // The previous game is the game now (replaceLocalSave read it back). The game from the screen becomes the copy; if that write is
-  // refused, the record keeps both games and the restore still counts.
-  if (next !== null) { try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, next); } catch { /* both games stay in the record */ } }
+  // The copy's game is the game now (replaceLocalSave read it back). The game from the screen becomes the copy: the old copy key goes
+  // (a removal, which a full storage does not refuse), then the waiting record moves into it. Whatever of this does not happen now, the
+  // next start does.
+  if (next !== null) {
+    try { storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { /* settled at the next start: the game is the copy's game */ }
+    settleImportRestore(storage);
+  }
   return { ok: true };
 }
 
