@@ -1723,6 +1723,8 @@ export const gameDe = {
   "saveFile.restore": "Vorherigen Stand wiederherstellen",
   "saveFile.restoreBody": "Diese Kopie ersetzt deinen aktuellen Stand. Der aktuelle Stand bleibt danach als vorübergehende Kopie in diesem Browser.",
   "saveFile.copySame": "Die Kopie ist derselbe Spielstand wie der aktuelle. Es wurde nichts ersetzt.",
+  "saveFile.locksUnavailable": "Dieser Browser kann Laden und Wiederherstellen nicht sicher gegen gleichzeitige Änderungen aus anderen Tabs absichern. Es wurde nichts ersetzt: Dein Spielstand und die Kopie zum Wiederherstellen sind unverändert. Nutze dafür bitte einen aktuellen Browser. Als Datei sichern geht weiterhin.",
+  "saveFile.locksBusy": "Gerade ersetzt ein anderer Tab den Spielstand. Es wurde nichts ersetzt: Dein Spielstand und die Kopie zum Wiederherstellen sind unverändert. Versuche es gleich noch einmal.",
   "saveFile.staleTab": "In einem anderen Tab wurde inzwischen weitergespielt. Es wurde nichts ersetzt. Die Seite lädt jetzt den neuesten Spielstand, danach kannst du es erneut versuchen.",
   "saveFile.copyChanged": "Die Kopie hat sich inzwischen geändert. Es wurde nichts ersetzt. Öffne die Wiederherstellung bitte erneut.",
   "saveFile.restoreConfirm": "Wiederherstellen",

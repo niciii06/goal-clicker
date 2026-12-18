@@ -1722,6 +1722,8 @@ export const gameEn = {
   "saveFile.restore": "Restore previous save",
   "saveFile.restoreBody": "This copy replaces your current save. The current save then stays as a temporary copy in this browser.",
   "saveFile.copySame": "The copy is the same save as the current one. Nothing was replaced.",
+  "saveFile.locksUnavailable": "This browser cannot safely protect loading and restoring against changes from other tabs at the same time. Nothing was replaced: your save and the restore copy are unchanged. Please use a current browser for this. Saving as a file still works.",
+  "saveFile.locksBusy": "Another tab is replacing the save right now. Nothing was replaced: your save and the restore copy are unchanged. Please try again in a moment.",
   "saveFile.staleTab": "The game was played on in another tab in the meantime. Nothing was replaced. The page now loads the latest save, then you can try again.",
   "saveFile.copyChanged": "The copy has changed in the meantime. Nothing was replaced. Please open the restore again.",
   "saveFile.restoreConfirm": "Restore",

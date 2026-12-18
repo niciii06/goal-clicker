@@ -436,24 +436,55 @@ test('writers in turn: after an unfinished replacement (game written, revision n
   assert.equal(persistLocalGame(game(185, { lastSaved: Date.now() }) as never), 'saved');
 });
 
-test('replacement lock: with Web Locks the claim and the run happen inside the lock, one after the other; without them (older browsers) the same checks apply', async () => {
+test('replacement lock: with Web Locks the claim and the run happen inside the lock, one after the other', async () => {
   const ok = { ok: true } as const;
   const log: string[] = [];
   let tail = Promise.resolve();
-  const locks = { request: (name: string, cb: () => unknown) => { log.push(`req ${name}`); const run = tail.then(() => cb()); tail = run.then(() => undefined, () => undefined); return run; } };
+  const locks = { request: (name: string, options: { mode: string }, cb: (lock: unknown) => unknown) => { log.push(`req ${name} ${options.mode}`); const run = tail.then(() => cb({ name })); tail = run.then(() => undefined, () => undefined); return run; } };
   let staleAfterFirst = false;
   const claim = () => { log.push('claim'); return staleAfterFirst ? 'stale' as const : 'ok' as const; };
   const first = runSerializedReplacement(() => { log.push('run 1'); staleAfterFirst = true; return ok; }, claim, locks);
   const second = runSerializedReplacement(() => { log.push('run 2'); return ok; }, claim, locks);
   assert.deepEqual(await first, ok);
   assert.deepEqual(await second, { ok: false, reason: 'stale', restored: true }, 'the second tab finds the first one\'s replacement');
-  assert.deepEqual(log, ['req goal-clicker-save', 'req goal-clicker-save', 'claim', 'run 1', 'claim']);
-  // Older browser: no lock manager.
+  assert.deepEqual(log, ['req goal-clicker-save exclusive', 'req goal-clicker-save exclusive', 'claim', 'run 1', 'claim']);
+  // A run that throws inside the lock is not repeated.
   let runs = 0;
-  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'ok', undefined), ok);
-  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'stale', undefined), { ok: false, reason: 'stale', restored: true });
-  // A lock request that fails before running falls back once; a run that throws inside the lock is not repeated.
-  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'ok', { request: () => Promise.reject(new Error('no locks here')) }), ok);
-  await assert.rejects(runSerializedReplacement(() => { runs++; throw new Error('boom'); }, () => 'ok', { request: (_n: string, cb: () => unknown) => Promise.resolve().then(cb) }), /boom/);
-  assert.equal(runs, 3);
+  await assert.rejects(runSerializedReplacement(() => { runs++; throw new Error('boom'); }, () => 'ok', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => Promise.resolve().then(() => cb({})) }), /boom/);
+  assert.equal(runs, 1);
+});
+
+test('replacement lock fails closed: no Web Locks, a failed request, no lock object or a lock held too long by another tab write nothing at all', async () => {
+  for (const kind of ['guest', 'account'] as const) {
+    if (kind === 'guest') reset({ [STORAGE_KEY]: raw(A), [BACKUP_STORAGE_KEY]: raw(game(900)), [SAVE_REVISION_KEY]: '4' }); else accountSetup();
+    markLocalSaveLoaded();
+    // A copy from an earlier import, so restore has something to refuse.
+    const owner = kind === 'guest' ? null : 'user-1';
+    const opts = kind === 'guest' ? { owner, isStale: localSaveIsStale } : { ...account, isStale: localSaveIsStale };
+    assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: A, ...opts }).ok, true);
+    markLocalSaveLoaded();
+    const before = dump();
+    const copy = readImportRecoveryRaw(localStorage);
+    let runs = 0;
+    const doImport = () => { runs++; return importSaveKeys(localStorage, importFile({ [STORAGE_KEY]: raw(game(70)) }), { currentGame: C, ...opts }); };
+    const doRestore = () => { runs++; return restoreImportRecovery(localStorage, { currentGame: C, ...opts, confirmedRaw: copy! }); };
+    const never = { request: () => new Promise<unknown>(() => {}) };
+    const aborting = { request: (_n: string, o: { signal?: AbortSignal }) => new Promise<unknown>((_r, reject) => o.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))) };
+    const cases: [string, unknown, number | undefined, string][] = [
+      ['no Web Locks', undefined, undefined, 'locks-unavailable'],
+      ['request without request()', {}, undefined, 'locks-unavailable'],
+      ['request rejects', { request: () => Promise.reject(new DOMException('denied', 'SecurityError')) }, undefined, 'locks-unavailable'],
+      ['granted without a lock', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => Promise.resolve().then(() => cb(null)) }, undefined, 'locks-busy'],
+      ['held by another tab (abortable)', aborting, 20, 'locks-busy'],
+      ['held by another tab (abort ignored, granted later)', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => new Promise<unknown>((resolve) => setTimeout(() => resolve(cb({})), 40)) }, 10, 'locks-busy'],
+    ];
+    for (const [label, locks, wait, reason] of cases) for (const op of [doImport, doRestore]) {
+      const outcome = await Promise.race([runSerializedReplacement(op, claimLocalSave, locks as never, wait ?? 10_000), new Promise((resolve) => setTimeout(() => resolve('pending'), 200))]);
+      assert.deepEqual(outcome, { ok: false, reason, restored: true }, `${kind}: ${label}`);
+      assert.equal(dump(), before, `${kind}: ${label}: not one write, not even the writer claim`);
+    }
+    assert.equal(runs, 0);
+    assert.equal(readImportRecoveryRaw(localStorage), copy, 'the restore copy is unchanged');
+    void never;
+  }
 });

@@ -39,6 +39,9 @@ async function replaceGame(run: () => ImportOutcome, onMessage: (text: string) =
     return runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   }, claimLocalSave);
   if (unresolved) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
+  // Nothing was written: the game and the restore copy are exactly as before.
+  if (!outcome.ok && outcome.reason === "locks-unavailable") { onMessage(t("saveFile.locksUnavailable")); return; }
+  if (!outcome.ok && outcome.reason === "locks-busy") { onMessage(t("saveFile.locksBusy")); return; }
   if (outcome.ok) { window.location.reload(); return; }
   // Another tab saved newer progress: nothing was written. This tab loads the stored game, then the player can try again.
   if (outcome.reason === "stale") { suspendLocalPersistence(); window.alert(t("saveFile.staleTab")); window.location.reload(); return; }
