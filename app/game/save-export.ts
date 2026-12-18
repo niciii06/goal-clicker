@@ -100,8 +100,11 @@ export function replaceLocalSave(storage: ReplaceStorage, keys: CloudSaveKeys, o
   const previousBackup = previous.get(BACKUP_STORAGE_KEY) ?? null;
   // Nothing is removed before the new values are in: a write the storage refuses leaves that key as it was, and
   // the main game is written last, so a failure part way never loses the previous game.
+  // A backup that is already the main game (left by an earlier attempt that was cut off after writing it, or by a rotation) holds
+  // nothing new: rotating it would push the intact older game out of the recovery slot. The recovery slot then stays as it is.
+  const rotateBackup = previousBackup !== null && previousBackup !== previousGame;
   const writes: [string, string | null][] = [
-    ...(previousBackup !== null ? [[RECOVERY_STORAGE_KEY, previousBackup] as [string, string]] : []),
+    ...(rotateBackup ? [[RECOVERY_STORAGE_KEY, previousBackup!] as [string, string]] : []),
     ...(previousGame !== null ? [[BACKUP_STORAGE_KEY, previousGame] as [string, string]] : []),
     ...SYNCED_SAVE_KEYS.filter((key) => key !== STORAGE_KEY).map((key) => [key, incoming[key] ?? null] as [string, string | null]),
     [STORAGE_KEY, incoming[STORAGE_KEY]!],

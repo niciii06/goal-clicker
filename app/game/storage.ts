@@ -302,8 +302,9 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
       const backupRaw = localStorage.getItem(BACKUP_STORAGE_KEY);
       const backup = parseStoredGame(backupRaw);
       if (!backup || compareStoredGameProgress(current, backup) >= 0) {
-        if (backupRaw && backup) localStorage.setItem(RECOVERY_STORAGE_KEY, backupRaw);
-        localStorage.setItem(BACKUP_STORAGE_KEY, currentRaw);
+        // A backup that already is the stored game is not rotated into the recovery slot (that would drop the older game there).
+        if (backupRaw && backup && backupRaw !== currentRaw) localStorage.setItem(RECOVERY_STORAGE_KEY, backupRaw);
+        if (backupRaw !== currentRaw) localStorage.setItem(BACKUP_STORAGE_KEY, currentRaw);
         lastRotationAt = now;
       }
     }
