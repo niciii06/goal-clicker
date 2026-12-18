@@ -180,6 +180,17 @@ function staleTab(options: ImportOptions) {
   if (!options.isStale) return false;
   try { return options.isStale() !== false; } catch { return true; }
 }
+/**
+ * Asked once more right before the game is replaced (the copy is written by then): another tab may have saved in between.
+ * The key this call wrote is put back; `restored` says whether it reads back exactly as before.
+ */
+function staleAfterCopy(storage: ReplaceStorage, options: ImportOptions, key: string, previous: string | null): ImportOutcome | null {
+  if (!staleTab(options)) return null;
+  putKeyBack(storage, key, previous);
+  let restored = false;
+  try { restored = storage.getItem(key) === previous; } catch { restored = false; }
+  return { ok: false, reason: "stale", restored };
+}
 
 /**
  * Replaces the game with `incoming`. The game on screen (with its companion keys) is stored under its own key first and read
@@ -206,6 +217,8 @@ export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys,
   } catch {
     return { ok: false, reason: "recovery", restored: true };
   }
+  const staleNow = staleAfterCopy(storage, options, IMPORT_RECOVERY_STORAGE_KEY, previousRecovery);
+  if (staleNow) return staleNow;
   try {
     replaceLocalSave(storage, incoming, options);
   } catch (error) {
@@ -272,6 +285,8 @@ export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOp
     putKeyBack(storage, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting);
     return { ok: false, reason: "recovery", restored: true };
   }
+  const staleNow = staleAfterCopy(storage, options, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting);
+  if (staleNow) return staleNow;
   try {
     replaceLocalSave(storage, recovery.keys, options);
   } catch (error) {

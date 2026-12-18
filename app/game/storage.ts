@@ -52,6 +52,16 @@ export { resumeLocalPersistence, suspendLocalPersistence } from "./persistence";
 const TAB_ID = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 const WRITER_FRESH_MS = 3 * 60_000;
 let knownRevision = 0;
+/**
+ * The stored game text this tab wrote last (undefined: it has not written since it loaded). A stored game that differs while
+ * the revision is still the same was written by a replacement that did not finish (it bumps the revision last): this tab
+ * cannot know what is current then and does not write its own game over it.
+ */
+let knownRaw: string | null | undefined;
+
+function changedWithoutRevision(revision: number, currentRaw: string | null) {
+  return knownRaw !== undefined && revision === knownRevision && currentRaw !== knownRaw;
+}
 
 /**
  * What a save attempt did. "stale": another tab saved since this one loaded; it has to load that save first.
@@ -63,8 +73,10 @@ export type LocalSaveResult = "saved" | "kept" | "stale" | "other-tab" | "failed
 export function markLocalSaveLoaded() {
   try {
     knownRevision = readSaveRevision(localStorage);
+    knownRaw = undefined;
   } catch {
     knownRevision = 0;
+    knownRaw = undefined;
   }
 }
 
@@ -97,7 +109,8 @@ export function isLocalSaveWriter() {
  */
 export function localSaveIsStale() {
   try {
-    return readSaveRevision(localStorage) > knownRevision;
+    const revision = readSaveRevision(localStorage);
+    return revision > knownRevision || changedWithoutRevision(revision, localStorage.getItem(STORAGE_KEY));
   } catch {
     return true;
   }
@@ -106,7 +119,8 @@ export function localSaveIsStale() {
 /** Makes this tab the one that saves, when the player uses it. "stale": it must load the newer save first. */
 export function claimLocalSave(now = Date.now()): "ok" | "stale" {
   try {
-    if (readSaveRevision(localStorage) > knownRevision) return "stale";
+    const revision = readSaveRevision(localStorage);
+    if (revision > knownRevision || changedWithoutRevision(revision, localStorage.getItem(STORAGE_KEY))) return "stale";
     markWriter(now);
   } catch {
     // Without storage there is nothing to coordinate.
@@ -121,6 +135,7 @@ export function clearStoredGames() {
   // Other tabs still hold the old game; the new revision keeps them from saving it back.
   try {
     knownRevision = bumpSaveRevision(localStorage);
+    knownRaw = null;
     markWriter(Date.now());
   } catch {
     // The reset itself went through.
@@ -149,6 +164,23 @@ function storedSchemaVersion(game: StoredGameLike | null) {
   return Number.isSafeInteger(version) && version > 0 ? version : 0;
 }
 
+/**
+ * Whether the backup holds a loadable game that is stored nowhere else (not the game, the recovery copy, the import copy or
+ * the waiting copy). Such a backup is never overwritten by a kept save: it may be the only place newer progress survived.
+ */
+function backupIsOnlyCopy(currentRaw: string) {
+  const backupRaw = localStorage.getItem(BACKUP_STORAGE_KEY);
+  if (backupRaw === null || backupRaw === currentRaw || !parseStoredGame(backupRaw)) return false;
+  if (localStorage.getItem(RECOVERY_STORAGE_KEY) === backupRaw) return false;
+  for (const key of [IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY]) {
+    try {
+      const record = JSON.parse(localStorage.getItem(key) ?? "null") as { keys?: Record<string, unknown> } | null;
+      if (record?.keys?.[STORAGE_KEY] === backupRaw) return false;
+    } catch { /* not a copy of it */ }
+  }
+  return true;
+}
+
 export function persistLocalGame(state: GameState): LocalSaveResult {
   if (localPersistenceSuspended()) return "suspended";
   const now = Date.now();
@@ -172,11 +204,13 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
     if (shouldRejectRegressedSave(current, next)) {
       // Another tab may have started a cloud replacement since this call began: nothing durable is written then.
       if (localPersistenceSuspended()) return "suspended";
-      if (currentRaw) localStorage.setItem(BACKUP_STORAGE_KEY, currentRaw);
+      if (currentRaw && !backupIsOnlyCopy(currentRaw)) localStorage.setItem(BACKUP_STORAGE_KEY, currentRaw);
       setLocalSaveFailed(false);
       return "kept";
     }
     if (localPersistenceSuspended()) return "suspended";
+    // A replacement that did not finish wrote the stored game: this tab's game does not win over it (the page loads it again).
+    if (changedWithoutRevision(revision, currentRaw)) return "stale";
     // The backup (and the recovery copy behind it) only rotate once a minute: three 300 KB writes every few
     // seconds cost more than a backup that is a minute old.
     if (currentRaw && current && now - lastRotationAt >= BACKUP_ROTATION_INTERVAL_MS) {
@@ -193,6 +227,7 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
     if (localPersistenceSuspended()) return "suspended";
     localStorage.setItem(STORAGE_KEY, nextRaw);
     knownRevision = bumpSaveRevision(localStorage);
+    knownRaw = nextRaw;
     lastWrite = { raw: nextRaw, revision: knownRevision, parsed: next };
     markWriter(now);
     setLocalSaveFailed(false);

@@ -10,7 +10,8 @@ import { STORAGE_KEY } from "./game/constants";
 import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { localSaveIsStale } from "./game/storage";
+import { claimLocalSave, localSaveIsStale } from "./game/storage";
+import { runSerializedReplacement } from "./game/save-lock";
 import { currentIntlTag, t } from "./i18n/runtime";
 
 const number = (value: number) => Math.floor(value).toLocaleString("de-CH");
@@ -28,10 +29,16 @@ export function exportCurrentSave(currentGame: unknown) {
 type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: string | null; current: SaveSummary | null };
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
-function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
+async function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
   // A cloud replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
   if (cloudReplacementUnresolved()) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
-  const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
+  // One replacement at a time across tabs; this tab becomes the one that saves first. Asked again once the lock is held.
+  let unresolved = false;
+  const outcome = await runSerializedReplacement(() => {
+    if (cloudReplacementUnresolved()) { unresolved = true; return { ok: false, reason: "recovery", restored: true }; }
+    return runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
+  }, claimLocalSave);
+  if (unresolved) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   if (outcome.ok) { window.location.reload(); return; }
   // Another tab saved newer progress: nothing was written. This tab loads the stored game, then the player can try again.
   if (outcome.reason === "stale") { suspendLocalPersistence(); window.alert(t("saveFile.staleTab")); window.location.reload(); return; }
@@ -87,14 +94,14 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     const keys = pending.keys;
     setPending(null);
     // The game on screen is stored in this browser first and read back; without that copy nothing is replaced.
-    replaceGame(() => importSaveKeys(localStorage, keys, options()), onMessage);
+    void replaceGame(() => importSaveKeys(localStorage, keys, options()), onMessage);
   }
 
   function confirmRestore() {
     const confirmedRaw = restoring;
     setRestoring(null);
     if (confirmedRaw === null) return;
-    replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage, true);
+    void replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage, true);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;

@@ -369,3 +369,91 @@ test('stale tab: a fresh tab is not held up, and a guest copy still never shows 
   // The import bumped the revision; this page reloads after a replacement, an old page that did not is stale now.
   assert.equal(localSaveIsStale(), true);
 });
+
+// ---- save writers in turn: a save in between, an unfinished replacement, the only copy in the backup, the replacement lock --------
+
+const { IMPORT_RECOVERY_NEXT_STORAGE_KEY } = await import('../app/game/constants.ts');
+const { claimLocalSave, resetLocalSaveCache } = await import('../app/game/storage.ts');
+const { runSerializedReplacement } = await import('../app/game/save-lock.ts');
+
+/** Another tab saves `value` (and bumps the revision) the moment this tab writes `key`. */
+function otherTabSavesOn(key: string, value: string) {
+  let done = false;
+  failWrite = (k) => {
+    if (k === key && !done) { done = true; store.set(STORAGE_KEY, value); store.set(SAVE_REVISION_KEY, String(readSaveRevision(localStorage) + 1)); }
+    return false;
+  };
+}
+
+test('writers in turn: another tab saves right after the copy of an import is written: nothing is replaced, the copy is put back', () => {
+  accountSetup();
+  const before = dump();
+  otherTabSavesOn(IMPORT_RECOVERY_STORAGE_KEY, raw(B));
+  const outcome = importSaveKeys(localStorage, incomingC(), { currentGame: A, ...staleOptions });
+  failWrite = null;
+  assert.deepEqual(outcome, { ok: false, reason: 'stale', restored: true });
+  assert.equal(mainGoals(), 5000, 'the other tab\'s save stays the game');
+  assert.equal(store.get(IMPORT_RECOVERY_STORAGE_KEY), undefined, 'no copy of the stale screen is left');
+  assert.equal(store.get(BACKUP_STORAGE_KEY), JSON.parse(before).find(([k]: [string]) => k === BACKUP_STORAGE_KEY)?.[1], 'backup untouched');
+});
+
+test('writers in turn: another tab saves right after a restore stored the game from the screen: nothing is replaced, the waiting key is put back', () => {
+  accountSetup();
+  assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: A, ...staleOptions }).ok, true);
+  markLocalSaveLoaded();
+  const confirmed = readImportRecoveryRaw(localStorage)!;
+  otherTabSavesOn(IMPORT_RECOVERY_NEXT_STORAGE_KEY, raw(game(90)));
+  const outcome = restoreImportRecovery(localStorage, { currentGame: C, ...staleOptions, confirmedRaw: confirmed });
+  failWrite = null;
+  assert.deepEqual(outcome, { ok: false, reason: 'stale', restored: true });
+  assert.equal(mainGoals(), 90);
+  assert.equal(store.get(IMPORT_RECOVERY_NEXT_STORAGE_KEY), undefined);
+  assert.equal(readImportRecoveryRaw(localStorage), confirmed, 'the copy is unchanged');
+});
+
+test('writers in turn: after an unfinished replacement (game written, revision not bumped) a tab never overwrites the only copy in the backup, nor wins with its own game', () => {
+  reset({ [SAVE_REVISION_KEY]: '4' });
+  markLocalSaveLoaded(); resetLocalSaveCache();
+  const own = game(180, { lastSaved: Date.now() });
+  assert.equal(persistLocalGame(own as never), 'saved');
+  const ownRaw = store.get(STORAGE_KEY)!;
+  // Another tab's restore wrote A over it and moved 180 into the backup, then stopped before bumping the revision.
+  store.set(STORAGE_KEY, raw(A)); store.set(BACKUP_STORAGE_KEY, ownRaw); store.set(RECOVERY_STORAGE_KEY, raw(A));
+  assert.equal(persistLocalGame(game(185, { lastSaved: Date.now() }) as never), 'kept', 'A has more progress: kept as before');
+  assert.equal(store.get(BACKUP_STORAGE_KEY), ownRaw, 'the backup was the only copy of 180: it stays');
+  // A duplicate backup is still refreshed as before.
+  store.set(BACKUP_STORAGE_KEY, raw(A));
+  assert.equal(persistLocalGame(game(185, { lastSaved: Date.now() }) as never), 'kept');
+  assert.equal(store.get(BACKUP_STORAGE_KEY), raw(A));
+  // An unfinished replacement with less progress: this tab does not write its game over it, it loads it again.
+  store.set(STORAGE_KEY, raw(game(100)));
+  assert.equal(persistLocalGame(game(185, { lastSaved: Date.now() }) as never), 'stale');
+  assert.equal(mainGoals(), 100);
+  assert.equal(claimLocalSave(), 'stale');
+  assert.equal(localSaveIsStale(), true);
+  // After the reload (start) the tab saves again.
+  markLocalSaveLoaded(); resetLocalSaveCache();
+  assert.equal(persistLocalGame(game(185, { lastSaved: Date.now() }) as never), 'saved');
+});
+
+test('replacement lock: with Web Locks the claim and the run happen inside the lock, one after the other; without them (older browsers) the same checks apply', async () => {
+  const ok = { ok: true } as const;
+  const log: string[] = [];
+  let tail = Promise.resolve();
+  const locks = { request: (name: string, cb: () => unknown) => { log.push(`req ${name}`); const run = tail.then(() => cb()); tail = run.then(() => undefined, () => undefined); return run; } };
+  let staleAfterFirst = false;
+  const claim = () => { log.push('claim'); return staleAfterFirst ? 'stale' as const : 'ok' as const; };
+  const first = runSerializedReplacement(() => { log.push('run 1'); staleAfterFirst = true; return ok; }, claim, locks);
+  const second = runSerializedReplacement(() => { log.push('run 2'); return ok; }, claim, locks);
+  assert.deepEqual(await first, ok);
+  assert.deepEqual(await second, { ok: false, reason: 'stale', restored: true }, 'the second tab finds the first one\'s replacement');
+  assert.deepEqual(log, ['req goal-clicker-save', 'req goal-clicker-save', 'claim', 'run 1', 'claim']);
+  // Older browser: no lock manager.
+  let runs = 0;
+  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'ok', undefined), ok);
+  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'stale', undefined), { ok: false, reason: 'stale', restored: true });
+  // A lock request that fails before running falls back once; a run that throws inside the lock is not repeated.
+  assert.deepEqual(await runSerializedReplacement(() => { runs++; return ok; }, () => 'ok', { request: () => Promise.reject(new Error('no locks here')) }), ok);
+  await assert.rejects(runSerializedReplacement(() => { runs++; throw new Error('boom'); }, () => 'ok', { request: (_n: string, cb: () => unknown) => Promise.resolve().then(cb) }), /boom/);
+  assert.equal(runs, 3);
+});
