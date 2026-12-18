@@ -41,6 +41,8 @@ export type SyncStatus = "saved" | "saving" | "offline" | "failed";
 
 /** Shown with the "failed" status when the browser storage cannot hold the save from the cloud. */
 export const STORAGE_FULL_MESSAGE = translate(SOURCE_LOCALE, "sync.storageFull");
+/** Shown with the "failed" status when another tab held the save lock and the newer cloud save was not loaded. */
+export const CLOUD_BUSY_MESSAGE = translate(SOURCE_LOCALE, "sync.cloudBusy");
 /** Shown with the "failed" status when the save is larger than the cloud accepts. */
 export const SAVE_TOO_LARGE_MESSAGE = translate(SOURCE_LOCALE, "sync.saveTooLarge");
 /** Shown with the "failed" status when replacing the local save went wrong and the previous save could not be verified. */

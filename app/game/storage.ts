@@ -8,7 +8,7 @@ import { getPassiveIncomePower, normalizeUpgrades } from "./economy";
 import { GAME_FEATURES_SCHEMA_VERSION, getGoalBoostedPassiveReward, initialGameFeatures, normalizeGameFeatures, normalizeSaveReceipts } from "../feature-data";
 import { bumpSaveRevision, readSaveRevision, SAVE_WRITER_KEY, setLocalSaveFailed } from "./save-revision";
 import { getCurrentTime } from "./clock";
-import { pendingSaveKey, readPendingSlots, readSaveOwner } from "./pending-save";
+import { newestPendingSlot, pendingSaveKey, readPendingSlots, readSaveOwner } from "./pending-save";
 import type { PendingSlot } from "./pending-save";
 
 /**
@@ -58,25 +58,7 @@ export function readStoredGame() {
 const adoptedSlots = new Set<string>();
 
 function newestPendingAt(revision: number, than: StoredGameLike | null, exceptTab: string | null) {
-  let newest: { key: string; raw: string; slot: PendingSlot; saved: StoredGameLike } | null = null;
-  try {
-    const slots = readPendingSlots(localStorage);
-    // Without slots (the usual case) nothing else is read: the autosave stays as cheap as before.
-    if (!slots.length) return null;
-    const owner = readSaveOwner(localStorage);
-    for (const { key, slot } of slots) {
-      if (slot.tab === exceptTab || slot.base !== revision || slot.owner !== owner) continue;
-      const raw = localStorage.getItem(key) ?? "";
-      if (exceptTab !== null && adoptedSlots.has(raw)) continue;
-      const saved = parseStoredGame(slot.game);
-      // Ahead means: `than` would be a regression of it (the same rule that keeps an autosave from going backwards).
-      if (!saved || (than && !shouldRejectRegressedSave(saved, than))) continue;
-      if (!newest || compareStoredGameProgress(saved, newest.saved) > 0) newest = { key, raw, slot, saved };
-    }
-  } catch {
-    return null;
-  }
-  return newest;
+  return newestPendingSlot(localStorage, revision, than, exceptTab, exceptTab !== null ? (raw) => adoptedSlots.has(raw) : undefined);
 }
 
 import { localPersistenceSuspended } from "./persistence";

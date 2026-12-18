@@ -14,6 +14,7 @@ Hauptspielstand, Backup, Recovery, Kopie zum Wiederherstellen samt wartender Kop
 4. **Eigener Platz für Unfertiges.** Kann ein Tab gerade nicht committen (Lock besetzt, Revision noch nicht angekommen, Seite wird versteckt oder geschlossen), legt er sein Spiel unter seinem eigenen Schlüssel `goalClickerPendingV1:<Tab>` ab. Dort schreibt nur dieser Tab. Der Eintrag nennt die Revision, auf der das Spiel aufbaut, und das Konto.
 5. **Kein Erfolg ohne Commit.** «Gespeichert» meldet ein Tab nur für einen Commit unter dem Lock. Ein Spiel im eigenen Platz ist «ausstehend» und wird nicht als gespeichert angezeigt.
 6. **Ersetzen nur mit Garantie.** Laden aus Datei und Wiederherstellen laufen nur mit Web Locks und lesbarem IndexedDB. Fehlt eines davon, ist der Lock zu lange besetzt, kommt das Ticket nicht an oder lässt sich die Absicht nicht ablegen, wird nichts geschrieben (Meldung `saveFile.locksUnavailable` bzw. `saveFile.locksBusy`).
+7. **Cloud Laden ist ein Schreiber wie die anderen.** Beim Anmelden entscheidet die Seite (`planInitialSync`) und ersetzt den Spielstand (`applyCloudSave`) in einem Durchgang unter dem Lock, nach Regel 2 und 3 (`app/cloud-save-lock.ts`). Dasselbe gilt für «Kontospielstand laden» im Auswahlfenster und für einen neueren Cloud Spielstand während des Spiels. Ist der Lock zu lange besetzt, kommt das Ticket nicht an oder lässt sich die Absicht nicht ablegen, wird nichts entschieden und nichts geschrieben: beim Start erscheint «Ein anderer Tab speichert» mit «Erneut versuchen» (`gate.saveBusy`), im Spiel die Meldung `sync.cloudBusy`; der Spielstand hier speichert weiter, der Abgleich bleibt bis zum nächsten Start angehalten. Konten, Versionen, Markierung (`goalClickerCloudReplacePendingV1`) und Uploads bleiben unverändert. Die Entscheidung beim Anmelden sieht einen Platz, den der nächste Start laden würde (Regel 4, «Nächster Start»), als lokalen Spielstand; Uploads lesen weiterhin nur den gespeicherten Spielstand.
 
 ## Wie ausstehender Fortschritt überlebt
 
@@ -26,11 +27,13 @@ Hauptspielstand, Backup, Recovery, Kopie zum Wiederherstellen samt wartender Kop
 
 ## Ohne Web Locks
 
-Ohne Web Locks, oder wenn der Browser die Lock Anfrage verweigert, speichert der Autosave direkt wie bisher. Laden und Wiederherstellen sind dort gesperrt, es kann also kein Ersetzen mit einem Autosave kollidieren. Ohne IndexedDB, oder wenn es sich nicht lesen lässt, committet der Autosave unter dem Lock ohne diesen Nachweis, Laden und Wiederherstellen sind gesperrt.
+Ohne Web Locks, oder wenn der Browser die Lock Anfrage verweigert, speichert der Autosave direkt wie bisher, und Cloud Laden läuft wie vor diesem Vertrag. Laden und Wiederherstellen sind dort gesperrt, es kann also kein Ersetzen mit einem Autosave kollidieren. Ohne IndexedDB, oder wenn es sich nicht lesen lässt, committen Autosave und Cloud Laden unter dem Lock ohne diesen Nachweis (das Anmelden bleibt so möglich), Laden und Wiederherstellen sind gesperrt.
 
 ## Offene Fälle
 
-* Cloud Laden (`applyCloudSave`) schreibt weiterhin ausserhalb dieses Vertrags, gesichert durch seine eigene Markierung.
+* Lässt sich die Absicht in IndexedDB dauerhaft nicht ablegen, wird weder committet noch aus der Cloud geladen: Der Fortschritt bleibt im eigenen Platz, das Anmelden zeigt «Ein anderer Tab speichert». Verfügbarkeit gegen Sicherheit, bewusst zugunsten der Sicherheit.
+* Ein Platz, der beim Cloud Laden auf der ersetzten Revision wartete, wird nicht zur Kopie zum Wiederherstellen (das gibt es nur für Laden und Wiederherstellen aus Datei); er bleibt liegen, wie ein von einem gewöhnlichen Commit überholter Platz. Die Entscheidung beim Anmelden hat ihn vorher gesehen.
+* Während ein neuerer Cloud Spielstand im Spiel auf den Lock wartet (höchstens 10 Sekunden), ist das lokale Speichern dieses Tabs angehalten; wird danach nichts ersetzt, speichert er weiter, sonst lädt die Seite den Cloud Spielstand.
 * Vor einem Upload und beim Wechsel vom Gast ins Konto wird der Fortschritt nur noch im eigenen Platz gesichert und danach committet. Ein Upload direkt danach kann die letzten Sekunden noch nicht enthalten; der nächste Upload holt sie nach.
 * Ist der Tab der letzten Absicht geschlossen, kam sein Ticket nie an und ist die Revision nicht über seinen Ausgangspunkt gestiegen (er brach vor dem Ticket ab, oder dessen Schreiben scheiterte), kann niemand beweisen, was er geschrieben hat. Laden und Wiederherstellen schreiben dann nichts; ein gewöhnliches Speichern läuft nach der Wartezeit weiter und setzt eine neue Absicht.
 * Lässt sich IndexedDB in einem Tab nicht lesen, in einem anderen aber schon, committet der erste ohne Nachweis.
