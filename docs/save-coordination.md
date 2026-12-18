@@ -9,10 +9,11 @@ Hauptspielstand, Backup, Recovery, Kopie zum Wiederherstellen samt wartender Kop
 ## Regeln
 
 1. **Nur mit Lock.** Gibt es Web Locks, ändert ein Tab den gemeinsamen Spielstand nur, solange er den exklusiven Lock `goal-clicker-save` hält. Kein Timer und kein letztes Nachlesen ersetzt den Lock.
-2. **Erst aufholen, dann entscheiden.** Jeder Commit legt seine Revision in IndexedDB ab (`goal-clicker-save-fence`), bevor er den Lock freigibt. IndexedDB ist für alle Tabs einer Herkunft geordnet, der Browserspeicher erreicht andere Tabs dagegen erst einen Moment später. Wer den Lock bekommt, liest diese Revision und entscheidet erst, wenn sein Browserspeicher sie mindestens zeigt. Kommt sie nicht innerhalb von 3 Sekunden an, schreibt er nichts. Die Wartezeit begrenzt nur das Warten, sie regelt keinen Zugriff.
-3. **Eigener Platz für Unfertiges.** Kann ein Tab gerade nicht committen (Lock besetzt, Revision noch nicht angekommen, Seite wird versteckt oder geschlossen), legt er sein Spiel unter seinem eigenen Schlüssel `goalClickerPendingV1:<Tab>` ab. Dort schreibt nur dieser Tab. Der Eintrag nennt die Revision, auf der das Spiel aufbaut, und das Konto.
-4. **Kein Erfolg ohne Commit.** «Gespeichert» meldet ein Tab nur für einen Commit unter dem Lock. Ein Spiel im eigenen Platz ist «ausstehend» und wird nicht als gespeichert angezeigt.
-5. **Ersetzen nur mit Garantie.** Laden aus Datei und Wiederherstellen laufen nur mit Web Locks und IndexedDB. Fehlt eines davon, ist der Lock zu lange besetzt oder kommt die Revision nicht an, wird nichts geschrieben (Meldung `saveFile.locksUnavailable` bzw. `saveFile.locksBusy`).
+2. **Erst aufholen, dann entscheiden.** IndexedDB ist für alle Tabs einer Herkunft geordnet, der Browserspeicher erreicht andere Tabs dagegen erst einen Moment später. Wer den Lock hält, liest in IndexedDB (`goal-clicker-save-fence`) die Absicht des letzten Inhabers: ein Ticket, dessen Tab und die Revision, von der er ausging. Er entscheidet erst, wenn sein Browserspeicher dieses Ticket zeigt (`goalClickerSaveTicketV1`). Da die Schreibzugriffe eines Tabs in Reihenfolge ankommen, sieht er dann alles, was der letzte Inhaber geschrieben hat. Kommt das Ticket nicht innerhalb von 3 Sekunden an, schreibt er nichts. Die Wartezeit begrenzt nur das Warten, sie regelt keinen Zugriff.
+3. **Absicht vor dem ersten Schreiben.** Bevor ein Inhaber etwas schreibt, legt er seine eigene Absicht mit neuem Ticket in IndexedDB ab. Scheitert das, schreibt er nichts: Der Autosave bleibt ausstehend, Laden und Wiederherstellen melden `saveFile.locksBusy`. Sein Ticket schreibt er als letzten Zugriff in den Browserspeicher, auch wenn sein Ablauf mit einem Fehler endet.
+4. **Eigener Platz für Unfertiges.** Kann ein Tab gerade nicht committen (Lock besetzt, Revision noch nicht angekommen, Seite wird versteckt oder geschlossen), legt er sein Spiel unter seinem eigenen Schlüssel `goalClickerPendingV1:<Tab>` ab. Dort schreibt nur dieser Tab. Der Eintrag nennt die Revision, auf der das Spiel aufbaut, und das Konto.
+5. **Kein Erfolg ohne Commit.** «Gespeichert» meldet ein Tab nur für einen Commit unter dem Lock. Ein Spiel im eigenen Platz ist «ausstehend» und wird nicht als gespeichert angezeigt.
+6. **Ersetzen nur mit Garantie.** Laden aus Datei und Wiederherstellen laufen nur mit Web Locks und lesbarem IndexedDB. Fehlt eines davon, ist der Lock zu lange besetzt, kommt das Ticket nicht an oder lässt sich die Absicht nicht ablegen, wird nichts geschrieben (Meldung `saveFile.locksUnavailable` bzw. `saveFile.locksBusy`).
 
 ## Wie ausstehender Fortschritt überlebt
 
@@ -25,12 +26,13 @@ Hauptspielstand, Backup, Recovery, Kopie zum Wiederherstellen samt wartender Kop
 
 ## Ohne Web Locks
 
-Ohne Web Locks, oder wenn der Browser die Lock Anfrage verweigert, speichert der Autosave direkt wie bisher. Laden und Wiederherstellen sind dort gesperrt, es kann also kein Ersetzen mit einem Autosave kollidieren. Ohne IndexedDB, aber mit Web Locks, committet der Autosave unter dem Lock ohne Revisionsprüfung, Laden und Wiederherstellen sind gesperrt.
+Ohne Web Locks, oder wenn der Browser die Lock Anfrage verweigert, speichert der Autosave direkt wie bisher. Laden und Wiederherstellen sind dort gesperrt, es kann also kein Ersetzen mit einem Autosave kollidieren. Ohne IndexedDB, oder wenn es sich nicht lesen lässt, committet der Autosave unter dem Lock ohne diesen Nachweis, Laden und Wiederherstellen sind gesperrt.
 
 ## Offene Fälle
 
 * Cloud Laden (`applyCloudSave`) schreibt weiterhin ausserhalb dieses Vertrags, gesichert durch seine eigene Markierung.
 * Vor einem Upload und beim Wechsel vom Gast ins Konto wird der Fortschritt nur noch im eigenen Platz gesichert und danach committet. Ein Upload direkt danach kann die letzten Sekunden noch nicht enthalten; der nächste Upload holt sie nach.
-* Scheitert das Schreiben in IndexedDB nach einem Commit, weiss der nächste Lockinhaber nicht, dass er warten müsste.
+* Ist der Tab der letzten Absicht geschlossen, kam sein Ticket nie an und ist die Revision nicht über seinen Ausgangspunkt gestiegen (er brach vor dem Ticket ab, oder dessen Schreiben scheiterte), kann niemand beweisen, was er geschrieben hat. Laden und Wiederherstellen schreiben dann nichts; ein gewöhnliches Speichern läuft nach der Wartezeit weiter und setzt eine neue Absicht.
+* Lässt sich IndexedDB in einem Tab nicht lesen, in einem anderen aber schon, committet der erste ohne Nachweis.
 * Ein Platz, den ein gewöhnlicher Commit eines anderen Tabs überholt hat und den kein gespeicherter Stand enthält, bleibt liegen. Er wird nicht angeboten.
 * Seiten aus dem Back Forward Cache und echtes Safari sind nicht geprüft.

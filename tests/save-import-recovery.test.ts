@@ -376,7 +376,7 @@ const { IMPORT_RECOVERY_NEXT_STORAGE_KEY } = await import('../app/game/constants
 const { claimLocalSave, resetLocalSaveCache } = await import('../app/game/storage.ts');
 const { runSerializedReplacement } = await import('../app/game/save-lock.ts');
 /** A fence in memory (IndexedDB in the browser): the revision of the last commit. */
-const memoryFence = () => { let revision = 0; return { read: async () => revision, write: async (r: number) => { revision = Math.max(revision, r); } }; };
+const memoryFence = () => { let intent: unknown = null; return { read: async () => intent, write: async (next: unknown) => { intent = next; } }; };
 
 /** Another tab saves `value` (and bumps the revision) the moment this tab writes `key`. */
 function otherTabSavesOn(key: string, value: string) {
@@ -486,7 +486,8 @@ test('replacement lock fails closed: no Web Locks, a failed request, no lock obj
     const fenceCases: [string, unknown, string][] = [
       ['no fence (no IndexedDB)', null, 'locks-unavailable'],
       ['fence cannot be read', { read: () => Promise.reject(new Error('idb')), write: async () => {} }, 'locks-busy'],
-      ['fence ahead of this tab\'s storage', { read: async () => readSaveRevision(localStorage) + 1, write: async () => {} }, 'locks-busy'],
+      ['the last commit (an open tab) has not reached this tab\'s storage', { read: async () => ({ ticket: 'not-here', tab: 'tab-x', base: readSaveRevision(localStorage) }), write: async () => {} }, 'locks-busy'],
+      ['the intent cannot be stored in IndexedDB', { read: async () => null, write: () => Promise.reject(new DOMException('quota', 'QuotaExceededError')) }, 'locks-busy'],
     ];
     for (const [label, fence, reason] of fenceCases) for (const op of [doImport, doRestore]) {
       const outcome = await runSerializedReplacement(op, claimLocalSave, granting as never, 10_000, fence as never);

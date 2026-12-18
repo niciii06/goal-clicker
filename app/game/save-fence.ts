@@ -1,16 +1,21 @@
-// The revision of the last commit, kept in IndexedDB next to the shared save (docs/save-coordination.md).
-// Browser storage reaches other tabs a moment later and a tab cannot ask whether it has caught up yet. IndexedDB transactions
-// of one origin are ordered for every tab: a commit stores its revision here before it lets go of the save lock, so the next
-// holder of the lock knows which revision its view of the storage has to show at least before it may decide anything.
-import { readSaveRevision, SAVE_REVISION_KEY } from "./save-revision";
+// The commit chain of the save lock, kept in IndexedDB next to the shared save (docs/save-coordination.md).
+// Browser storage reaches other tabs a moment later and a tab cannot ask whether it has caught up. IndexedDB transactions of one
+// origin are ordered for every tab. So before a lock holder writes anything, it stores an intent (a fresh ticket, its tab, the
+// revision it starts from) in IndexedDB; as its very last write it puts the same ticket into the browser storage. The next
+// holder reads the intent and decides only once its own storage shows that ticket: writes of one tab arrive in order, so it then
+// sees everything the previous holder wrote. An intent that cannot be stored stops the commit before its first write.
+import { readSaveRevision } from "./save-revision";
 
+/** The ticket of the last finished commit, written last by every lock holder that stored an intent. */
+export const SAVE_TICKET_KEY = "goalClickerSaveTicketV1";
+export type SaveIntent = { ticket: string; tab: string; base: number };
 const DB_NAME = "goal-clicker-save-fence";
 const STORE = "fence";
-const KEY = "revision";
-/** How long the lock holder waits for the storage to show the fenced revision; then it gives up and writes nothing. */
+const KEY = "intent";
+/** How long the lock holder waits for its storage to show the previous ticket; then it gives up and writes nothing. */
 export const FENCE_WAIT_MS = 3_000;
 
-export type SaveFence = { read: () => Promise<number>; write: (revision: number) => Promise<void> };
+export type SaveFence = { read: () => Promise<SaveIntent | null>; write: (intent: SaveIntent) => Promise<void> };
 
 type IdbFactory = Pick<IDBFactory, "open">;
 
@@ -42,21 +47,18 @@ export function browserSaveFence(factory: IdbFactory | undefined = (globalThis a
   return {
     async read() {
       const tx = (await db()).transaction(STORE, "readonly");
-      const value = await request(tx.objectStore(STORE).get(KEY));
-      const revision = Number(value);
-      return Number.isSafeInteger(revision) && revision > 0 ? revision : 0;
+      const value = await request(tx.objectStore(STORE).get(KEY)) as Partial<SaveIntent> | undefined;
+      if (!value || typeof value.ticket !== "string" || typeof value.tab !== "string" || !Number.isSafeInteger(value.base)) return null;
+      return { ticket: value.ticket, tab: value.tab, base: value.base as number };
     },
-    async write(revision: number) {
+    async write(intent: SaveIntent) {
       const tx = (await db()).transaction(STORE, "readwrite");
       const done = new Promise<void>((resolve, reject) => {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("IndexedDB write failed"));
         tx.onabort = () => reject(tx.error ?? new Error("IndexedDB write aborted"));
       });
-      const store = tx.objectStore(STORE);
-      // Never backwards: a revision only grows (a slower commit of an older revision must not lower it).
-      const current = Number(await request(store.get(KEY)));
-      if (!(Number.isSafeInteger(current) && current >= revision)) store.put(revision, KEY);
+      tx.objectStore(STORE).put({ ...intent }, KEY);
       await done;
     },
   };
@@ -65,16 +67,18 @@ export function browserSaveFence(factory: IdbFactory | undefined = (globalThis a
 type StorageEvents = { addEventListener: (type: "storage", listener: (event: StorageEvent) => void) => void; removeEventListener: (type: "storage", listener: (event: StorageEvent) => void) => void };
 
 /**
- * Resolves true as soon as this tab's view of the storage shows `revision` or a newer one, false after `waitMs`.
- * The wait only bounds how long to try; it never decides who may write (that is the lock).
+ * Resolves true as soon as this tab's view of the storage shows `ticket` (or, with `orRevision`, a revision above it), false after
+ * `waitMs`. The wait only bounds how long to try; it never decides who may write (that is the lock).
  */
-export function storageShowsRevision(revision: number, storage: Pick<Storage, "getItem"> = localStorage, events: StorageEvents | undefined = typeof window === "undefined" ? undefined : window, waitMs = FENCE_WAIT_MS): Promise<boolean> {
-  const shows = () => { try { return readSaveRevision(storage) >= revision; } catch { return false; } };
+export function storageShowsTicket(ticket: string, storage: Pick<Storage, "getItem"> = localStorage, events: StorageEvents | undefined = typeof window === "undefined" ? undefined : window, waitMs = FENCE_WAIT_MS, orRevision?: number): Promise<boolean> {
+  const shows = () => {
+    try { return storage.getItem(SAVE_TICKET_KEY) === ticket || (orRevision !== undefined && readSaveRevision(storage) > orRevision); } catch { return false; }
+  };
   if (shows()) return Promise.resolve(true);
-  if (!events) return Promise.resolve(false);
+  if (!events || waitMs <= 0) return Promise.resolve(false);
   return new Promise((resolve) => {
     const finish = (value: boolean) => { clearTimeout(timer); events.removeEventListener("storage", onStorage); resolve(value); };
-    const onStorage = (event: StorageEvent) => { if ((event.key === SAVE_REVISION_KEY || event.key === null) && shows()) finish(true); };
+    const onStorage = () => { if (shows()) finish(true); };
     const timer = setTimeout(() => finish(shows()), waitMs);
     events.addEventListener("storage", onStorage);
   });

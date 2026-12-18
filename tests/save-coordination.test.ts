@@ -45,7 +45,8 @@ function fakeLocks(state: { saveHeld: boolean; alive: string[] }) {
     query: async () => ({ held: [{ name: 'goal-clicker-save' }, ...state.alive.map((tab) => ({ name: `goal-clicker-tab:${tab}` }))] }),
   };
 }
-const memoryFence = () => { let revision = 0; return { read: async () => revision, write: async (r: number) => { revision = Math.max(revision, r); }, get value() { return revision; } }; };
+type Intent = { ticket: string; tab: string; base: number };
+const memoryFence = (failWrites = false) => { let intent: Intent | null = null; let writes = 0; return { read: async () => intent, write: async (next: Intent) => { writes++; if (failWrites) throw new DOMException('quota', 'QuotaExceededError'); intent = next; }, get intent() { return intent; }, get writes() { return writes; } }; };
 
 function start(entries: Record<string, string> = {}, owner: string | null = null) {
   store.clear();
@@ -63,7 +64,7 @@ test('the owner key of a slot is the cloud metadata key', () => {
 for (const owner of [null, 'user-1']) {
   const who = owner ? 'account' : 'guest';
 
-  test(`${who}: with the lock free an autosave commits, records the revision in the fence and leaves no slot`, async () => {
+  test(`${who}: with the lock free an autosave stores its intent first, commits, writes its ticket last and leaves no slot`, async () => {
     start({ [STORAGE_KEY]: raw(100), [SAVE_REVISION_KEY]: '3' }, owner);
     const fence = memoryFence();
     writer.setSaveWriterDeps({ locks: fakeLocks({ saveHeld: false, alive: [] }) as never, fence });
@@ -72,7 +73,8 @@ for (const owner of [null, 'user-1']) {
     await flush();
     assert.deepEqual(r.seen, ['saved']);
     assert.equal(mainGoals(), 105);
-    assert.equal(fence.value, 4);
+    assert.equal(fence.intent?.base, 3, 'the intent was stored before the commit, from revision 3');
+    assert.equal(store.get('goalClickerSaveTicketV1'), fence.intent?.ticket, 'the ticket is the last write');
     assert.equal(ownSlot(), undefined);
   });
 
@@ -133,8 +135,8 @@ for (const owner of [null, 'user-1']) {
 
   test(`${who}: a busy lock with an unconfirmed fence is a pending save too, never a write`, async () => {
     start({ [STORAGE_KEY]: raw(100), [SAVE_REVISION_KEY]: '3' }, owner);
-    const fence = { read: async () => 9, write: async () => {} };
-    writer.setSaveWriterDeps({ locks: fakeLocks({ saveHeld: false, alive: [] }) as never, fence });
+    const fence = { read: async () => ({ ticket: 'not-arrived', tab: 'tab-x', base: 3 }), write: async () => {} };
+    writer.setSaveWriterDeps({ locks: fakeLocks({ saveHeld: false, alive: ['tab-x'] }) as never, fence });
     const r = results();
     writer.saveDurably(game(105), r.on);
     await flush();
@@ -181,6 +183,44 @@ for (const owner of [null, 'user-1']) {
     await writer.settleClosedTabSlots(locks as never);
     assert.equal(JSON.parse(readImportRecovery(localStorage, owner)!.keys[STORAGE_KEY]!).totalGoals, 105, 'the way back holds N\'s newest progress');
     assert.equal(store.get(pendingSaveKey('tab-n')), undefined);
+  });
+}
+
+for (const owner of [null, 'user-1']) {
+  const who = owner ? 'account' : 'guest';
+  test(`${who}: an IndexedDB intent write that fails stops the commit before its first write: pending, never saved`, async () => {
+    start({ [STORAGE_KEY]: raw(100), [SAVE_REVISION_KEY]: '3' }, owner);
+    const before = new Map(store);
+    const fence = memoryFence(true);
+    writer.setSaveWriterDeps({ locks: fakeLocks({ saveHeld: false, alive: [] }) as never, fence });
+    const r = results();
+    writer.saveDurably(game(105), r.on);
+    await flush();
+    assert.equal(fence.writes, 1);
+    assert.deepEqual(r.seen, [], 'not saved, not failed: kept in the slot');
+    for (const [key, value] of before) assert.equal(store.get(key), value, `${key} untouched`);
+    assert.equal(store.get('goalClickerSaveTicketV1'), undefined);
+    assert.equal(JSON.parse(JSON.parse(ownSlot()!).game).totalGoals, 105);
+    // The replacement refuses the same way, with zero writes.
+    const snapshot = JSON.stringify([...store]);
+    assert.deepEqual(await runSerializedReplacement(() => importSaveKeys(localStorage, { [STORAGE_KEY]: raw(50) }, { currentGame: game(105), owner }), () => 'ok', fakeLocks({ saveHeld: false, alive: [] }) as never, 10_000, fence), { ok: false, reason: 'locks-busy', restored: true });
+    assert.equal(JSON.stringify([...store]), snapshot);
+    // IndexedDB works again: the next tick commits.
+    writer.setSaveWriterDeps({ locks: fakeLocks({ saveHeld: false, alive: [] }) as never, fence: memoryFence() });
+    writer.saveDurably(game(106), r.on);
+    await flush();
+    assert.deepEqual(r.seen, ['saved']);
+    assert.equal(mainGoals(), 106);
+  });
+
+  test(`${who}: the last intent's tab is closed and its ticket never arrived: a revision past its start proves the commit, otherwise a replacement refuses`, async () => {
+    start({ [STORAGE_KEY]: raw(100), [SAVE_REVISION_KEY]: '3' }, owner);
+    const locks = fakeLocks({ saveHeld: false, alive: [] });
+    const replace = (fence: unknown) => runSerializedReplacement(() => importSaveKeys(localStorage, { [STORAGE_KEY]: raw(50) }, { currentGame: game(100), owner, isStale: storage.localSaveIsStale }), storage.claimLocalSave, locks as never, 10_000, fence as never);
+    const snapshot = JSON.stringify([...store]);
+    assert.deepEqual(await replace({ read: async () => ({ ticket: 'lost', tab: 'closed', base: 3 }), write: async () => {} }), { ok: false, reason: 'locks-busy', restored: true });
+    assert.equal(JSON.stringify([...store]), snapshot, 'nothing written');
+    assert.deepEqual(await replace({ read: async () => ({ ticket: 'lost', tab: 'closed', base: 2 }), write: async () => {} }), { ok: true });
   });
 }
 
