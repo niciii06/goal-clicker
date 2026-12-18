@@ -17,7 +17,7 @@ Object.assign(globalThis, {
   },
 });
 const { STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, LAYOUT_STORAGE_KEY, ALBUM_MILESTONES_STORAGE_KEY, TUTORIAL_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY } = await import('../app/game/constants.ts');
-const { initialGame, readStoredGame, persistLocalGame, markLocalSaveLoaded, resumeLocalPersistence } = await import('../app/game/storage.ts');
+const { initialGame, readStoredGame, persistLocalGame, markLocalSaveLoaded, resumeLocalPersistence, localSaveIsStale } = await import('../app/game/storage.ts');
 const { buildSaveFile, collectSaveKeys, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, replaceLocalSave, restoreImportRecovery, runReplacement } = await import('../app/game/save-export.ts');
 const { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMeta, readCloudMetaOwner } = await import('../app/cloud-sync.ts');
 const { SAVE_REVISION_KEY, readSaveRevision } = await import('../app/game/save-revision.ts');
@@ -301,4 +301,71 @@ test('a restore applies only the copy that was confirmed; a copy changed meanwhi
   assert.equal(dump(), before, 'nothing applied');
   assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: game(70), owner: null, confirmedRaw: readImportRecoveryRaw(localStorage)! }), { ok: true });
   assert.equal(mainGoals(), 40, 'the confirmed copy (C) is applied');
+});
+
+// ---- stale tab: import and restore never replace progress another tab saved meanwhile ------------------------------------------
+
+/** This tab loaded A at revision 8 (account user-1); another tab then saved B (more progress) and bumped the revision. */
+function staleTabSetup() {
+  accountSetup();
+  store.set(STORAGE_KEY, raw(B));
+  store.set(SAVE_REVISION_KEY, '9');
+}
+const staleOptions = { ...account, isStale: localSaveIsStale };
+
+test('stale tab: an import from a tab that still shows A writes nothing at all; B stays the game', () => {
+  staleTabSetup();
+  const before = dump();
+  assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: A, ...staleOptions }), { ok: false, reason: 'stale', restored: true });
+  assert.equal(dump(), before, 'no copy, no backup rotation, no game write');
+  // After the refresh (the tab loads B) the same import goes through, and the copy is B, the newest progress.
+  markLocalSaveLoaded();
+  assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: B, ...staleOptions }), { ok: true });
+  assert.equal(mainGoals(), 40);
+  assert.equal(readImportRecovery(localStorage, 'user-1')?.summary.totalGoals, 5000, 'the restore offers B');
+});
+
+test('stale tab: a restore from a tab that still shows the imported game writes nothing; the newer stored game stays', () => {
+  accountSetup();
+  assert.equal(importSaveKeys(localStorage, incomingC(), { currentGame: A, ...staleOptions }).ok, true);
+  markLocalSaveLoaded(); // this tab reloaded after the import and shows C
+  const confirmed = readImportRecoveryRaw(localStorage)!;
+  // Another tab plays C on and saves it.
+  const playedOn = game(90, { seasons: 1 });
+  store.set(STORAGE_KEY, raw(playedOn));
+  store.set(SAVE_REVISION_KEY, String(readSaveRevision(localStorage) + 1));
+  const before = dump();
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: C, ...staleOptions, confirmedRaw: confirmed }), { ok: false, reason: 'stale', restored: true });
+  assert.equal(dump(), before);
+  markLocalSaveLoaded();
+  assert.deepEqual(restoreImportRecovery(localStorage, { currentGame: playedOn, ...staleOptions, confirmedRaw: confirmed }), { ok: true });
+  assert.equal(mainGoals(), 1000, 'A is back');
+  assert.equal(readImportRecovery(localStorage, 'user-1')?.summary.totalGoals, 90, 'the copy is the played on game, not the stale screen');
+});
+
+test('stale tab: an unknown freshness (revision unreadable, or the check throws) counts as stale and writes nothing', () => {
+  staleTabSetup();
+  markLocalSaveLoaded();
+  const before = dump();
+  assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: B, ...account, isStale: () => { throw new Error('unknown'); } }), { ok: false, reason: 'stale', restored: true });
+  assert.equal(dump(), before);
+  const getItem = localStorage.getItem;
+  localStorage.getItem = (k: string) => { if (k === SAVE_REVISION_KEY) throw new Error('unreadable'); return getItem(k); };
+  try {
+    assert.equal(localSaveIsStale(), true);
+    assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: B, ...staleOptions }), { ok: false, reason: 'stale', restored: true });
+  } finally { localStorage.getItem = getItem; }
+  assert.equal(dump(), before);
+  assert.equal(localSaveIsStale(), false, 'readable again and unchanged: fresh');
+});
+
+test('stale tab: a fresh tab is not held up, and a guest copy still never shows up in an account', () => {
+  reset({ [STORAGE_KEY]: raw(A), [SAVE_REVISION_KEY]: '3' });
+  markLocalSaveLoaded();
+  assert.equal(localSaveIsStale(), false);
+  assert.deepEqual(importSaveKeys(localStorage, incomingC(), { currentGame: A, owner: null, isStale: localSaveIsStale }), { ok: true });
+  assert.equal(readImportRecovery(localStorage, null)?.summary.totalGoals, 1000);
+  assert.equal(readImportRecovery(localStorage, 'user-1'), null, 'a guest copy is not offered to an account');
+  // The import bumped the revision; this page reloads after a replacement, an old page that did not is stale now.
+  assert.equal(localSaveIsStale(), true);
 });

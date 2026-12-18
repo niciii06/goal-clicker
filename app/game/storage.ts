@@ -91,6 +91,18 @@ export function isLocalSaveWriter() {
   }
 }
 
+/**
+ * Whether another tab (or a cloud load) changed the stored game since this tab loaded or last wrote it. A revision that
+ * cannot be read counts as changed: whoever is unsure loads the stored game first instead of writing over it.
+ */
+export function localSaveIsStale() {
+  try {
+    return readSaveRevision(localStorage) > knownRevision;
+  } catch {
+    return true;
+  }
+}
+
 /** Makes this tab the one that saves, when the player uses it. "stale": it must load the newer save first. */
 export function claimLocalSave(now = Date.now()): "ok" | "stale" {
   try {

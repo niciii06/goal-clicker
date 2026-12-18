@@ -165,10 +165,21 @@ export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: str
 
 export type ImportOutcome =
   | { ok: true }
-  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. `same`: the copy is the game itself, there is nothing to restore. Nothing was replaced in all four cases. */
-  | { ok: false; reason: "recovery" | "storage" | "changed" | "same"; restored: boolean };
+  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. `same`: the copy is the game itself, there is nothing to restore. `stale`: another tab saved since this one loaded (or this is not known), the game on screen is older than the stored one; nothing was written at all. Nothing was replaced in all five cases. */
+  | { ok: false; reason: "recovery" | "storage" | "changed" | "same" | "stale"; restored: boolean };
 
-type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date };
+/**
+ * `isStale`: whether the stored game changed since this tab loaded it (storage.localSaveIsStale). Asked before anything is
+ * written, also before a cut off restore is settled: the game on screen would otherwise become the copy and the newer stored
+ * game would only stay in the backup. An answer that throws counts as stale.
+ */
+type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date; isStale?: () => boolean };
+
+const STALE: ImportOutcome = { ok: false, reason: "stale", restored: true };
+function staleTab(options: ImportOptions) {
+  if (!options.isStale) return false;
+  try { return options.isStale() !== false; } catch { return true; }
+}
 
 /**
  * Replaces the game with `incoming`. The game on screen (with its companion keys) is stored under its own key first and read
@@ -177,6 +188,7 @@ type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | n
  * replacement the previous copy is put back only when every key was verified to be as before; otherwise the new copy stays, it is the way back.
  */
 export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys, options: ImportOptions): ImportOutcome {
+  if (staleTab(options)) return STALE;
   // A restore cut off before its copy moved is finished first, so the copy this import replaces is the settled one.
   settleImportRestore(storage);
   let previousRecovery: string | null;
@@ -230,6 +242,7 @@ export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
  * when the stored game is the copy's game (app/game/import-recovery.ts), before autosave can change it.
  */
 export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
+  if (staleTab(options)) return STALE;
   settleImportRestore(storage);
   const original = readImportRecoveryRaw(storage);
   if (options.confirmedRaw !== undefined && original !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };

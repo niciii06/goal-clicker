@@ -10,6 +10,7 @@ import { STORAGE_KEY } from "./game/constants";
 import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
+import { localSaveIsStale } from "./game/storage";
 import { currentIntlTag, t } from "./i18n/runtime";
 
 const number = (value: number) => Math.floor(value).toLocaleString("de-CH");
@@ -32,6 +33,8 @@ function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void
   if (cloudReplacementUnresolved()) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   const outcome = runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   if (outcome.ok) { window.location.reload(); return; }
+  // Another tab saved newer progress: nothing was written. This tab loads the stored game, then the player can try again.
+  if (outcome.reason === "stale") { suspendLocalPersistence(); window.alert(t("saveFile.staleTab")); window.location.reload(); return; }
   onMessage(outcome.reason === "same" ? t("saveFile.copySame") : outcome.reason === "changed" ? t("saveFile.copyChanged") : outcome.reason === "recovery" ? t("saveFile.backupFailed") : outcome.restored ? t("saveFile.storageFull") : restoring ? t("saveFile.restoreRollbackFailed") : t("saveFile.rollbackFailed"));
 }
 
@@ -77,7 +80,7 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     setPending({ keys: parsed.keys, summary: parsed.summary, exportedAt: parsed.exportedAt, current: summarizeSave(collectSaveKeys(localStorage, getGame())) });
   }
 
-  const options = () => ({ currentGame: getGame(), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed });
+  const options = () => ({ currentGame: getGame(), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed, isStale: localSaveIsStale });
 
   function confirmImport() {
     if (!pending) return;
