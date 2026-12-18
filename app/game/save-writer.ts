@@ -61,7 +61,7 @@ export function saveDurably(state: GameState, onResult: (result: LocalSaveResult
     const result = persistLocalGame(state);
     await settleClosedTabSlots(locks);
     return result;
-  }, { locks, fence, wait: "now", requireFence: false }).then((outcome) => {
+  }, { locks, fence, wait: "now", requireFence: false, tab: TAB_ID }).then((outcome) => {
     if (outcome.status === "ran") onResult(outcome.value);
     // The browser refused the lock request: saving must still work (replacements stay refused in such a browser).
     else if (outcome.status === "unavailable") onResult(persistLocalGame(state));

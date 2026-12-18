@@ -7,25 +7,19 @@ import { CLOUD_META_KEY, cloudReplacementUnresolved, markCloudMetaPlayed, readCl
 import { summarizeSave } from "./cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "./cloud-save-rules";
 import { STORAGE_KEY } from "./game/constants";
-import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
+import { collectSaveKeys, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { claimLocalSave, localSaveIsStale, newestGameForCopy } from "./game/storage";
+import { claimLocalSave, localSaveIsStale, newestGameForCopy, TAB_ID } from "./game/storage";
 import { readSaveRevision } from "./game/save-revision";
 import { runSerializedReplacement } from "./game/save-lock";
+import { exportCurrentSave } from "./save-file-export";
 import { currentIntlTag, t } from "./i18n/runtime";
 
 const number = (value: number) => Math.floor(value).toLocaleString("de-CH");
 const describe = (summary: SaveSummary | null) => summary ? t("saveFile.summary", { goals: number(summary.totalGoals), seasons: number(summary.seasons), stars: number(summary.stars) }) : t("saveFile.none");
 
-/** Saves the game as it is on screen (it may be newer than the stored one when the browser storage is full). */
-export function exportCurrentSave(currentGame: unknown) {
-  try {
-    return downloadSaveFile(collectSaveKeys(localStorage, currentGame));
-  } catch {
-    return false;
-  }
-}
+export { exportCurrentSave };
 
 type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: string | null; current: SaveSummary | null };
 
@@ -38,7 +32,7 @@ async function replaceGame(run: () => ImportOutcome, onMessage: (text: string) =
   const outcome = await runSerializedReplacement(() => {
     if (cloudReplacementUnresolved()) { unresolved = true; return { ok: false, reason: "recovery", restored: true }; }
     return runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
-  }, claimLocalSave);
+  }, claimLocalSave, undefined, undefined, undefined, TAB_ID);
   if (unresolved) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   // Nothing was written: the game and the restore copy are exactly as before.
   if (!outcome.ok && outcome.reason === "locks-unavailable") { onMessage(t("saveFile.locksUnavailable")); return; }

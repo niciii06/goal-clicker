@@ -17,7 +17,7 @@ import { PLAYER_NAME_KEY } from "./game/constants";
 import { downloadSaveFile } from "./game/save-export";
 import { isSaveFromNewerVersion } from "./game/save-schema";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { exportCurrentSave } from "./save-file-controls";
+import { exportCurrentSave } from "./save-file-export";
 import { cleanDisplayName, DISPLAY_NAME_MAX, displayNameError, PASSWORD_MAX, PASSWORD_MIN, passwordError, USERNAME_MAX, usernameError } from "./profile-rules";
 import type { PublicProfile } from "./profile-rules";
 import { localizeText, t } from "./i18n/runtime";

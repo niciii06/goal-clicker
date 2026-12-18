@@ -6,7 +6,7 @@ import type { ImportOutcome } from "./save-export";
 import { browserSaveFence, SAVE_TICKET_KEY, storageShowsTicket } from "./save-fence";
 import type { SaveFence, SaveIntent } from "./save-fence";
 import { readSaveRevision } from "./save-revision";
-import { TAB_ID } from "./storage";
+import { PAGE_TAB_ID } from "./tab-id";
 
 /** The Web Lock every commit holds. Rewards use their own lock ("goal-clicker-reward") around their commit. */
 export const SAVE_REPLACE_LOCK = "goal-clicker-save";
@@ -32,7 +32,7 @@ export function browserLocks(): LockManagerLike | undefined {
  */
 export type LockedRun<T> = { status: "unavailable" | "busy" | "unconfirmed" } | { status: "ran"; value: T };
 
-type LockedOptions = { locks?: LockManagerLike; fence?: SaveFence | null; wait: number | "now"; requireFence: boolean; storage?: Pick<Storage, "getItem" | "setItem">; fenceWaitMs?: number };
+type LockedOptions = { locks?: LockManagerLike; fence?: SaveFence | null; wait: number | "now"; requireFence: boolean; storage?: Pick<Storage, "getItem" | "setItem">; fenceWaitMs?: number; tab?: string };
 
 /** Whether the tab of an intent is still open (it holds its presence lock). Unknown counts as open: nothing is assumed. */
 async function tabStillOpen(locks: LockManagerLike, tab: string) {
@@ -57,6 +57,8 @@ export async function runUnderSaveLock<T>(body: () => T | Promise<T>, options: L
   if (requireFence && !fence) return { status: "unavailable" };
   if (wait !== "now" && typeof AbortController !== "function") return { status: "unavailable" };
   const storage = options.storage ?? globalThis.localStorage;
+  // The writer's tab id (the game passes its own); a caller without the game uses the light page id.
+  const TAB_ID = options.tab ?? PAGE_TAB_ID;
   const controller = wait === "now" ? null : new AbortController();
   let started = false;
   let timedOut = false;
@@ -118,8 +120,8 @@ const BUSY: SerializedOutcome = { ok: false, reason: "locks-busy", restored: tru
  * A file import or restore: only inside the lock, only with a fence (fail closed otherwise), and only after this tab became the one
  * that saves (`claim`; a stale claim replaces nothing). A replacement already running is never repeated.
  */
-export async function runSerializedReplacement(run: () => ImportOutcome, claim: () => "ok" | "stale", locks: LockManagerLike | undefined = browserLocks(), waitMs = SAVE_REPLACE_LOCK_WAIT_MS, fence: SaveFence | null = browserSaveFence()): Promise<SerializedOutcome> {
-  const outcome = await runUnderSaveLock(() => (claim() === "stale" ? STALE : run()), { locks, fence, wait: waitMs, requireFence: true });
+export async function runSerializedReplacement(run: () => ImportOutcome, claim: () => "ok" | "stale", locks: LockManagerLike | undefined = browserLocks(), waitMs = SAVE_REPLACE_LOCK_WAIT_MS, fence: SaveFence | null = browserSaveFence(), tab?: string): Promise<SerializedOutcome> {
+  const outcome = await runUnderSaveLock(() => (claim() === "stale" ? STALE : run()), { locks, fence, wait: waitMs, requireFence: true, tab });
   if (outcome.status === "ran") return outcome.value;
   return outcome.status === "unavailable" ? UNAVAILABLE : BUSY;
 }
