@@ -8,6 +8,8 @@ import { getPassiveIncomePower, normalizeUpgrades } from "./economy";
 import { GAME_FEATURES_SCHEMA_VERSION, getGoalBoostedPassiveReward, initialGameFeatures, normalizeGameFeatures, normalizeSaveReceipts } from "../feature-data";
 import { bumpSaveRevision, readSaveRevision, SAVE_WRITER_KEY, setLocalSaveFailed } from "./save-revision";
 import { getCurrentTime } from "./clock";
+import { pendingSaveKey, readPendingSlots, readSaveOwner } from "./pending-save";
+import type { PendingSlot } from "./pending-save";
 
 /**
  * The most passive income a hidden tab earns when it comes back (or saves in the background): 8 hours. The time
@@ -41,7 +43,40 @@ export function readStoredGame() {
     { key: RECOVERY_STORAGE_KEY, raw: localStorage.getItem(RECOVERY_STORAGE_KEY) },
     ...LEGACY_STORAGE_KEYS.map((key) => ({ key, raw: localStorage.getItem(key) })),
   ]);
+  // Progress a closed tab (or one that waits for the save lock) had on top of this very revision is newer than the stored game.
+  const pending = newestPendingAt(readSaveRevision(localStorage), safest?.saved ?? null, null);
+  if (pending) adoptedSlots.add(pending.raw);
+  if (pending) return { saved: pending.saved as Partial<GameState>, recovered: false, adoptedPending: pending.key };
   return { saved: safest?.saved as Partial<GameState> | undefined, recovered: Boolean(safest && safest.key !== STORAGE_KEY) };
+}
+
+/**
+ * The most advanced slot of this account that was written on top of `revision` and is ahead of `than`
+ * (slots of the tab `exceptTab` left out). Nothing was committed after such a slot, so its game is the newest one there is.
+ */
+/** Slot texts this tab started from: they are this tab's own game now and never make it stale (no reload loop). */
+const adoptedSlots = new Set<string>();
+
+function newestPendingAt(revision: number, than: StoredGameLike | null, exceptTab: string | null) {
+  let newest: { key: string; raw: string; slot: PendingSlot; saved: StoredGameLike } | null = null;
+  try {
+    const slots = readPendingSlots(localStorage);
+    // Without slots (the usual case) nothing else is read: the autosave stays as cheap as before.
+    if (!slots.length) return null;
+    const owner = readSaveOwner(localStorage);
+    for (const { key, slot } of slots) {
+      if (slot.tab === exceptTab || slot.base !== revision || slot.owner !== owner) continue;
+      const raw = localStorage.getItem(key) ?? "";
+      if (exceptTab !== null && adoptedSlots.has(raw)) continue;
+      const saved = parseStoredGame(slot.game);
+      // Ahead means: `than` would be a regression of it (the same rule that keeps an autosave from going backwards).
+      if (!saved || (than && !shouldRejectRegressedSave(saved, than))) continue;
+      if (!newest || compareStoredGameProgress(saved, newest.saved) > 0) newest = { key, raw, slot, saved };
+    }
+  } catch {
+    return null;
+  }
+  return newest;
 }
 
 import { localPersistenceSuspended } from "./persistence";
@@ -49,7 +84,7 @@ export { resumeLocalPersistence, suspendLocalPersistence } from "./persistence";
 
 // Several tabs share one localStorage. Only one of them saves at a time (the one last used), and a tab that
 // loaded an older revision than the stored one must load the newer save before it may write again.
-const TAB_ID = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
+export const TAB_ID = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`;
 const WRITER_FRESH_MS = 3 * 60_000;
 let knownRevision = 0;
 /**
@@ -120,7 +155,10 @@ export function localSaveIsStale() {
 export function claimLocalSave(now = Date.now()): "ok" | "stale" {
   try {
     const revision = readSaveRevision(localStorage);
-    if (revision > knownRevision || changedWithoutRevision(revision, localStorage.getItem(STORAGE_KEY))) return "stale";
+    const currentRaw = localStorage.getItem(STORAGE_KEY);
+    if (revision > knownRevision || changedWithoutRevision(revision, currentRaw)) return "stale";
+    // Another tab has progress on top of this revision that is not committed yet: this tab loads it first.
+    if (newestPendingAt(revision, parseStoredGame(currentRaw), TAB_ID)) return "stale";
     markWriter(now);
   } catch {
     // Without storage there is nothing to coordinate.
@@ -181,8 +219,53 @@ function backupIsOnlyCopy(currentRaw: string) {
   return true;
 }
 
+let ownSlotSeq = 0;
+function removeOwnPendingSlot() {
+  try { localStorage.removeItem(pendingSaveKey(TAB_ID)); } catch { /* it stays; the next commit or a later start removes it */ }
+}
+
+/**
+ * Keeps this tab's game under its own slot key, without touching the shared save (docs/save-coordination.md): used while the save
+ * lock is taken, when the page hides or closes, and before a commit that may not finish. Only the tab that saves keeps a slot;
+ * "pending" means the game is kept but not committed.
+ */
+export function writePendingProgress(state: GameState): LocalSaveResult | "pending" {
+  if (localPersistenceSuspended()) return "suspended";
+  const now = Date.now();
+  try {
+    if (otherWriterActive(now)) return "other-tab";
+    if (readSaveRevision(localStorage) > knownRevision) return "stale";
+    const slot: PendingSlot = { v: 1, tab: TAB_ID, base: knownRevision, owner: readSaveOwner(localStorage), at: now, game: JSON.stringify(state) };
+    localStorage.setItem(pendingSaveKey(TAB_ID), JSON.stringify(slot));
+    ownSlotSeq += 1;
+    return "pending";
+  } catch {
+    setLocalSaveFailed(true);
+    return "failed";
+  }
+}
+
+/**
+ * The game a replacement keeps as its restore copy: the game on screen, or a slot on top of the current revision that is ahead
+ * of it (progress another tab could not commit yet). Call it inside the save lock.
+ */
+export function newestGameForCopy(screen: unknown): unknown {
+  try {
+    const pending = newestPendingAt(readSaveRevision(localStorage), parseStoredGame(JSON.stringify(screen)), null);
+    return pending ? pending.saved : screen;
+  } catch {
+    return screen;
+  }
+}
+
+/** Whether another tab saves right now (its writer claim is fresh); such a tab does not keep a slot or ask for the lock. */
+export function otherTabSaves() {
+  return otherWriterActive(Date.now());
+}
+
 export function persistLocalGame(state: GameState): LocalSaveResult {
   if (localPersistenceSuspended()) return "suspended";
+  const slotSeqAtStart = ownSlotSeq;
   const now = Date.now();
   try {
     // A tab in the background leaves the save to the tab in use; it only catches up once it is used itself.
@@ -201,6 +284,8 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
     if(current?.features){const saved=normalizeSaveReceipts(current.features);const earnedPacks=state.features.earnedPacks.map(pack=>{const receipt=saved.earnedPacks.find(p=>p.id===pack.id);return receipt?.opening&&!pack.opening?{...pack,opening:receipt.opening}:pack;});for(const receipt of saved.earnedPacks)if(!earnedPacks.some(p=>p.id===receipt.id))earnedPacks.push(receipt);toStore={...state,features:{...state.features,earnedPacks,completedTournamentRuns:[...new Set([...state.features.completedTournamentRuns,...saved.completedTournamentRuns])]}};}
     const nextRaw = JSON.stringify(toStore);
     const next = parseStoredGame(nextRaw);
+    // Another tab's uncommitted progress on top of this revision is ahead of this game: this tab loads it instead of writing over it.
+    if (newestPendingAt(revision, next, TAB_ID)) return "stale";
     if (shouldRejectRegressedSave(current, next)) {
       // Another tab may have started a cloud replacement since this call began: nothing durable is written then.
       if (localPersistenceSuspended()) return "suspended";
@@ -231,6 +316,8 @@ export function persistLocalGame(state: GameState): LocalSaveResult {
     lastWrite = { raw: nextRaw, revision: knownRevision, parsed: next };
     markWriter(now);
     setLocalSaveFailed(false);
+    // The slot this tab wrote before is in the stored game now (a slot written later has its own number and stays).
+    if (ownSlotSeq === slotSeqAtStart) removeOwnPendingSlot();
     return "saved";
   } catch {
     // A full browser storage must never crash the game or replace a valid save, but it must not look saved either.

@@ -10,7 +10,8 @@ import { STORAGE_KEY } from "./game/constants";
 import { collectSaveKeys, downloadSaveFile, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { claimLocalSave, localSaveIsStale } from "./game/storage";
+import { claimLocalSave, localSaveIsStale, newestGameForCopy } from "./game/storage";
+import { readSaveRevision } from "./game/save-revision";
 import { runSerializedReplacement } from "./game/save-lock";
 import { currentIntlTag, t } from "./i18n/runtime";
 
@@ -90,7 +91,8 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     setPending({ keys: parsed.keys, summary: parsed.summary, exportedAt: parsed.exportedAt, current: summarizeSave(collectSaveKeys(localStorage, getGame())) });
   }
 
-  const options = () => ({ currentGame: getGame(), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed, isStale: localSaveIsStale });
+  // Called inside the save lock: the copy keeps the newest game there is, and the revision it replaces.
+  const options = () => ({ currentGame: newestGameForCopy(getGame()), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed, isStale: localSaveIsStale, revision: readSaveRevision(localStorage) });
 
   function confirmImport() {
     if (!pending) return;

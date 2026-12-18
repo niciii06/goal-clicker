@@ -44,7 +44,8 @@ import { getFormationUnlockLeague, sortFormationsForPicker, getPackUnlockLeague,
 import { MULTIPLAYER_PROTOCOL_VERSION, MULTIPLAYER_UPDATE_MESSAGE } from "./multiplayer-protocol";
 import { PressConferencePanel } from "./press-conference-panel";
 import { TravelPanel, TravelStatsPanel, durationLabel } from "./travel-panel";
-import { advanceLocalGameWhileOpen, claimLocalSave, getMiniGameCooldownUntil, initialGame, isLocalSaveWriter, markLocalSaveLoaded, normalizeAchievements, normalizeLayoutOrder, normalizeNickname, pauseMiniGameCooldowns, persistLocalGame, readStoredGame, suspendLocalPersistence } from "./game/storage";
+import { advanceLocalGameWhileOpen, claimLocalSave, getMiniGameCooldownUntil, initialGame, isLocalSaveWriter, markLocalSaveLoaded, normalizeAchievements, normalizeLayoutOrder, normalizeNickname, pauseMiniGameCooldowns, readStoredGame, suspendLocalPersistence } from "./game/storage";
+import { saveDurably, startSaveCoordination } from "./game/save-writer";
 import type { LocalSaveResult } from "./game/storage";
 import { answerPressConference, getPressReward } from "./press-conference";
 import { canVibrate, readVibrationSetting, setVibrationOn, vibrate, vibrationOn } from "./game/device";
@@ -1965,7 +1966,7 @@ export function App() {
         for(const earned of current.features.earnedPacks)if(!features.earnedPacks.some(p=>p.id===earned.id))features.earnedPacks.push(earned);
         const reveal=openEarnedPack(features,rewardId,Date.now(),Math.random,data.opening);
         if(!reveal){showToast(t("logic.rewardOpened"));return;}
-        const next={...current,features,lastSaved:Date.now()};persistLocalGame(next);gameRef.current=next;setGame(next);presentStarReveal(reveal);
+        const next={...current,features,lastSaved:Date.now()};saveDurably(next,undefined,{keepFirst:true});gameRef.current=next;setGame(next);presentStarReveal(reveal);
       };
       if(navigator.locks)await navigator.locks.request('goal-clicker-reward',apply);else await apply();
     } catch {openAllRef.current=null;showToast(t("logic.rewardKept"));}
@@ -3363,6 +3364,7 @@ export function App() {
   useEffect(() => {
     const stored = readStoredGame();
     markLocalSaveLoaded();
+    startSaveCoordination();
     // The newest release notes show once to players who already had a game; new players start without them.
     try {
       const latest = WHATS_NEW[0]?.id;
@@ -3480,7 +3482,7 @@ export function App() {
         : { ...gameRef.current, lastSaved: now };
       if (document.hidden) { markPageHidden(mono); pageInactiveAtRef.current = mono; }
       gameRef.current = next;
-      handleLocalSave(persistLocalGame(next));
+      saveDurably(next, handleLocalSave);
     }, 2200);
     return () => { window.clearInterval(tick); window.clearInterval(save); };
   }, [hydrated, handleLocalSave, markPageHidden, takeHiddenTime, passiveGoals]);
@@ -3509,9 +3511,9 @@ export function App() {
       const next = hidden ? advanceLocalGameWhileOpen(gameRef.current, takeHiddenTime(mono), now) : { ...gameRef.current, lastSaved: now };
       if (hidden) pageInactiveAtRef.current = mono;
       gameRef.current = next;
-      // No reload while the page closes; the next start reads the newest save anyway.
-      const result = persistLocalGame(next);
-      if (result !== "stale") handleLocalSave(result);
+      // No reload while the page closes; the next start reads the newest save anyway. The game is kept in this tab's slot first
+      // (the page may be gone before the save lock is granted); the commit follows when the lock is free.
+      saveDurably(next, (result) => { if (result !== "stale") handleLocalSave(result); }, { keepFirst: true });
     };
     // The tab the player uses is the one that saves; an older tab first loads what the other one saved.
     const claim = () => {
@@ -3520,7 +3522,7 @@ export function App() {
     const onVisibility = () => {
       if (document.hidden) {
         markPageHidden(monotonicNow());
-        persistLocalGame({ ...gameRef.current, lastSaved: Date.now() });
+        saveDurably({ ...gameRef.current, lastSaved: Date.now() }, undefined, { keepFirst: true });
         return;
       }
       if (!isLocalSaveWriter() && claimLocalSave() === "stale") { handleLocalSave("stale"); return; }
@@ -3530,7 +3532,7 @@ export function App() {
       pageInactiveAtRef.current = null;
       const next = advanceLocalGameWhileOpen(gameRef.current, elapsed, now);
       gameRef.current = next;
-      handleLocalSave(persistLocalGame(next));
+      saveDurably(next, handleLocalSave);
       setGame(next);
     };
     if (document.hidden) onVisibility();

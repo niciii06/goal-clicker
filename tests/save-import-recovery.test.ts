@@ -375,6 +375,8 @@ test('stale tab: a fresh tab is not held up, and a guest copy still never shows 
 const { IMPORT_RECOVERY_NEXT_STORAGE_KEY } = await import('../app/game/constants.ts');
 const { claimLocalSave, resetLocalSaveCache } = await import('../app/game/storage.ts');
 const { runSerializedReplacement } = await import('../app/game/save-lock.ts');
+/** A fence in memory (IndexedDB in the browser): the revision of the last commit. */
+const memoryFence = () => { let revision = 0; return { read: async () => revision, write: async (r: number) => { revision = Math.max(revision, r); } }; };
 
 /** Another tab saves `value` (and bumps the revision) the moment this tab writes `key`. */
 function otherTabSavesOn(key: string, value: string) {
@@ -443,14 +445,15 @@ test('replacement lock: with Web Locks the claim and the run happen inside the l
   const locks = { request: (name: string, options: { mode: string }, cb: (lock: unknown) => unknown) => { log.push(`req ${name} ${options.mode}`); const run = tail.then(() => cb({ name })); tail = run.then(() => undefined, () => undefined); return run; } };
   let staleAfterFirst = false;
   const claim = () => { log.push('claim'); return staleAfterFirst ? 'stale' as const : 'ok' as const; };
-  const first = runSerializedReplacement(() => { log.push('run 1'); staleAfterFirst = true; return ok; }, claim, locks);
-  const second = runSerializedReplacement(() => { log.push('run 2'); return ok; }, claim, locks);
+  const fence = memoryFence();
+  const first = runSerializedReplacement(() => { log.push('run 1'); staleAfterFirst = true; return ok; }, claim, locks, 10_000, fence);
+  const second = runSerializedReplacement(() => { log.push('run 2'); return ok; }, claim, locks, 10_000, fence);
   assert.deepEqual(await first, ok);
   assert.deepEqual(await second, { ok: false, reason: 'stale', restored: true }, 'the second tab finds the first one\'s replacement');
   assert.deepEqual(log, ['req goal-clicker-save exclusive', 'req goal-clicker-save exclusive', 'claim', 'run 1', 'claim']);
   // A run that throws inside the lock is not repeated.
   let runs = 0;
-  await assert.rejects(runSerializedReplacement(() => { runs++; throw new Error('boom'); }, () => 'ok', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => Promise.resolve().then(() => cb({})) }), /boom/);
+  await assert.rejects(runSerializedReplacement(() => { runs++; throw new Error('boom'); }, () => 'ok', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => Promise.resolve().then(() => cb({})) }, 10_000, memoryFence()), /boom/);
   assert.equal(runs, 1);
 });
 
@@ -478,8 +481,20 @@ test('replacement lock fails closed: no Web Locks, a failed request, no lock obj
       ['held by another tab (abortable)', aborting, 20, 'locks-busy'],
       ['held by another tab (abort ignored, granted later)', { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => new Promise<unknown>((resolve) => setTimeout(() => resolve(cb({})), 40)) }, 10, 'locks-busy'],
     ];
+    const granting = { request: (_n: string, _o: unknown, cb: (lock: unknown) => unknown) => Promise.resolve().then(() => cb({})) };
+    // The lock alone is not enough: without a fence, or with a fence this tab's storage does not show yet, nothing runs.
+    const fenceCases: [string, unknown, string][] = [
+      ['no fence (no IndexedDB)', null, 'locks-unavailable'],
+      ['fence cannot be read', { read: () => Promise.reject(new Error('idb')), write: async () => {} }, 'locks-busy'],
+      ['fence ahead of this tab\'s storage', { read: async () => readSaveRevision(localStorage) + 1, write: async () => {} }, 'locks-busy'],
+    ];
+    for (const [label, fence, reason] of fenceCases) for (const op of [doImport, doRestore]) {
+      const outcome = await runSerializedReplacement(op, claimLocalSave, granting as never, 10_000, fence as never);
+      assert.deepEqual(outcome, { ok: false, reason, restored: true }, `${kind}: ${label}`);
+      assert.equal(dump(), before, `${kind}: ${label}: not one write`);
+    }
     for (const [label, locks, wait, reason] of cases) for (const op of [doImport, doRestore]) {
-      const outcome = await Promise.race([runSerializedReplacement(op, claimLocalSave, locks as never, wait ?? 10_000), new Promise((resolve) => setTimeout(() => resolve('pending'), 200))]);
+      const outcome = await Promise.race([runSerializedReplacement(op, claimLocalSave, locks as never, wait ?? 10_000, memoryFence()), new Promise((resolve) => setTimeout(() => resolve('pending'), 200))]);
       assert.deepEqual(outcome, { ok: false, reason, restored: true }, `${kind}: ${label}`);
       assert.equal(dump(), before, `${kind}: ${label}: not one write, not even the writer claim`);
     }

@@ -143,7 +143,8 @@ export class ReplaceFailed extends Error {
 
 // ---- The game as it was on screen, kept in this browser before a file replaces it -------------------------------------------------------
 
-type RecoveryRecord = { version: 1; savedAt: string; owner: string | null; keys: CloudSaveKeys };
+/** `revision`: the save revision this replacement replaced (slots of closed tabs on top of it can still become this copy, save-writer.ts). */
+type RecoveryRecord = { version: 1; savedAt: string; owner: string | null; keys: CloudSaveKeys; revision?: number };
 export type ImportRecovery = { savedAt: string; keys: CloudSaveKeys; summary: SaveSummary };
 
 /**
@@ -173,7 +174,7 @@ export type ImportOutcome =
  * written, also before a cut off restore is settled: the game on screen would otherwise become the copy and the newer stored
  * game would only stay in the backup. An answer that throws counts as stale.
  */
-type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date; isStale?: () => boolean };
+type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date; isStale?: () => boolean; revision?: number };
 
 const STALE: ImportOutcome = { ok: false, reason: "stale", restored: true };
 function staleTab(options: ImportOptions) {
@@ -208,7 +209,7 @@ export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys,
     previousRecovery = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY);
     // Only a game that the start would load needs protecting; an empty main save loses nothing.
     if (isLoadableGame(current[STORAGE_KEY])) {
-      const record: RecoveryRecord = { version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys: JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys };
+      const record: RecoveryRecord = { version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys: JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys, ...(options.revision === undefined ? {} : { revision: options.revision }) };
       const text = JSON.stringify(record);
       let stored = false;
       try { storage.setItem(IMPORT_RECOVERY_STORAGE_KEY, text); stored = storage.getItem(IMPORT_RECOVERY_STORAGE_KEY) === text; } catch { stored = false; }
@@ -276,7 +277,7 @@ export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOp
   try {
     if (isLoadableGame(current[STORAGE_KEY])) {
       const keys = JSON.parse(serializeCloudSaveKeys(current)) as CloudSaveKeys;
-      next = JSON.stringify({ version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys } satisfies RecoveryRecord);
+      next = JSON.stringify({ version: 1, savedAt: (options.now ?? new Date()).toISOString(), owner: options.owner, keys, ...(options.revision === undefined ? {} : { revision: options.revision }) } satisfies RecoveryRecord);
       let stored = false;
       try { storage.setItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY, next); stored = storage.getItem(IMPORT_RECOVERY_NEXT_STORAGE_KEY) === next; } catch { stored = false; }
       if (!stored) { putKeyBack(storage, IMPORT_RECOVERY_NEXT_STORAGE_KEY, waiting); return { ok: false, reason: "recovery", restored: true }; }
