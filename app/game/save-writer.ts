@@ -11,6 +11,7 @@ import type { LockManagerLike } from "./save-lock";
 import { readSaveRevision } from "./save-revision";
 import { otherTabSaves, persistLocalGame, TAB_ID, writePendingProgress } from "./storage";
 import type { GameState } from "./types";
+import { localPersistenceSuspended } from "./persistence";
 import type { LocalSaveResult } from "./storage";
 
 type Deps = { locks?: LockManagerLike; fence?: SaveFence | null };
@@ -76,6 +77,8 @@ export function saveDurably(state: GameState, onResult: (result: LocalSaveResult
  * removed only when a stored copy holds it, otherwise it stays (docs/save-coordination.md, open cases).
  */
 export async function settleClosedTabSlots(locks: LockManagerLike, storage: Storage = localStorage) {
+  // An unsettled replacement owns the restore copy and the revision (its recovery record): nothing here moves them meanwhile.
+  if (localPersistenceSuspended()) return;
   let slots: ReturnType<typeof readPendingSlots>;
   try { slots = readPendingSlots(storage).filter(({ slot }) => slot.tab !== TAB_ID); } catch { return; }
   if (!slots.length || typeof locks.query !== "function") return;

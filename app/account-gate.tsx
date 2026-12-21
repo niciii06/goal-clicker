@@ -9,7 +9,7 @@ import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
 import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY } from "./game/persistence";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, replacementView, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, CLOUD_BUSY_MESSAGE, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, replacementView, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, settleFileReplacement, CLOUD_BUSY_MESSAGE, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
@@ -116,8 +116,27 @@ async function readJson<T>(response: Response) {
 export function AccountGate({ children }: { children: ReactNode }) {
   // Without login (local development, tests) the game starts right away without an account. A hosted build without
   // a complete login configuration shows the login screen with a notice instead (fail closed).
-  if (!browserAuthMode()) return <>{children}</>;
+  if (!browserAuthMode()) return <LocalPlay>{children}</LocalPlay>;
   return <RequiredAccount>{children}</RequiredAccount>;
+}
+
+/** Settles an import or restore that was cut off, under the save lock. Whatever cannot be settled now stays locked and is shown. */
+async function settleUnfinishedImport() {
+  if (!cloudReplacementUnresolved()) return;
+  try { await runCloudWriter(settleFileReplacement); } catch { /* it stays pending */ }
+}
+
+/** Play without a login: a cut off import is settled (then the page loads the settled game) or the recovery screen is shown. */
+function LocalPlay({ children }: { children: ReactNode }) {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!cloudReplacementUnresolved()) return;
+    // The game below already loaded the half replaced save: it never saves on this page, only after the reload.
+    suspendLocalPersistence();
+    void settleUnfinishedImport().then(() => { if (cloudReplacementUnresolved()) setBlocked(true); else window.location.reload(); });
+  }, []);
+  if (!blocked) return <>{children}</>;
+  return <main className="account-screen"><section className="account-card"><ReplaceUnresolved userId={null} onSignOut={() => undefined} /></section></main>;
 }
 
 /** The guest game, or, while a replacement is unsettled in this browser, the neutral screen: a guest never starts on that storage. */
@@ -226,6 +245,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   const enter = useCallback(async () => {
     setPhase({ name: "checking" });
+    await settleUnfinishedImport();
     if (browserAuthMode() !== "neon") {
       setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? guestPhase() : { name: "signed-out", message: LOGIN_MESSAGES["nicht-konfiguriert"] });
       return;
@@ -657,8 +677,8 @@ function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSig
     <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {previous ? t("gate.replaceUnresolvedText") : t("gate.replaceNoCopy")}</p>
     <div className="account-actions">
       {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
-      {canRestore && <button type="button" className="mode-secondary" onClick={() => { if (recoverReplacement(userId)) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); }}>{t("gate.replaceRestore")}</button>}
-      <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>
+      {canRestore && <button type="button" className="mode-secondary" onClick={() => void runCloudWriter(() => recoverReplacement(userId)).then((run) => run.status === "ran" && run.value, () => false).then((restored) => { if (restored) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); })}>{t("gate.replaceRestore")}</button>}
+      {userId !== null && <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>}
     </div>
   </>;
 }

@@ -10,6 +10,7 @@ import { cleanCloudSaveKeys, hashText, hasProgress, MAX_CLOUD_SAVE_REQUEST_BYTES
 import type { CloudSaveKeys } from "./cloud-save-rules";
 import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
 import { readEffectiveImportRecoveryRaw, settleImportRestore } from "./game/import-recovery";
+import type { ImportOutcome } from "./game/save-export";
 import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
 import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
@@ -59,8 +60,11 @@ const PASSIVE_UPLOAD_INTERVAL_MS = 10 * 60_000;
 const KEEPALIVE_LIMIT = 60 * 1024;
 
 export function readCloudMeta(userId: string): CloudMeta | null {
+  try { return parseCloudMeta(localStorage.getItem(CLOUD_META_KEY), userId); } catch { return null; }
+}
+function parseCloudMeta(text: string | null, userId: string): CloudMeta | null {
   try {
-    const meta = JSON.parse(localStorage.getItem(CLOUD_META_KEY) ?? "null") as Partial<CloudMeta> | null;
+    const meta = JSON.parse(text ?? "null") as Partial<CloudMeta> | null;
     if (!meta || meta.userId !== userId || !Number.isSafeInteger(meta.version) || typeof meta.hash !== "string") return null;
     // Older versions stored a single pending hash as a string.
     const raw: unknown = meta.pending, pending = (typeof raw === "string" ? [raw] : Array.isArray(raw) ? raw : []).filter((item): item is string => typeof item === "string").slice(-MAX_PENDING_UPLOADS);
@@ -97,10 +101,12 @@ export function writeCloudMeta(meta: CloudMeta) {
  * After the player replaced the game on purpose (a save file): the device counts as played, so the next upload
  * stores that game instead of quietly taking a cloud save that only collected passive goals.
  */
-export function markCloudMetaPlayed() {
-  const owner = readCloudMetaOwner();
-  const meta = owner ? readCloudMeta(owner) : null;
-  if (meta) writeCloudMeta({ ...meta, played: true });
+export function markCloudMetaPlayed(storage: Pick<Storage, "getItem" | "setItem"> = localStorage) {
+  const text = storage.getItem(CLOUD_META_KEY);
+  let owner: unknown;
+  try { owner = (JSON.parse(text ?? "null") as { userId?: unknown } | null)?.userId; } catch { return; }
+  const meta = typeof owner === "string" ? parseCloudMeta(text, owner) : null;
+  if (meta) storage.setItem(CLOUD_META_KEY, JSON.stringify({ ...meta, played: true } satisfies CloudMeta));
 }
 
 export function readLocalSaveKeys(): CloudSaveKeys {
@@ -145,7 +151,27 @@ type Ownership = "account" | "guest" | "unknown";
  * `by` is the account that started the replacement. The custodian (who may export or restore it) is the owner of an
  * account save, `by` for a guest's save, and nobody for an unknown owner: see replacementCustody.
  */
-type ReplaceRecord = { v: 3; ownership: Ownership; owner: string | null; by: string; at: number; previous: StoredValues; sum: string };
+type ReplaceRecord = { v: 3; ownership: Ownership; owner: string | null; by: string; at: number; previous: StoredValues; sum: string; op?: "file"; intent?: Intent };
+/**
+ * Only in the record of a save file import or restore (`op: "file"`, see runFileReplacement): for every key the attempt
+ * writes, the tokens of all values it writes there. Readers without this field see a normal record and never settle it on
+ * their own. `by` is "" when a guest started it.
+ */
+type Intent = Record<string, string[]>;
+/** Identifies a stored value without holding it twice: "-" for absent, otherwise two hashes (different starts) and the length. */
+const valueToken = (value: string | null) => value === null ? "-" : `${hashText(value)}:${hashText(`#${value.length}#${value}`)}:${value.length}`;
+const intentSum = (intent: Intent) => hashText(JSON.stringify(Object.keys(intent).sort().map((key) => [key, intent[key]])));
+
+function parseIntent(raw: { intent?: unknown; intentSum?: unknown }): Intent | undefined {
+  const value = raw.intent;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const intent: Intent = {};
+  for (const [key, tokens] of Object.entries(value)) {
+    if (!REPLACED_KEYS.includes(key) || !Array.isArray(tokens) || tokens.some((item) => typeof item !== "string")) return undefined;
+    intent[key] = tokens as string[];
+  }
+  return raw.intentSum === intentSum(intent) ? intent : undefined;
+}
 
 /**
  * `restored` is true only when every key was read back with exactly its previous value (or still absent). When it is
@@ -192,7 +218,10 @@ function parseRecord(text: string | null): ReplaceRecord | null {
       previous[key] = value;
     }
     const owner = raw.owner as string | null;
-    return raw.sum === recordSum(previous, ownership, owner, raw.by) ? { v: 3, ownership, owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum } : null;
+    if (raw.sum !== recordSum(previous, ownership, owner, raw.by)) return null;
+    const file = raw as { op?: unknown; intent?: unknown; intentSum?: unknown };
+    // A file record without a valid intent stays a file record that is never settled automatically.
+    return { v: 3, ownership, owner, by: raw.by, at: Number(raw.at) || 0, previous, sum: raw.sum, ...(file.op === "file" ? { op: "file" as const, intent: parseIntent(file) } : {}) };
   } catch {
     return null;
   }
@@ -238,6 +267,8 @@ export type ReplacementCustody = "none" | "custodian" | "other";
 function custodyOf(snapshot: Snapshot, userId: string | null): ReplacementCustody {
   if (snapshot.state === "none") return "none";
   const record = snapshot.record;
+  // A guest's own file import: nobody else started it and the save is the guest's, so the guest may restore it.
+  if (record?.op === "file" && record.ownership === "guest" && record.by === "" && userId === null) return "custodian";
   if (!record || !userId) return "other";
   const custodian = record.ownership === "account" ? record.owner : record.ownership === "guest" ? record.by : null;
   return custodian !== null && custodian === userId ? "custodian" : "other";
@@ -366,8 +397,126 @@ export function recoverReplacement(userId: string | null) {
   const snapshot = snapshotRecord();
   if (custodyOf(snapshot, userId) !== "custodian" || !snapshot.record || snapshot.text === null) return false;
   const { record, text } = snapshot;
+  // A file import or restore: never over a value that neither the record nor the attempt knows (a newer save).
+  if (record.op === "file") return settleFileReplacement() === "settled";
   if (!markerIs(text) || !restorePrevious(record.previous)) return false;
   return finalize(text, record.previous);
+}
+
+// ---- A save file import or restore under the same record -------------------------------------------------------------------------------
+
+type RunStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+const FILE_PENDING: ImportOutcome = { ok: false, reason: "pending", restored: true };
+
+/** Every affected key holds its previous value or one this very attempt writes. Anything else is somebody's newer save. */
+function onlyOwnValues(record: ReplaceRecord) {
+  if (!record.intent) return false;
+  try {
+    return REPLACED_KEYS.every((key) => {
+      if (!Object.hasOwn(record.previous, key)) return false;
+      const value = localStorage.getItem(key);
+      return value === record.previous[key] || (record.intent![key] ?? []).includes(valueToken(value));
+    });
+  } catch { return false; }
+}
+
+/** Writes the previous values back, shrinking values first, so the storage never needs more room than the previous state. */
+function restoreInPlace(previous: StoredValues) {
+  let keys: string[];
+  try {
+    const grow = (key: string) => (previous[key]?.length ?? 0) - (localStorage.getItem(key)?.length ?? 0);
+    keys = Object.keys(previous).filter((key) => localStorage.getItem(key) !== previous[key]).sort((a, b) => grow(a) - grow(b));
+  } catch { return false; }
+  for (const key of keys) {
+    try {
+      const value = previous[key];
+      if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value);
+    } catch { /* verified below */ }
+  }
+  return matches(previous);
+}
+
+/**
+ * Ends a file record once every affected key reads back as `expected`: the marker goes and the state is read once more. No
+ * evidence copy is written here (a full storage would refuse it and keep a finished rollback locked): the state is verified
+ * before the marker is removed. If that cannot be confirmed the record is put back and everything stays locked.
+ */
+function closeFileRecord(text: string, expected: StoredValues) {
+  if (!markerIs(text) || !matches(expected)) return false;
+  if (removeMarker() && matches(expected)) return true;
+  if (!ensureMarker(text)) suspendLocalPersistence();
+  return false;
+}
+
+/**
+ * Settles the record of a file import or restore that was not finished: back to exactly the previous state (also after a
+ * complete but unconfirmed replacement; the player imports again). "pending": it is a cloud record (settled only by the
+ * player), the storage refuses, or some key holds a value that is neither the previous one nor one of the attempt (a newer
+ * save written by an older version of the game, which does not know the record). In all three cases nothing is changed, the
+ * record stays and nothing saves, loads or uploads. Runs under the save lock (account-gate.tsx, save-file-controls.tsx).
+ */
+export function settleFileReplacement(): "none" | "settled" | "pending" {
+  const { state, text, record } = snapshotRecord();
+  if (state === "none") return "none";
+  if (text === null || record?.op !== "file" || !onlyOwnValues(record) || !markerIs(text)) return "pending";
+  if (!matches(record.previous) && !restoreInPlace(record.previous)) return "pending";
+  return closeFileRecord(text, record.previous) ? "settled" : "pending";
+}
+
+/**
+ * Runs a save file import or restore under the recovery record of the cloud replacement, so a copy that the replacement
+ * overwrites before it is done (the import copy, the recovery slot) stays in the storage until everything is settled:
+ * 1. An unfinished earlier replacement is settled first; if that is not possible now, nothing happens ("pending").
+ * 2. `run` rehearses on an in-memory view of the storage. That gives the exact new state and every value the attempt writes.
+ * 3. The record with the exact previous values of every affected key is written and read back: each previous value in it is
+ *    compared with the storage. If that fails, no existing key was touched and nothing is replaced.
+ * 4. Only then `run` writes. Done means every affected key reads back as rehearsed; only then the record goes.
+ * 5. Otherwise the previous state is put back and read back; if that is not possible now, the record stays and the outcome
+ *    is "pending": nothing saves, loads or uploads until it is settled (at the next start, or before the next import).
+ * `run` gets the storage to work on and whether this is the rehearsal.
+ */
+export function runFileReplacement(owner: string | null, run: (storage: RunStorage, rehearsal: boolean) => ImportOutcome): ImportOutcome {
+  if (settleFileReplacement() === "pending") return FILE_PENDING;
+  // A restore cut off before its copy moved is a finished step of its own; the record below would block settling it.
+  settleImportRestore(localStorage, { markerChecked: true });
+  const previous: StoredValues = {}, expected: StoredValues = {};
+  let text: string;
+  try {
+    const changed = new Map<string, string | null>();
+    const intent: Intent = {};
+    const note = (key: string, value: string | null) => {
+      changed.set(key, value);
+      const tokens = (intent[key] ??= []), token = valueToken(value);
+      if (!tokens.includes(token)) tokens.push(token);
+    };
+    const view: RunStorage = { getItem: (key) => changed.has(key) ? changed.get(key)! : localStorage.getItem(key), setItem: (key, value) => note(key, String(value)), removeItem: (key) => note(key, null) };
+    const rehearsal = run(view, true);
+    if (!rehearsal.ok) return rehearsal;
+    // A key the record would not cover: never write it.
+    if (Object.keys(intent).some((key) => !REPLACED_KEYS.includes(key))) return { ok: false, reason: "recovery", restored: true };
+    for (const key of REPLACED_KEYS) { previous[key] = localStorage.getItem(key); expected[key] = view.getItem(key); }
+    const { ownership, owner: savedOwner } = classifyOwner(previous[CLOUD_META_KEY] ?? null);
+    const by = owner ?? "";
+    text = JSON.stringify({ v: 3, ownership, owner: savedOwner, by, at: Date.now(), previous, sum: recordSum(previous, ownership, savedOwner, by), op: "file", intent, intentSum: intentSum(intent) });
+  } catch {
+    return { ok: false, reason: "recovery", restored: true };
+  }
+  let staged = false;
+  try {
+    if (localStorage.getItem(REPLACE_PENDING_KEY) !== null || localStorage.getItem(REPLACE_EVIDENCE_KEY) !== null) return FILE_PENDING;
+    localStorage.setItem(REPLACE_PENDING_KEY, text);
+    // Every copy and the original save must be in the record byte for byte, and still be in the storage exactly like that.
+    const back = parseRecord(localStorage.getItem(REPLACE_PENDING_KEY));
+    staged = markerIs(text) && back?.op === "file" && back.intent !== undefined && REPLACED_KEYS.every((key) => Object.hasOwn(back.previous, key) && back.previous[key] === localStorage.getItem(key));
+  } catch { staged = false; }
+  // Nothing but the record itself was written; a rest of it that cannot be removed keeps everything locked.
+  if (!staged) return clearOwnPartialRecord(text) ? { ok: false, reason: "recovery", restored: true } : FILE_PENDING;
+  let outcome: ImportOutcome;
+  try { outcome = run(localStorage, false); } catch { outcome = { ok: false, reason: "storage", restored: false }; }
+  if (outcome.ok && closeFileRecord(text, expected)) return outcome;
+  if (ensureMarker(text) && settleFileReplacement() === "settled") return outcome.ok ? { ok: false, reason: "storage", restored: true } : { ...outcome, restored: true };
+  suspendLocalPersistence();
+  return { ok: false, reason: "pending", restored: false };
 }
 
 /**

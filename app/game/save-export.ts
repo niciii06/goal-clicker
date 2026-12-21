@@ -169,15 +169,15 @@ export function readImportRecovery(storage: Pick<Storage, "getItem">, owner: str
 
 export type ImportOutcome =
   | { ok: true }
-  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. `same`: the copy is the game itself, there is nothing to restore. `stale`: another tab saved since this one loaded (or this is not known), the game on screen is older than the stored one; nothing was written at all. Nothing was replaced in all five cases. */
-  | { ok: false; reason: "recovery" | "storage" | "changed" | "same" | "stale"; restored: boolean };
+  /** `recovery`: the game on screen could not be stored first. `storage`: the replacement failed and was undone (`restored`: every key is exactly as before; false: part of the undo failed and the stored copy stays). `changed`: the copy to restore is no longer the confirmed one. `same`: the copy is the game itself, there is nothing to restore. `stale`: another tab saved since this one loaded (or this is not known), the game on screen is older than the stored one; nothing was written at all. Nothing was replaced in all five cases. `pending`: an import or restore is not settled (runFileReplacement in app/cloud-sync.ts): its recovery record stays, and nothing saves, loads or uploads until it is settled. */
+  | { ok: false; reason: "recovery" | "storage" | "changed" | "same" | "stale" | "pending"; restored: boolean };
 
 /**
  * `isStale`: whether the stored game changed since this tab loaded it (storage.localSaveIsStale). Asked before anything is
  * written, also before a cut off restore is settled: the game on screen would otherwise become the copy and the newer stored
  * game would only stay in the backup. An answer that throws counts as stale.
  */
-type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date; isStale?: () => boolean; revision?: number };
+type ImportOptions = ReplaceOptions & { currentGame?: unknown; owner: string | null; now?: Date; isStale?: () => boolean; revision?: number; /** The unsettled record in the storage is this attempt's own (runFileReplacement), so moving the waiting copy is part of it. */ markerChecked?: boolean };
 
 const STALE: ImportOutcome = { ok: false, reason: "stale", restored: true };
 function staleTab(options: ImportOptions) {
@@ -205,7 +205,7 @@ function staleAfterCopy(storage: ReplaceStorage, options: ImportOptions, key: st
 export function importSaveKeys(storage: ReplaceStorage, incoming: CloudSaveKeys, options: ImportOptions): ImportOutcome {
   if (staleTab(options)) return STALE;
   // A restore cut off before its copy moved is finished first, so the copy this import replaces is the settled one.
-  settleImportRestore(storage);
+  settleImportRestore(storage, options);
   let previousRecovery: string | null;
   try {
     const current = collectSaveKeys(storage, options.currentGame);
@@ -260,7 +260,7 @@ export function readImportRecoveryRaw(storage: Pick<Storage, "getItem">) {
  */
 export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOptions & { confirmedRaw?: string }): ImportOutcome {
   if (staleTab(options)) return STALE;
-  settleImportRestore(storage);
+  settleImportRestore(storage, options);
   const original = readImportRecoveryRaw(storage);
   if (options.confirmedRaw !== undefined && original !== options.confirmedRaw) return { ok: false, reason: "changed", restored: true };
   const recovery = readImportRecovery(storage, options.owner);
@@ -305,7 +305,7 @@ export function restoreImportRecovery(storage: ReplaceStorage, options: ImportOp
   // next start does.
   if (next !== null) {
     try { storage.removeItem(IMPORT_RECOVERY_STORAGE_KEY); } catch { /* settled at the next start: the game is the copy's game */ }
-    settleImportRestore(storage);
+    settleImportRestore(storage, options);
   }
   return { ok: true };
 }
@@ -315,7 +315,8 @@ export function runReplacement(run: () => ImportOutcome, hooks: { suspend: () =>
   hooks.suspend();
   let outcome: ImportOutcome;
   try { outcome = run(); } catch { outcome = { ok: false, reason: "recovery", restored: true }; }
-  if (!outcome.ok) hooks.resume();
+  // An unsettled replacement keeps this page from saving, also where the record itself could not be put back.
+  if (!outcome.ok && outcome.reason !== "pending") hooks.resume();
   return outcome;
 }
 

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent } from "react";
 import { ConfirmDialog } from "./confirm-dialog";
-import { CLOUD_META_KEY, cloudReplacementUnresolved, markCloudMetaPlayed, readCloudMetaOwner, REPLACE_UNRESOLVED_MESSAGE } from "./cloud-sync";
+import { CLOUD_META_KEY, markCloudMetaPlayed, readCloudMetaOwner, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, runFileReplacement, settleFileReplacement } from "./cloud-sync";
 import { summarizeSave } from "./cloud-save-rules";
 import type { CloudSaveKeys, SaveSummary } from "./cloud-save-rules";
 import { STORAGE_KEY } from "./game/constants";
@@ -14,7 +14,7 @@ import { claimLocalSave, localSaveIsStale, newestGameForCopy, TAB_ID } from "./g
 import { readSaveRevision } from "./game/save-revision";
 import { runSerializedReplacement } from "./game/save-lock";
 import { exportCurrentSave } from "./save-file-export";
-import { currentIntlTag, t } from "./i18n/runtime";
+import { currentIntlTag, localizeText, t } from "./i18n/runtime";
 
 const number = (value: number) => Math.floor(value).toLocaleString("de-CH");
 const describe = (summary: SaveSummary | null) => summary ? t("saveFile.summary", { goals: number(summary.totalGoals), seasons: number(summary.seasons), stars: number(summary.stars) }) : t("saveFile.none");
@@ -25,15 +25,17 @@ type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: st
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
 async function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
-  // A cloud replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
-  if (cloudReplacementUnresolved()) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
   // One replacement at a time across tabs; this tab becomes the one that saves first. Asked again once the lock is held.
   let unresolved = false;
   const outcome = await runSerializedReplacement(() => {
-    if (cloudReplacementUnresolved()) { unresolved = true; return { ok: false, reason: "recovery", restored: true }; }
+    // A replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
+    // An unfinished import or restore is settled first, if the storage allows it now.
+    if (settleFileReplacement() === "pending") { unresolved = true; return { ok: false, reason: "pending", restored: true }; }
     return runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   }, claimLocalSave, undefined, undefined, undefined, TAB_ID);
-  if (unresolved) { onMessage(REPLACE_UNRESOLVED_MESSAGE); return; }
+  // Not settled: the recovery record stays, nothing saves or uploads, and the next start shows the recovery screen. The game stays
+  // on screen so it can still be saved as a file; the notice has to be confirmed, a passing message could be missed.
+  if (unresolved || (!outcome.ok && outcome.reason === "pending")) { reportSyncProblem(REPLACE_UNRESOLVED_MESSAGE); window.alert(localizeText(REPLACE_UNRESOLVED_MESSAGE)); return; }
   // Nothing was written: the game and the restore copy are exactly as before.
   if (!outcome.ok && outcome.reason === "locks-unavailable") { onMessage(t("saveFile.locksUnavailable")); return; }
   if (!outcome.ok && outcome.reason === "locks-busy") { onMessage(t("saveFile.locksBusy")); return; }
@@ -86,21 +88,26 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
   }
 
   // Called inside the save lock: the copy keeps the newest game there is, and the revision it replaces.
-  const options = () => ({ currentGame: newestGameForCopy(getGame()), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], afterWrite: markCloudMetaPlayed, isStale: localSaveIsStale, revision: readSaveRevision(localStorage) });
+  const options = () => ({ currentGame: newestGameForCopy(getGame()), owner: readCloudMetaOwner(), extraKeys: [CLOUD_META_KEY], isStale: localSaveIsStale, revision: readSaveRevision(localStorage), now: new Date() });
+  /** One set of options for the rehearsal and the real run (runFileReplacement), so both write exactly the same. */
+  function journaled(run: (storage: Pick<Storage, "getItem" | "setItem" | "removeItem">, given: ReturnType<typeof options> & { markerChecked: true; afterWrite: () => void }) => ImportOutcome) {
+    const fixed = options();
+    return runFileReplacement(fixed.owner, (storage) => run(storage, { ...fixed, markerChecked: true, afterWrite: () => markCloudMetaPlayed(storage) }));
+  }
 
   function confirmImport() {
     if (!pending) return;
     const keys = pending.keys;
     setPending(null);
     // The game on screen is stored in this browser first and read back; without that copy nothing is replaced.
-    void replaceGame(() => importSaveKeys(localStorage, keys, options()), onMessage);
+    void replaceGame(() => journaled((storage, given) => importSaveKeys(storage, keys, given)), onMessage);
   }
 
   function confirmRestore() {
     const confirmedRaw = restoring;
     setRestoring(null);
     if (confirmedRaw === null) return;
-    void replaceGame(() => restoreImportRecovery(localStorage, { ...options(), confirmedRaw }), onMessage, true);
+    void replaceGame(() => journaled((storage, given) => restoreImportRecovery(storage, { ...given, confirmedRaw })), onMessage, true);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;
