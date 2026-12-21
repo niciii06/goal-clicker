@@ -23,10 +23,10 @@ Object.assign(globalThis, {
 });
 const C = await import("../app/game/constants.ts");
 const { STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_NEXT_STORAGE_KEY } = C;
-const { initialGame, readStoredGame, persistLocalGame, markLocalSaveLoaded, resetLocalSaveCache, claimLocalSave, resumeLocalPersistence, localSaveIsStale, TAB_ID } = await import("../app/game/storage.ts");
+const { initialGame, readStoredGame, persistLocalGame, markLocalSaveLoaded, resetLocalSaveCache, claimLocalSave, resumeLocalPersistence, localSaveIsStale, TAB_ID, writePendingProgress } = await import("../app/game/storage.ts");
 const { importSaveKeys, restoreImportRecovery, readImportRecoveryRaw, runReplacement } = await import("../app/game/save-export.ts");
 const { settleClosedTabSlots } = await import("../app/game/save-writer.ts");
-const { localPersistenceSuspended, suspendLocalPersistence, REPLACE_PENDING_KEY } = await import("../app/game/persistence.ts");
+const { localPersistenceSuspended, setSavedKey, suspendLocalPersistence, REPLACE_PENDING_KEY } = await import("../app/game/persistence.ts");
 const { SAVE_REVISION_KEY } = await import("../app/game/save-revision.ts");
 const { applyCloudSave, clearLocalAccountData, CLOUD_META_KEY, cloudReplacementUnresolved, CloudSync, markCloudMetaPlayed, recoverReplacement, replacementCustody, replacementView, runFileReplacement, settleFileReplacement } = await import("../app/cloud-sync.ts");
 
@@ -240,6 +240,7 @@ export function journalTests(kind: Kind, owner: string | null) {
         assert.ok(same(store, now), note);
         // The older copies are still offered from the record.
         assert.equal(replacementView(owner).previous?.[STORAGE_KEY], run.before.get(STORAGE_KEY), note);
+        assert.equal(replacementView(owner).canRestore, false, `${note}: export only`);
       }
     }
   });
@@ -254,11 +255,13 @@ export function journalTests(kind: Kind, owner: string | null) {
       const sync = new CloudSync("user-1", {} as ConstructorParameters<typeof CloudSync>[1]);
       sync.start(); await sync.upload(); sync.stop();
       clearLocalAccountData();
+      setSavedKey(C.LAYOUT_STORAGE_KEY, "layout-while-pending");
       // A closed tab's slot must not move into the restore copy either.
       store.set("goalClickerPendingV1:closed", JSON.stringify({ v: 1, tab: "closed", base: 8, owner, at: 1, game: TEXT.get(5000)! }));
       await settleClosedTabSlots({ request: async () => undefined, query: async () => ({ held: [] }) } as unknown as Parameters<typeof settleClosedTabSlots>[0]);
       store.delete("goalClickerPendingV1:closed");
       assert.deepEqual(ops, [], `cut ${k}`); assert.equal(fetches, 0); assert.ok(same(store, held));
+      assert.equal(replacementView(owner).canRestore, true, "nothing newer: a restore may be tried");
       assert.equal(replacementCustody(owner), "custodian"); assert.equal(replacementCustody("somebody-else"), "other");
       assert.equal(settleFileReplacement(), "settled");
       assert.equal(localPersistenceSuspended(), false);
@@ -266,6 +269,30 @@ export function journalTests(kind: Kind, owner: string | null) {
     // Settled: saving works again.
     restart(); claimLocalSave();
     assert.equal(persistLocalGame({ ...game(5000), lastSaved: 1 } as ReturnType<typeof initialGame>), "saved");
+  });
+
+  test(`${name}: progress that is only on screen survives a cut off attempt in the tab's own slot, and the slot goes after a success`, async () => {
+    const s = FEW[0], SCREEN = 5000;   // stored 300, on screen 5000: not saved yet
+    const slotKey = `goalClickerPendingV1:${TAB_ID}`;
+    const run = () => { assert.equal(writePendingProgress(game(SCREEN) as ReturnType<typeof initialGame>), "pending"); ops = []; return replace(kind, owner, SCREEN); };
+    seed(s, owner); claimLocalSave(); const before = snapshot();
+    assert.deepEqual(run(), { ok: true });
+    const writes = ops.slice(), slot = store.get(slotKey)!, after = snapshot();
+    for (let k = 0; k < writes.length; k++) {
+      load(before); reset(); store.set(slotKey, slot);
+      for (const [key, value] of writes.slice(0, k)) { if (value === null) store.delete(key); else store.set(key, value); }
+      assert.equal(settleFileReplacement(), k ? "settled" : "none");
+      assert.equal(store.get(STORAGE_KEY), before.get(STORAGE_KEY)); assert.equal(store.get(IMPORT_RECOVERY_STORAGE_KEY), before.get(IMPORT_RECOVERY_STORAGE_KEY));
+      resetLocalSaveCache();
+      assert.equal((readStoredGame().saved as { totalGoals: number }).totalGoals, SCREEN, `cut ${k}: the next start loads the game from the screen`);
+    }
+    // Success: the new game starts, the copy holds the game from the screen, and the closed tab's slot is cleaned up.
+    load(after); restart();
+    assert.notEqual((readStoredGame().saved as { totalGoals: number }).totalGoals, SCREEN);
+    assert.equal(JSON.parse(JSON.parse(store.get(IMPORT_RECOVERY_STORAGE_KEY)!).keys[STORAGE_KEY]).totalGoals, SCREEN);
+    store.delete(slotKey); store.set("goalClickerPendingV1:closed", slot.replace(TAB_ID, "closed"));
+    await settleClosedTabSlots({ request: async () => undefined, query: async () => ({ held: [] }) } as unknown as Parameters<typeof settleClosedTabSlots>[0]);
+    assert.equal(store.has("goalClickerPendingV1:closed"), false);
   });
 }
 

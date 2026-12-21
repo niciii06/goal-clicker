@@ -38,3 +38,11 @@ export function replacementMarkerState(): "none" | "pending" | "unknown" {
 export function localPersistenceSuspended() {
   return persistenceSuspended || replacementMarkerState() !== "none";
 }
+
+/**
+ * Writes a key that belongs to the save next to the game itself (layout, tutorial, vibration and so on). Same rule as the autosave:
+ * nothing while a replacement is unsettled, where such a write would look like somebody's newer save and keep it locked for good.
+ */
+export function setSavedKey(key: string, value: string) {
+  if (!localPersistenceSuspended()) localStorage.setItem(key, value);
+}

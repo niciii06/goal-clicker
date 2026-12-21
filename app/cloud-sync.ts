@@ -279,7 +279,8 @@ export function replacementCustody(userId: string | null): ReplacementCustody {
 
 /**
  * What the recovery screen may show, from one single read of the record: the custody, the previous save (only from
- * the validated record, never from what is in the storage now) and whether a restore can be tried.
+ * the validated record, never from what is in the storage now) and whether a restore can be tried (not over a newer save:
+ * then only the export is left).
  */
 export type ReplacementView = { custody: ReplacementCustody; previous: CloudSaveKeys | null; canRestore: boolean };
 export function replacementView(userId: string | null): ReplacementView {
@@ -288,7 +289,7 @@ export function replacementView(userId: string | null): ReplacementView {
   if (custody !== "custodian" || !snapshot.record) return { custody, previous: null, canRestore: false };
   const keys: CloudSaveKeys = {};
   for (const key of SYNCED_SAVE_KEYS) { const value = snapshot.record.previous[key]; if (typeof value === "string") keys[key] = value; }
-  return { custody, previous: cleanCloudSaveKeys(keys), canRestore: true };
+  return { custody, previous: cleanCloudSaveKeys(keys), canRestore: snapshot.record.op !== "file" || onlyOwnValues(snapshot.record) };
 }
 export function unresolvedPreviousSave(userId: string | null): CloudSaveKeys | null {
   return replacementView(userId).previous;

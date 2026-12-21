@@ -10,7 +10,8 @@ import { STORAGE_KEY } from "./game/constants";
 import { collectSaveKeys, importSaveKeys, parseSaveFile, readImportRecovery, readImportRecoveryRaw, restoreImportRecovery, runReplacement } from "./game/save-export";
 import type { ImportOutcome } from "./game/save-export";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { claimLocalSave, localSaveIsStale, newestGameForCopy, TAB_ID } from "./game/storage";
+import { claimLocalSave, localSaveIsStale, newestGameForCopy, TAB_ID, writePendingProgress } from "./game/storage";
+import type { GameState } from "./game/types";
 import { readSaveRevision } from "./game/save-revision";
 import { runSerializedReplacement } from "./game/save-lock";
 import { exportCurrentSave } from "./save-file-export";
@@ -24,13 +25,19 @@ export { exportCurrentSave };
 type PendingImport = { keys: CloudSaveKeys; summary: SaveSummary; exportedAt: string | null; current: SaveSummary | null };
 
 /** Replaces the game, or says why nothing changed. A replacement that went through reloads once; nothing runs after the reload call. */
-async function replaceGame(run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
+async function replaceGame(getGame: () => unknown, run: () => ImportOutcome, onMessage: (text: string) => void, restoring = false) {
   // One replacement at a time across tabs; this tab becomes the one that saves first. Asked again once the lock is held.
   let unresolved = false;
   const outcome = await runSerializedReplacement(() => {
     // A replacement that is not settled (here or in another tab) owns this storage: nothing is imported or restored over it.
     // An unfinished import or restore is settled first, if the storage allows it now.
-    if (settleFileReplacement() === "pending") { unresolved = true; return { ok: false, reason: "pending", restored: true }; }
+    const earlier = settleFileReplacement();
+    if (earlier === "pending") { unresolved = true; return { ok: false, reason: "pending", restored: true }; }
+    if (earlier === "settled") resumeLocalPersistence();
+    // An attempt that is cut off goes back to the stored save, which the game on screen may be ahead of: this tab's own slot keeps
+    // it, the next start loads it from there (docs/save-coordination.md, rule 4). No slot, no replacement.
+    const kept = writePendingProgress(getGame() as GameState);
+    if (kept === "failed" || kept === "suspended") return { ok: false, reason: "recovery", restored: true };
     return runReplacement(run, { suspend: suspendLocalPersistence, resume: resumeLocalPersistence });
   }, claimLocalSave, undefined, undefined, undefined, TAB_ID);
   // Not settled: the recovery record stays, nothing saves or uploads, and the next start shows the recovery screen. The game stays
@@ -100,14 +107,14 @@ export function SaveFileControls({ getGame, onMessage }: { getGame: () => unknow
     const keys = pending.keys;
     setPending(null);
     // The game on screen is stored in this browser first and read back; without that copy nothing is replaced.
-    void replaceGame(() => journaled((storage, given) => importSaveKeys(storage, keys, given)), onMessage);
+    void replaceGame(getGame, () => journaled((storage, given) => importSaveKeys(storage, keys, given)), onMessage);
   }
 
   function confirmRestore() {
     const confirmedRaw = restoring;
     setRestoring(null);
     if (confirmedRaw === null) return;
-    void replaceGame(() => journaled((storage, given) => restoreImportRecovery(storage, { ...given, confirmedRaw })), onMessage, true);
+    void replaceGame(getGame, () => journaled((storage, given) => restoreImportRecovery(storage, { ...given, confirmedRaw })), onMessage, true);
   }
 
   const exportedAt = pending?.exportedAt ? new Date(pending.exportedAt) : null;

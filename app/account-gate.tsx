@@ -674,7 +674,7 @@ function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSig
   }
   return <>
     <h2>{t("gate.replaceUnresolved")}</h2>
-    <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {previous ? t("gate.replaceUnresolvedText") : t("gate.replaceNoCopy")}</p>
+    <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {!previous ? t("gate.replaceNoCopy") : canRestore ? t("gate.replaceUnresolvedText") : t("gate.replaceNewerText")}</p>
     <div className="account-actions">
       {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
       {canRestore && <button type="button" className="mode-secondary" onClick={() => void runCloudWriter(() => recoverReplacement(userId)).then((run) => run.status === "ran" && run.value, () => false).then((restored) => { if (restored) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); })}>{t("gate.replaceRestore")}</button>}

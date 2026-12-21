@@ -150,6 +150,7 @@ export const de = {
   "gate.saveBusyText": "Ein anderer Tab dieses Spiels speichert gerade. Es wurde nichts ersetzt, dein Spielstand ist unverändert. Versuche es gleich noch einmal.",
   "gate.replaceUnresolved": "Spielstand gesichert halten",
   "gate.replaceUnresolvedText": "Dein bisheriger Spielstand liegt als geprüfte Kopie bereit. Sichere ihn als Datei oder stelle ihn wieder her. Abmelden behält die Kopie.",
+  "gate.replaceNewerText": "Inzwischen liegt hier ein neuerer Spielstand. Er wird nicht überschrieben. Dein bisheriger Spielstand liegt als geprüfte Kopie bereit: Sichere ihn als Datei.",
   "gate.replaceNoCopy": "Es gibt keine geprüfte Kopie des bisherigen Spielstands, die sich sicher anbieten ließe. Nichts wird gespeichert oder hochgeladen.",
   "gate.replaceRestore": "Wiederherstellung erneut versuchen",
   "gate.replaceRestoreFailed": "Die Wiederherstellung konnte nicht geprüft werden. Die Kopie bleibt erhalten.",

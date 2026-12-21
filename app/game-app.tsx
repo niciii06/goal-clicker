@@ -46,6 +46,7 @@ import { PressConferencePanel } from "./press-conference-panel";
 import { TravelPanel, TravelStatsPanel, durationLabel } from "./travel-panel";
 import { advanceLocalGameWhileOpen, claimLocalSave, getMiniGameCooldownUntil, initialGame, isLocalSaveWriter, markLocalSaveLoaded, normalizeAchievements, normalizeLayoutOrder, normalizeNickname, pauseMiniGameCooldowns, readStoredGame, suspendLocalPersistence } from "./game/storage";
 import { saveDurably, startSaveCoordination } from "./game/save-writer";
+import { setSavedKey } from "./game/persistence";
 import type { LocalSaveResult } from "./game/storage";
 import { answerPressConference, getPressReward } from "./press-conference";
 import { canVibrate, readVibrationSetting, setVibrationOn, vibrate, vibrationOn } from "./game/device";
@@ -307,7 +308,7 @@ export function App() {
   function setAlbumMilestones(show: boolean) {
     setAlbumMilestonesState(show);
     if (guest) return;
-    try { localStorage.setItem(ALBUM_MILESTONES_STORAGE_KEY, show ? "on" : "off"); } catch { /* only this visit remembers it */ }
+    try { setSavedKey(ALBUM_MILESTONES_STORAGE_KEY, show ? "on" : "off"); } catch { /* only this visit remembers it */ }
   }
   // With an account the display name of the profile is the nickname in every world.
   const coopNickname = account?.profile.displayName ?? playerName;
@@ -1040,7 +1041,7 @@ export function App() {
 
   useEffect(() => {
     if (!hydrated || !layoutReady) return;
-    localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(layoutOrder));
+    setSavedKey(LAYOUT_STORAGE_KEY, JSON.stringify(layoutOrder));
   }, [hydrated, layoutReady, layoutOrder]);
 
   useEffect(() => {
@@ -2836,7 +2837,7 @@ export function App() {
     const next = !vibrationOn;
     setVibrationOn(next);
     setVibrationEnabled(next);
-    try { localStorage.setItem(VIBRATION_STORAGE_KEY, next ? "on" : "off"); } catch { /* Storage can be unavailable. */ }
+    try { setSavedKey(VIBRATION_STORAGE_KEY, next ? "on" : "off"); } catch { /* Storage can be unavailable. */ }
     if (next) vibrate(40);
     showToast(next ? t("logic.vibrationOn") : t("logic.vibrationOff"));
   }
@@ -3269,7 +3270,7 @@ export function App() {
     setWhatsNewOpen(false);
     try {
       // A synced key: the cloud upload carries it to the player's other devices.
-      localStorage.setItem(WHATS_NEW_STORAGE_KEY, WHATS_NEW[0]?.id ?? "");
+      setSavedKey(WHATS_NEW_STORAGE_KEY, WHATS_NEW[0]?.id ?? "");
     } catch {
       // The window closes even when the browser storage refuses the write.
     }
@@ -3280,7 +3281,7 @@ export function App() {
     setTutorialState(next);
     try {
       // A synced key: the cloud upload carries the progress to the player's other devices.
-      localStorage.setItem(TUTORIAL_STORAGE_KEY, serializeTutorialState(next));
+      setSavedKey(TUTORIAL_STORAGE_KEY, serializeTutorialState(next));
     } catch {
       // Without browser storage the tutorial still runs until the page closes.
     }
@@ -3370,7 +3371,7 @@ export function App() {
       const latest = WHATS_NEW[0]?.id;
       if (latest && localStorage.getItem(WHATS_NEW_STORAGE_KEY) !== latest) {
         if (stored.saved) window.setTimeout(() => setWhatsNewOpen(true), 0);
-        else localStorage.setItem(WHATS_NEW_STORAGE_KEY, latest);
+        else setSavedKey(WHATS_NEW_STORAGE_KEY, latest);
       }
     } catch {
       // Without browser storage the window simply stays closed.
@@ -3379,7 +3380,7 @@ export function App() {
     try {
       const raw = localStorage.getItem(TUTORIAL_STORAGE_KEY);
       const next = raw ? parseTutorialState(raw) : stored.saved ? finishedTutorial() : newTutorial();
-      if (!raw) localStorage.setItem(TUTORIAL_STORAGE_KEY, serializeTutorialState(next));
+      if (!raw) setSavedKey(TUTORIAL_STORAGE_KEY, serializeTutorialState(next));
       window.setTimeout(() => setTutorialState(next), 0);
     } catch {
       if (!stored.saved) window.setTimeout(() => setTutorialState(newTutorial()), 0);

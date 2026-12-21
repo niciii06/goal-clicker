@@ -149,6 +149,7 @@ export const en = {
   "gate.saveBusyText": "Another tab of this game is saving right now. Nothing was replaced; your save is unchanged. Please try again in a moment.",
   "gate.replaceUnresolved": "Keeping your save safe",
   "gate.replaceUnresolvedText": "Your previous save is kept as a verified copy. Back it up as a file or restore it. Signing out keeps the copy.",
+  "gate.replaceNewerText": "There is a newer save here by now. It is not overwritten. Your previous save is kept as a verified copy: back it up as a file.",
   "gate.replaceNoCopy": "There is no verified copy of your previous save that could be offered safely. Nothing is saved or uploaded.",
   "gate.replaceRestore": "Try restoring again",
   "gate.replaceRestoreFailed": "The restore could not be verified. The copy is kept.",
