@@ -224,8 +224,9 @@ test('6: a partly failed undo (the game and a companion key refuse) stays pendin
     await rule(page, null);
     assert.equal(counts().loads, 1, 'no reload');
     const record = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as { previous: Record<string, string> }, RECORD_KEY);
-    assert.equal(JSON.parse(record.previous[SAVE_KEY]).clicks, 300, 'the recovery record holds the stored game A'); assert.equal(record.previous[LAYOUT_STORAGE_KEY], layoutA);
-    // The next start settles it: B (300 + 8 clicks, never saved before) comes from this tab's own slot.
+    // The autosave may store B just before the import starts; a B that was never stored is checked in tests/file-replace-journal.ts.
+    assert.ok([300, 308].includes(JSON.parse(record.previous[SAVE_KEY]).clicks), 'the recovery record holds the stored game'); assert.equal(record.previous[LAYOUT_STORAGE_KEY], layoutA);
+    // The next start settles it: B (300 + 8 clicks) is back, from the stored game or from this tab's own slot.
     await page.reload({ waitUntil: 'networkidle' });
     await page.waitForFunction(([record, save]) => localStorage.getItem(record) === null && JSON.parse(localStorage.getItem(save)!).clicks >= 308, [RECORD_KEY, SAVE_KEY] as const, { timeout: 20000 });
     assert.equal((await stored(page))!.features.seasonMode.prestigeCount, 1, 'B is back'); assert.equal(await page.evaluate((key) => localStorage.getItem(key), LAYOUT_STORAGE_KEY), layoutA);
