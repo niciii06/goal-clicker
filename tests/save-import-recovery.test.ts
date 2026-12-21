@@ -3,6 +3,8 @@
 // side is tests/browser/save-import-recovery.test.ts. Synthetic saves only.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+// Node 24 has its own Web Locks: a test passes the locks it means, and «no Web Locks» has to mean none.
+if (globalThis.navigator) Object.defineProperty(globalThis.navigator, 'locks', { value: undefined, configurable: true });
 
 const store = new Map<string, string>();
 let failWrite: ((key: string, value: string) => boolean) | null = null;
@@ -376,7 +378,8 @@ const { IMPORT_RECOVERY_NEXT_STORAGE_KEY } = await import('../app/game/constants
 const { claimLocalSave, resetLocalSaveCache } = await import('../app/game/storage.ts');
 const { runSerializedReplacement } = await import('../app/game/save-lock.ts');
 /** A fence in memory (IndexedDB in the browser): the revision of the last commit. */
-const memoryFence = () => { let intent: unknown = null; return { read: async () => intent, write: async (next: unknown) => { intent = next; } }; };
+type Intent = import('../app/game/save-fence.ts').SaveIntent;
+const memoryFence = () => { let intent: Intent | null = null; return { read: async () => intent, write: async (next: Intent) => { intent = next; } }; };
 
 /** Another tab saves `value` (and bumps the revision) the moment this tab writes `key`. */
 function otherTabSavesOn(key: string, value: string) {
