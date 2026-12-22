@@ -332,7 +332,7 @@ test('the profile settings change display name and password and delete the profi
 
 test('signing out right after clicking still saves those clicks, then forgets the save on this device', { skip }, async () => {
   const page = devices.asked.page;
-  await page.evaluate(() => window.dispatchEvent(new Event('goalclicker:flush-save')));
+  await page.evaluate(() => { let commit: Promise<unknown> | undefined; window.dispatchEvent(new CustomEvent('goalclicker:flush-save', { detail: { answer: (flushed: { commit: Promise<unknown> }) => { commit = flushed.commit; } } })); return commit?.then(() => undefined); });
   const before = await localGoals(page);
   // Every click earns at least one goal; the game itself would only save them a few seconds later.
   await clickBall(page, 3);
@@ -350,7 +350,7 @@ test('a guest plays single player only, and signing up takes the guest save into
   await page.getByRole('button', { name: 'Als Gast fortfahren' }).click();
   await closeWelcomePack(page);
   await clickBall(page, 5);
-  await page.evaluate(() => window.dispatchEvent(new Event('goalclicker:flush-save')));
+  await page.evaluate(() => { let commit: Promise<unknown> | undefined; window.dispatchEvent(new CustomEvent('goalclicker:flush-save', { detail: { answer: (flushed: { commit: Promise<unknown> }) => { commit = flushed.commit; } } })); return commit?.then(() => undefined); });
   const guestGoals = await localGoals(page);
   assert.ok(guestGoals >= 5);
   // The choice is remembered: a reload goes straight back into the game.

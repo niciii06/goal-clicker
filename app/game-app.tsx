@@ -36,6 +36,7 @@ import { gameAudioContext, playPackReveal } from "./match-audio";
 import { MatchAudio } from "./match-audio-player";
 import { AccountContext, GuestContext } from "./account-gate";
 import { FLUSH_SAVE_EVENT } from "./cloud-sync";
+import type { FlushSaveRequest } from "./cloud-sync";
 import { starPackHistoryEntry } from "./game/pack-history";
 import { resolveSquadTap, SquadBenchCard, SquadBenchPanel, SquadBenchSlot, SquadPitchPanel, SquadPitchSlot, formatStarXIPositions, useSquadDrag } from "./squad-board";
 import type { SquadPick } from "./squad-board";
@@ -45,7 +46,7 @@ import { MULTIPLAYER_PROTOCOL_VERSION, MULTIPLAYER_UPDATE_MESSAGE } from "./mult
 import { PressConferencePanel } from "./press-conference-panel";
 import { TravelPanel, TravelStatsPanel, durationLabel } from "./travel-panel";
 import { advanceLocalGameWhileOpen, claimLocalSave, getMiniGameCooldownUntil, initialGame, isLocalSaveWriter, markLocalSaveLoaded, normalizeAchievements, normalizeLayoutOrder, normalizeNickname, pauseMiniGameCooldowns, readStoredGame, suspendLocalPersistence } from "./game/storage";
-import { saveDurably, startSaveCoordination } from "./game/save-writer";
+import { flushDurably, saveDurably, startSaveCoordination } from "./game/save-writer";
 import { setSavedKey } from "./game/persistence";
 import type { LocalSaveResult } from "./game/storage";
 import { answerPressConference, getPressReward } from "./press-conference";
@@ -3505,16 +3506,25 @@ export function App() {
 
   useEffect(() => {
     if (!hydrated) return;
-    const saveOnExit = () => {
+    const gameNow = () => {
       const now = Date.now();
       const mono = monotonicNow();
       const hidden = pageInactiveAtRef.current !== null;
       const next = hidden ? advanceLocalGameWhileOpen(gameRef.current, takeHiddenTime(mono), now) : { ...gameRef.current, lastSaved: now };
       if (hidden) pageInactiveAtRef.current = mono;
       gameRef.current = next;
+      return next;
+    };
+    const saveOnExit = () => {
       // No reload while the page closes; the next start reads the newest save anyway. The game is kept in this tab's slot first
       // (the page may be gone before the save lock is granted); the commit follows when the lock is free.
-      saveDurably(next, (result) => { if (result !== "stale") handleLocalSave(result); }, { keepFirst: true });
+      saveDurably(gameNow(), (result) => { if (result !== "stale") handleLocalSave(result); }, { keepFirst: true });
+    };
+    // Before an upload: the uploader hears when the game on screen is committed and waits for it.
+    const onFlush = (event: Event) => {
+      const flushed = flushDurably(gameNow());
+      void flushed.commit.then((result) => { if (result !== "stale" && result !== "pending") handleLocalSave(result); });
+      (event as CustomEvent<FlushSaveRequest | null>).detail?.answer(flushed);
     };
     // The tab the player uses is the one that saves; an older tab first loads what the other one saved.
     const claim = () => {
@@ -3539,11 +3549,11 @@ export function App() {
     if (document.hidden) onVisibility();
     window.addEventListener("beforeunload", saveOnExit);
     window.addEventListener("pagehide", saveOnExit);
-    window.addEventListener(FLUSH_SAVE_EVENT, saveOnExit);
+    window.addEventListener(FLUSH_SAVE_EVENT, onFlush);
     window.addEventListener("pointerdown", claim, { capture: true, passive: true });
     window.addEventListener("keydown", claim, { capture: true, passive: true });
     document.addEventListener("visibilitychange", onVisibility);
-    return () => { window.removeEventListener("beforeunload", saveOnExit); window.removeEventListener("pagehide", saveOnExit); window.removeEventListener(FLUSH_SAVE_EVENT, saveOnExit); window.removeEventListener("pointerdown", claim, { capture: true }); window.removeEventListener("keydown", claim, { capture: true }); document.removeEventListener("visibilitychange", onVisibility); };
+    return () => { window.removeEventListener("beforeunload", saveOnExit); window.removeEventListener("pagehide", saveOnExit); window.removeEventListener(FLUSH_SAVE_EVENT, onFlush); window.removeEventListener("pointerdown", claim, { capture: true }); window.removeEventListener("keydown", claim, { capture: true }); document.removeEventListener("visibilitychange", onVisibility); };
   }, [hydrated, handleLocalSave, markPageHidden, takeHiddenTime, setGame]);
 
   // Tutorial tasks tick off from the game itself; a league match counts at kick off, before its history exists.

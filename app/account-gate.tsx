@@ -327,7 +327,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const sync = syncRef.current;
-    const saved = sync ? await sync.upload() : true;
+    // An upload that broke off counts as not saved: the player is asked, nothing is cleared behind their back.
+    const saved = sync ? await sync.upload().catch(() => false) : true;
     if (!saved && !window.confirm(t("gate.signOutUnsaved"))) return;
     sync?.stop();
     suspendLocalPersistence();

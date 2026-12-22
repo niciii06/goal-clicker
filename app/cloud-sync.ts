@@ -11,9 +11,10 @@ import type { CloudSaveKeys } from "./cloud-save-rules";
 import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY, replacementMarkerState, suspendLocalPersistence } from "./game/persistence";
 import { readEffectiveImportRecoveryRaw, settleImportRestore } from "./game/import-recovery";
 import type { ImportOutcome } from "./game/save-export";
-import { bumpSaveRevision, localSaveFailed, SAVE_REVISION_KEY } from "./game/save-revision";
+import type { LocalSaveResult } from "./game/storage";
+import { bumpSaveRevision, localSaveFailed, readSaveRevision, SAVE_REVISION_KEY } from "./game/save-revision";
 import { isSaveFromNewerVersion, NEWER_VERSION_MESSAGE, uploadSchemaVersion } from "./game/save-schema";
-import { compareStoredGameProgress, parseStoredGame } from "./save-safety";
+import { compareStoredGameProgress, parseStoredGame, shouldRejectRegressedSave } from "./save-safety";
 import { isAway } from "./activity";
 import { SOURCE_LOCALE } from "./i18n/locales";
 import { translate } from "./i18n/translate";
@@ -22,6 +23,29 @@ import { translate } from "./i18n/translate";
 export const CLOUD_META_KEY = "goalClickerCloudMetaV1";
 /** Asks the running game to write its current state to localStorage right now, before an upload reads it. */
 export const FLUSH_SAVE_EVENT = "goalclicker:flush-save";
+/** What the running game answers to a flush, right inside the event: the game on screen and the promise of its commit. */
+export type FlushedGame = { snapshot: string | null; commit: Promise<LocalSaveResult | "pending"> };
+export type FlushSaveRequest = { answer: (flushed: FlushedGame) => void };
+/** A commit that never ends (a hanging IndexedDB) must not keep a sign out waiting for ever: it then counts as not saved. */
+const FLUSH_TIMEOUT_MS = 15_000;
+
+/** Asks the running game to save now. Null: no game runs on this page, so what is stored is all there is. */
+function requestFlush(): FlushedGame | null {
+  let flushed: FlushedGame | null = null;
+  window.dispatchEvent(new CustomEvent<FlushSaveRequest>(FLUSH_SAVE_EVENT, { detail: { answer: (value) => { flushed = value; } } }));
+  return flushed;
+}
+
+/**
+ * Whether the stored save now holds the game on screen. "kept": the stored game is ahead of it. "other-tab": another tab saves,
+ * this one has nothing of its own. Everything else (still pending, stale, refused) is not saved.
+ */
+async function flushCommitted({ commit }: FlushedGame) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const result = await Promise.race([commit.catch(() => "pending" as const), new Promise<"pending">((resolve) => { timer = setTimeout(() => resolve("pending"), FLUSH_TIMEOUT_MS); })]);
+  clearTimeout(timer);
+  return result;
+}
 /** `pending` lists the hashes of uploads that were sent but whose answer never arrived (the page closed or the
  * connection dropped), newest last; the cloud may hold any of them. */
 export type CloudMeta = { userId: string; version: number; hash: string; played?: boolean; pending?: string[] };
@@ -724,6 +748,26 @@ function savedKeysHash() {
   return keys ? hashText(serializeCloudSaveKeys(keys)) : null;
 }
 
+/**
+ * The stored save with the game a closing page just kept in its slot, or null when the stored game is the one to send: no
+ * snapshot, a newer version's save, or a stored game that is ahead of it. `current`: nothing replaced the save it builds on.
+ */
+function closingSnapshot(game: string | null) {
+  if (game === null) return null;
+  const stored = readLocalSaveKeys();
+  const saved = parseStoredGame(game);
+  if (!saved || isSaveFromNewerVersion(cleanCloudSaveKeys(stored)) || shouldRejectRegressedSave(parseStoredGame(stored[STORAGE_KEY] ?? null), saved)) return null;
+  const revision = readSaveRevision(localStorage);
+  const keys = () => cleanCloudSaveKeys({ ...readLocalSaveKeys(), [STORAGE_KEY]: game });
+  return {
+    keys,
+    current: (hash: string) => {
+      const now = keys();
+      return readSaveRevision(localStorage) === revision && now !== null && hashText(serializeCloudSaveKeys(now)) === hash;
+    },
+  };
+}
+
 export class CloudSync {
   private timer: number | null = null;
   private running: Promise<boolean> | null = null;
@@ -846,13 +890,27 @@ export class CloudSync {
   private async uploadOnce({ keepalive = false, immediate = false, overwriteVersion, attempt = 0, restart = 0 }: UploadOptions): Promise<boolean> {
     if (this.stopped && overwriteVersion === undefined) return false;
     // The game saves every few seconds on its own; the upload must not miss the clicks since then.
-    window.dispatchEvent(new Event(FLUSH_SAVE_EVENT));
+    // It is saved under the save lock, so a moment later: the upload waits for that commit instead of sending the game before it.
+    const flushed = requestFlush();
+    const generation = this.generation;
+    if (flushed && !immediate) {
+      const result = await flushCommitted(flushed);
+      // Signed out or replaced meanwhile: this upload belongs to a finished sync, or the save to a recovery.
+      if (generation !== this.generation || cloudReplacementUnresolved()) return false;
+      if (result === "pending" || result === "stale" || result === "suspended") {
+        // Not saved here, so not "saved" in the cloud either: the next upload tries again, and a sign out asks first.
+        setStatus("offline");
+        return false;
+      }
+    }
     // The browser storage refused the current game: what it still holds is older, so nothing counts as saved.
     if (localSaveFailed()) {
       setStatus("failed");
       return false;
     }
-    const keys = cleanCloudSaveKeys(readLocalSaveKeys());
+    // A closing page cannot wait for the commit: it sends the game it just kept in its slot, which the next start loads.
+    const snapshot = immediate ? closingSnapshot(flushed?.snapshot ?? null) : null;
+    const keys = snapshot ? snapshot.keys() : cleanCloudSaveKeys(readLocalSaveKeys());
     // Without a game in this browser there is nothing to save, and an empty save must never replace a real one.
     if (!keys) return true;
     // A newer version of the game wrote this save: this older client must not upload it (or anything over it).
@@ -872,7 +930,6 @@ export class CloudSync {
       return false;
     }
     const inputs = this.inputs;
-    const generation = this.generation;
     const active = this.played || meta.played === true;
     // The schema version lets the server refuse an upload from an older game version than the stored save.
     const json = JSON.stringify({ baseVersion: overwriteVersion ?? meta.version, keys, active, schemaVersion: uploadSchemaVersion(keys) });
@@ -893,7 +950,7 @@ export class CloudSync {
     // The save may have changed while it was read and compressed (a file import or restore, an autosave): an older state is not sent.
     // The upload starts over with the save as it is now, so nothing newer is dropped; a bare new revision with the same save is no change.
     const latest = readCloudMeta(this.userId) ?? { userId: this.userId, version: 0, hash: "" };
-    if (savedKeysHash() !== hash || (overwriteVersion === undefined && latest.version !== meta.version)) {
+    if ((savedKeysHash() !== hash && !snapshot?.current(hash)) || (overwriteVersion === undefined && latest.version !== meta.version)) {
       if (restart >= MAX_UPLOAD_RESTARTS) { setStatus("offline"); return false; }
       return this.uploadOnce({ keepalive, immediate, overwriteVersion, attempt, restart: restart + 1 });
     }
