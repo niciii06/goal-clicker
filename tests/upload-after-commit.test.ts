@@ -129,3 +129,9 @@ test('a large save is compressed first: when an import replaces the game meanwhi
 test('without Web Locks and without a running game the stored save is sent as before', async () => {
   const sync = begin(); writer.setSaveWriterDeps({ locks: undefined, fence: null }); assert.equal(await upload(sync), true); assert.deepEqual(sent, [115]);
 });
+
+test('room for the game but not for the longer cloud metadata: failed instead of an exception, nothing sent, and saved once there is room', async () => {
+  const sync = begin(), before = store.get(CLOUD_META_KEY)!; refuse = (key, value) => key === CLOUD_META_KEY && value.length > before.length;
+  assert.equal(await upload(sync), false); assert.deepEqual(sent, []); assert.equal(status, 'failed'); assert.equal(store.get(CLOUD_META_KEY), before); assert.equal(mainGoals(), 115, 'saved in this browser');
+  refuse = () => false; assert.equal(await upload(sync), true); assert.deepEqual(sent, [115]); assert.equal(readCloudMeta('user-1')?.version, 4);
+});

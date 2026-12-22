@@ -22,7 +22,7 @@ if (!databaseUrl && process.env.CI) throw new Error('TEST_DATABASE_URL is not se
 if (databaseUrl && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(databaseUrl).hostname)) throw new Error('Refusing to run: TEST_DATABASE_URL is not on a loopback host (this suite truncates the whole database)');
 const skip = databaseUrl ? false : 'TEST_DATABASE_URL is not set';
 const AUTH_PORT = 54399;
-const PORT = Number(process.env.INTEGRATION_TEST_PORT ?? 8799);
+const PORT = Number(process.env.INTEGRATION_TEST_PORT ?? 8945);
 const BASE = `http://127.0.0.1:${PORT}`;
 const SAVE_KEY = 'goalClickerSiteSaveV3';
 const MARKER_KEY = 'goalClickerCloudReplacePendingV1';

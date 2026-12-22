@@ -137,3 +137,22 @@ test('the save lock is held by another tab: signing out asks instead of uploadin
     notices.length = 0; await clickSignOut(page); await loginShown(page); assert.equal(await cloudClicks('Waiting'), 15); assert.deepEqual(notices, []); assert.deepEqual(problems, []);
   } finally { await context.close(); }
 });
+
+for (const spare of [0, 8, 60]) test(`a browser storage with room for ${spare} more characters: signing out asks instead of failing silently, and saves once there is room`, { skip }, async () => {
+  const { context, page, problems, notices } = await open(), name = `Full${spare}`;
+  try {
+    // Nothing is uploaded before the storage is full: the first upload's metadata is longer than what is stored.
+    await page.route('**/api/save**', (route) => route.request().method() === 'PUT' ? route.abort() : route.continue());
+    await signUp(page, name); await play(page, 12); await stored(page, 12); await page.waitForTimeout(500); await page.unrouteAll();
+    await page.evaluate((room) => {
+      const meta = JSON.parse(localStorage.getItem('goalClickerCloudMetaV1')!) as { pending?: string[] }; delete meta.pending; localStorage.setItem('goalClickerCloudMetaV1', JSON.stringify(meta));
+      let text = ''; for (let step = 4 << 20; step >= 1; step = Math.floor(step / 2)) for (;;) { try { localStorage.setItem('syntheticPadding', text + 'x'.repeat(step)); text += 'x'.repeat(step); } catch { break; } }
+      localStorage.setItem('syntheticPadding', text.slice(room));
+    }, spare);
+    // A hidden tab uploads in the background: without room that is a "not saved", never an uncaught error.
+    if (spare < 20) { await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); }); await page.waitForTimeout(1500); }
+    await clickSignOut(page);
+    if (spare < 20) { await noticed(page, notices); await assertStayed(page, 12); await page.evaluate(() => localStorage.removeItem('syntheticPadding')); notices.length = 0; await clickSignOut(page); }
+    await loginShown(page); assert.equal(await cloudClicks(name), 12); assert.deepEqual(notices, []); assert.deepEqual(problems, []);
+  } finally { await context.close(); }
+});

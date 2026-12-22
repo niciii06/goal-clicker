@@ -823,7 +823,8 @@ export class CloudSync {
     // Remembered across reloads, so a device that was played is not silently replaced on its next start.
     this.playedMarked = true;
     const meta = readCloudMeta(this.userId);
-    if (meta && !meta.played) writeCloudMeta({ ...meta, played: true });
+    // Without room for the mark the next input tries again; until then this page itself still counts as played.
+    if (meta && !meta.played) { try { writeCloudMeta({ ...meta, played: true }); } catch { this.playedMarked = false; } }
   };
 
   private handleVisibility = () => {
@@ -958,7 +959,13 @@ export class CloudSync {
     setStatus("saving");
     // Remembered until an answer arrives: if the page closes or the request fails first, the next start or
     // retry recognises this save in the cloud. Earlier unanswered uploads stay on the list. Written onto the metadata as it is now.
-    writeCloudMeta({ ...latest, pending: [...(latest.pending ?? []).filter((item) => item !== hash), hash].slice(-MAX_PENDING_UPLOADS) });
+    try {
+      writeCloudMeta({ ...latest, pending: [...(latest.pending ?? []).filter((item) => item !== hash), hash].slice(-MAX_PENDING_UPLOADS) });
+    } catch {
+      // The game fits, this note about it does not: without it the upload could later pass for another device's, so it is not sent.
+      setStatus("failed");
+      return false;
+    }
     try {
       const headers: Record<string, string> = { "content-type": "application/json", ...(gzipped ? { "content-encoding": "gzip" } : {}) };
       const size = typeof body === "string" ? jsonBytes : body.byteLength;
