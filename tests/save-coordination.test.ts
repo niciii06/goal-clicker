@@ -2,6 +2,8 @@
 // committed waits in the tab's own slot and survives a busy lock and a closed page; nothing reports "saved" that is not committed.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+// Node 24 has its own Web Locks: a test sets the locks it means, and «no Web Locks» has to mean none.
+if (globalThis.navigator) Object.defineProperty(globalThis.navigator, 'locks', { value: undefined, configurable: true });
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
