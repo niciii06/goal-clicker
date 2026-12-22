@@ -56,7 +56,9 @@ const home = async (page: Page) => {
   await page.getByRole('button', { name: 'Home', exact: true }).first().waitFor({ timeout: 30000 });
   const news = page.getByRole('button', { name: 'Verstanden', exact: true });   // «Was ist neu» shows once for an imported save
   if (await news.waitFor({ timeout: 1500 }).then(() => true, () => false)) await news.click();
-  await page.getByRole('button', { name: 'Home', exact: true }).first().click({ timeout: 30000 }); await ball(page).waitFor({ state: 'visible' });
+  // Right after an import the click can still meet the old page, which then loads again on its own tab.
+  for (let i = 0; i < 20; i++) { await page.getByRole('button', { name: 'Home', exact: true }).first().click({ timeout: 30000 }); if (await ball(page).waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return; }
+  assert.fail('the ball is not shown on Home');
 };
 const play = async (page: Page, times: number) => { for (let i = 0; i < times; i++) await ball(page).click({ delay: 5 }); };
 const stored = (page: Page, clicks: number) => page.waitForFunction(([key, count]) => (JSON.parse(localStorage.getItem(key as string) ?? '{}') as { clicks: number }).clicks >= (count as number), [STORAGE_KEY, clicks] as const, { timeout: 30000 });

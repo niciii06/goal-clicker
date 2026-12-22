@@ -263,7 +263,10 @@ test('import C while B is on screen, newer cloud save D, late evidence failure, 
   phase = 'after';
   await a.evaluate(() => { (window as unknown as { __failEvidence: boolean }).__failEvidence = false; window.name = ''; });
   await a.route('**/api/save**', (route) => route.abort());
+  // A verified restore reloads the page; read the storage after that (the cloud is unreachable, so no game and no sync starts there).
+  const recoveredPage = a.waitForEvent('load');
   await a.getByRole('button', { name: 'Wiederherstellung erneut versuchen' }).click();
+  await recoveredPage;
   await a.waitForFunction((key) => localStorage.getItem(key) === null, MARKER_KEY);
   const recovered = await storageSnapshot(a);
   for (const key of [SAVE_KEY, META_KEY, 'goalClickerSaveRevisionV1', IMPORT_KEY, 'goalClickerLayoutV3']) assert.equal(recovered[key] ?? null, baseline[key] ?? null, `${key} is exactly as at the transaction boundary`);

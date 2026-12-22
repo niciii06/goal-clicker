@@ -47,8 +47,11 @@ async function open() {
   return { context, page, problems, notices };
 }
 const ball = (page: Page) => page.locator('.ball-button').first();
-/** The page loads again on the tab it was on; the ball is on Home. */
-async function gameShown(page: Page) { await page.getByRole('button', { name: 'Home', exact: true }).first().click({ timeout: 30000 }); await ball(page).waitFor({ state: 'visible' }); }
+/** The page loads again on the tab it was on; the ball is on Home. Right after an import the click can still meet the old page, so it is repeated. */
+async function gameShown(page: Page) {
+  for (let i = 0; i < 20; i++) { await page.getByRole('button', { name: 'Home', exact: true }).first().click({ timeout: 30000 }); if (await ball(page).waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) return; }
+  assert.fail('the ball is not shown on Home');
+}
 const snapshot = (page: Page) => page.evaluate(() => ({ ...localStorage }) as Record<string, string>);
 const clicksOf = (raw: string | undefined) => (JSON.parse(raw ?? 'null') as Save | null)?.clicks ?? null;
 /** The save as a whole, without the bookkeeping of open tabs. */
