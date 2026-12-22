@@ -130,7 +130,9 @@ test('an unsettled replacement shows the recovery screen: no game, no write, no 
   await page.getByRole('heading', { name: 'Spielstand gesichert halten' }).waitFor();
   assert.equal(await page.getByRole('button', { name: 'Fussball anklicken' }).count(), 0, 'the game is not started');
   await page.waitForTimeout(2500);
-  assert.deepEqual(await storageSnapshot(page), unsettledSnapshot, 'the screen writes nothing');
+  // Every start takes the save lock to look at the record, and the lock renews its own ticket; nothing else may change.
+  const withoutTicket = (state: Record<string, string | null>) => Object.fromEntries(Object.entries(state).filter(([key]) => key !== 'goalClickerSaveTicketV1'));
+  assert.deepEqual(withoutTicket(await storageSnapshot(page)), withoutTicket(unsettledSnapshot), 'the screen writes nothing');
   assert.deepEqual(requests, [], 'no PUT');
   assert.deepEqual(await cloudRow(), cloudBefore, 'the cloud save is untouched');
 

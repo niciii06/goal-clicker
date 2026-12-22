@@ -217,7 +217,10 @@ test('interrupted replacement through the UI: outage right after the marker went
   // The restore brings the old save back and the lock goes (the stale tab then reloads on its own).
   // The cloud is not reachable during the restore, so the normal sync cannot immediately replace the restored game again.
   await a.route('**/api/save**', (route) => route.abort());
+  // A verified restore reloads the page; read the storage after that (the cloud is unreachable, so no game and no sync starts there).
+  const reloaded = a.waitForEvent('load');
   await a.getByRole('button', { name: 'Wiederherstellung erneut versuchen' }).click();
+  await reloaded;
   await a.waitForFunction((key) => localStorage.getItem(key) === null, MARKER_KEY);
   const restored = await storageSnapshot(a);
   assert.equal(restored[MARKER_KEY] ?? null, null);
