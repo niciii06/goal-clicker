@@ -238,6 +238,8 @@ test('a device that was not played takes a newer save without asking when it com
   const idle = devices.asked.page, played = devices.other.page;
   await idle.waitForTimeout(1500);
   await clickBall(played, 4);
+  // The goals to wait for are the committed ones.
+  await played.evaluate(() => { let commit: Promise<unknown> | undefined; window.dispatchEvent(new CustomEvent('goalclicker:flush-save', { detail: { answer: (flushed: { commit: Promise<unknown> }) => { commit = flushed.commit; } } })); return commit?.then(() => undefined); });
   await hideTab(played);
   const target = await localGoals(played);
   await waitFor(async () => (await cloudSave('Striker'))!.totalGoals, (goals) => goals === target, 'upload of the played device');

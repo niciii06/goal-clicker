@@ -115,6 +115,22 @@ test('a closing page still sends what is on screen', { skip }, async () => {
   } finally { await context.close(); }
 });
 
+test('signing out while another device has a newer save: asked first, the cloud keeps that save, and nothing of the account is written back here', { skip }, async () => {
+  const one = await open(), two = await open(), key = 'goalClickerSiteSaveV3';
+  try {
+    await signUp(one.page, 'Twin'); await play(one.page, 5); await stored(one.page, 5);
+    await one.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); });
+    for (let i = 0; i < 40 && await cloudClicks('Twin') !== 5; i++) await one.page.waitForTimeout(250);
+    await signIn(two.page, 'Twin'); await ball(two.page).waitFor({ timeout: 30000 }); await stored(two.page, 5); await play(two.page, 20); await clickSignOut(two.page); await loginShown(two.page);
+    assert.equal(await cloudClicks('Twin'), 25); assert.deepEqual(two.notices, []);
+    // The first device did not hear of it, was played too, and signs out: its upload meets the newer save.
+    one.player.confirms = true; await play(one.page, 3); await clickSignOut(one.page); await loginShown(one.page); await one.page.waitForTimeout(1500);
+    assert.equal(one.notices.length, 1); assert.match(one.notices[0], /Trotzdem abmelden/);
+    assert.equal(await one.page.evaluate((name) => localStorage.getItem(name), key), null, 'no save of the account stays on this device');
+    assert.equal(await cloudClicks('Twin'), 25); assert.deepEqual([...one.problems, ...two.problems], []);
+  } finally { await one.context.close(); await two.context.close(); }
+});
+
 test('a refused upload: signing out asks, staying keeps all 15 clicks, and the next sign out saves them', { skip }, async () => {
   const { context, page, problems, notices } = await open();
   try {

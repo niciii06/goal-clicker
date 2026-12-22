@@ -152,6 +152,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   const phaseRef = useRef<Phase>(phase);
   useEffect(() => { phaseRef.current = phase; }, [phase]);
   const lockedByOtherTab = useRef(false);
+  // Signing out was decided: a newer cloud save that still waits for the save lock is not written into the cleared browser any more.
+  const signingOut = useRef(false);
 
   // Another tab of this origin started a replacement that is not settled: this tab shows the neutral screen at once
   // instead of game controls that can no longer save. When the other tab settles it, this tab loads the new state.
@@ -181,11 +183,13 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       onNewerSave: (cloud) => {
         suspendLocalPersistence();
         // A writer of the save contract: not while another tab saves, and only once its last save is in this tab's storage.
-        void runCloudWriter(() => applyCloudSave(user.id, cloud)).then((run) => {
+        void runCloudWriter(() => { if (!signingOut.current) applyCloudSave(user.id, cloud); }).then((run) => {
+          if (signingOut.current) return;
           // Nothing was replaced: this game keeps saving locally; the sync stays stopped (no upload over the newer cloud save).
           if (run.status === "busy") { resumeLocalPersistence(); reportSyncProblem(CLOUD_BUSY_MESSAGE); return; }
           window.location.reload();
         }, (error) => {
+          if (signingOut.current) return;
           // Not verified as restored: saving stays suspended, the sync stays stopped, and the player is told so.
           if (error instanceof CloudApplyError && !error.restored) { reportSyncProblem(REPLACE_UNRESOLVED_MESSAGE); return; }
           // Storage full: the previous game is verified back in place and keeps saving locally. The sync stays stopped,
@@ -330,6 +334,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
     // An upload that broke off counts as not saved: the player is asked, nothing is cleared behind their back.
     const saved = sync ? await sync.upload().catch(() => false) : true;
     if (!saved && !window.confirm(t("gate.signOutUnsaved"))) return;
+    signingOut.current = true;
     sync?.stop();
     suspendLocalPersistence();
     clearLocalAccountData();
@@ -354,6 +359,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       sync?.start();
       throw new Error(body.error ?? "Das Profil konnte nicht gelöscht werden.");
     }
+    signingOut.current = true;
     suspendLocalPersistence();
     clearLocalAccountData();
     localStorage.removeItem(PROFILE_CACHE_KEY);
