@@ -316,7 +316,7 @@ export function App() {
   const [confirmSingle, setConfirmSingle] = useState(false);
   // Open Prestige dialog with its own request id: a double click or a retry starts one Prestige only.
   // `prestigeCount`: the count when the dialog opened; when it changes (another seat started Prestige), the dialog closes.
-  const [prestigeDialog, setPrestigeDialog] = useState<{ requestId: string; error: string; prestigeCount: number } | null>(null);
+  const [prestigeDialog, setPrestigeDialog] = useState<{ requestId: string; error: string; prestigeCount: number; scope: string } | null>(null);
   const prestigeConfirmedRef = useRef(new Set<string>());
   // Seat management: leave the own seat, or (host) remove a member. Always asked in a ConfirmDialog first.
   const [seatDialog, setSeatDialog] = useState<{ kind: "leave" } | { kind: "kick"; role: CoopRole; name: string; inactive: boolean; activity: string } | null>(null);
@@ -356,7 +356,7 @@ export function App() {
   const [selectedBenchSlot, setSelectedBenchSlot] = useState<number | null>(null);
   const [selectedReserveId, setSelectedReserveId] = useState<string | null>(null);
   // "Beste Startelf" shows its changes first (Q22); after applying, one step back is possible (single player).
-  const [bestXIPreview, setBestXIPreview] = useState<{ after: StarXIState; changes: LineupChange[]; bench: number; before: number; rating: number } | null>(null);
+  const [bestXIPreview, setBestXIPreview] = useState<{ after: StarXIState; changes: LineupChange[]; bench: number; before: number; rating: number; scope: string } | null>(null);
   const [squadUndo, setSquadUndo] = useState<{ lineupIds: string[]; benchIds: string[]; formationId: string; signature: string } | null>(null);
   const [formationRatings, setFormationRatings] = useState<Partial<Record<StarFormationId, number>>>({});
   const [starRatingFilter, setStarRatingFilter] = useState("all");
@@ -469,7 +469,7 @@ export function App() {
   useEffect(() => { soundPrefsRef.current = soundPrefs; }, [soundPrefs]);
   function setSoundPrefs(next: SoundPrefs) { setSoundPrefsState(next); writeJsonPref(PREF_KEYS.stadiumSound, next); }
   const [whatsNewArchive, setWhatsNewArchive] = useState(false);
-  const [abandonDialog, setAbandonDialog] = useState(false);
+  const [abandonDialog, setAbandonDialog] = useState<string | null>(null);
   // A co-op action that failed: the chip offers to send it again with the same action id (Q64).
   const [coopFailed, setCoopFailed] = useState<{ action: string; extra: Record<string, unknown> } | null>(null);
   const [dailyBusy, setDailyBusy] = useState(false);
@@ -723,6 +723,16 @@ export function App() {
   } as CSSProperties : undefined;
   const otherCoopOnlineCount = isCoopLive && coopSession ? coopSession.room.players.filter((player) => player.occupied && player.role !== coopSession.role && player.online).length : 0;
   const otherCoopOnline = otherCoopOnlineCount > 0;
+  // A confirmation belongs to the game it was asked about: this browser's own club in single player, or one player's
+  // seat in one live world. The other two questions also belong to the Prestige count and the tournament run they
+  // showed. When that changes behind an open dialog (the last other member leaves, a stored world is restored late),
+  // the dialog closes; the confirm handlers check the same again before anything is written or sent.
+  const gameScope = isCoopLive && coopSession ? `world:${coopSession.code}:${coopSession.playerId}` : `${appMode}:${playerId}`;
+  const lineupScope = `${gameScope}:${displayGame.features.seasonMode.prestigeCount}`;
+  const cupRunScope = `${lineupScope}:${displayGame.features.cup.tournamentId}:${displayGame.features.cup.matchStartedAt}:${displayGame.features.cup.round}`;
+  if (prestigeDialog && prestigeDialog.scope !== gameScope) setPrestigeDialog(null);
+  if (abandonDialog && abandonDialog !== cupRunScope) setAbandonDialog(null);
+  if (bestXIPreview && bestXIPreview.scope !== lineupScope) setBestXIPreview(null);
   const displayClubName = displayGame.features.club.name;
   const displayClubBadge = displayGame.features.club.badge;
   const displayClubColor = displayGame.features.club.color;
@@ -2216,11 +2226,13 @@ export function App() {
       return;
     }
     const before = displayGame.features.starXI;
-    setBestXIPreview({ after: preview, changes: lineupChanges(before, preview), bench: benchChangeCount(before, preview), before: getStarXIRating(before.ownedIds, before.lineupIds), rating: getStarXIRating(preview.ownedIds, preview.lineupIds) });
+    setBestXIPreview({ after: preview, changes: lineupChanges(before, preview), bench: benchChangeCount(before, preview), before: getStarXIRating(before.ownedIds, before.lineupIds), rating: getStarXIRating(preview.ownedIds, preview.lineupIds), scope: lineupScope });
   }
 
   async function applyBestStarXI() {
+    const asked = bestXIPreview?.scope;
     setBestXIPreview(null);
+    if (asked !== lineupScope) return;
     if (displayGame.features.cup.active) return;
     const preview = setBestStarXI(displayGame.features.starXI, getBestXIUnavailablePlayerIds(displayGame.features), { career: displayGame.features.career, cup: displayGame.features.cup });
     const selectedCount = preview.lineupIds.filter(Boolean).length;
@@ -3162,7 +3174,7 @@ export function App() {
   function openPrestigeDialog() {
     const reason = getPrestigeBlockReason(displayGame.features);
     if (reason) { showToast(reason); return; }
-    setPrestigeDialog({ requestId: crypto.randomUUID(), error: "", prestigeCount: displayGame.features.seasonMode.prestigeCount });
+    setPrestigeDialog({ requestId: crypto.randomUUID(), error: "", prestigeCount: displayGame.features.seasonMode.prestigeCount, scope: gameScope });
   }
 
   /** Home city of a new game (before its first league match); in co-op the host sets it for the whole world. */
@@ -3182,7 +3194,8 @@ export function App() {
 
   async function confirmSeasonPrestige(keepNormalId: string | null, homeCity?: HomeCityId) {
     if (!prestigeDialog) return;
-    const { requestId, prestigeCount } = prestigeDialog;
+    const { requestId, prestigeCount, scope } = prestigeDialog;
+    if (scope !== gameScope) { setPrestigeDialog(null); return; }
     // A double click confirms once: the feed, the toast and the sound come only with the first confirmation.
     if (prestigeConfirmedRef.current.has(requestId)) return;
     if (isCoopLive) {
@@ -3224,7 +3237,9 @@ export function App() {
   }
 
   async function abandonTournament() {
-    setAbandonDialog(false);
+    const asked = abandonDialog;
+    setAbandonDialog(null);
+    if (asked !== cupRunScope) return;
     const blocked = abandonTournamentBlockReason(displayGame.features);
     if (blocked) { showToast(blocked); return; }
     if (isCoopLive) {
@@ -3616,7 +3631,7 @@ export function App() {
     else if (!starXIComplete) kickoffItems.push({ id: "eleven", text: t("logic.xiFilled", { count: startingStarXISelection.length, size: STAR_XI_SQUAD_SIZE }), fix: fillFix });
     const banError = !seasonCareerComplete && !displayGame.features.cup.pendingNextRound ? squadBanError(displayGame.features, competitionFor("season", "stadium")) : displayGame.features.cup.pendingNextRound ? squadBanError(displayGame.features, competitionFor("tournament", displayGame.features.cup.tournamentId)) : "";
     if (banError) kickoffItems.push({ id: "ban", text: banError, fix: fillFix });
-    if (displayGame.features.cup.pendingNextRound) kickoffItems.push({ id: "pending", tone: "hint", text: `${t("logic.roundWaits", { label: dataText(activeTournament.label), round: displayGame.features.cup.round + 1 })}${abandonBlockReason ? ` ${localizeText(abandonBlockReason)}` : ""}`, ...(abandonBlockReason ? {} : { fix: { label: t("logic.giveUpTournament"), run: () => setAbandonDialog(true) } }) });
+    if (displayGame.features.cup.pendingNextRound) kickoffItems.push({ id: "pending", tone: "hint", text: `${t("logic.roundWaits", { label: dataText(activeTournament.label), round: displayGame.features.cup.round + 1 })}${abandonBlockReason ? ` ${localizeText(abandonBlockReason)}` : ""}`, ...(abandonBlockReason ? {} : { fix: { label: t("logic.giveUpTournament"), run: () => setAbandonDialog(cupRunScope) } }) });
     if (openActions.some((action) => action.id === "press")) kickoffItems.push({ id: "press", tone: "hint", text: t("logic.pressOpen", { reward: formatNumber(getPressReward(getBasePassivePower(displayGame.upgrades, displayGame.stars, displayGame.features), getBaseClickPower(displayGame.upgrades, displayGame.stars, displayGame.features))) }), fix: { label: t("logic.answer"), run: () => document.querySelector(".press-conference")?.scrollIntoView({ behavior: "smooth", block: "center" }) } });
   }
   // short: the label in the phone tab bar; the button keeps the full label as its accessible name.
@@ -3695,7 +3710,7 @@ export function App() {
         <p>{seatDialog.inactive ? t("coop.seatInactive", { name: seatDialog.name, days: coopSession?.room.inactiveDays ?? 7, activity: seatDialog.activity }) : t("coop.seatActive", { name: seatDialog.name, days: coopSession?.room.inactiveDays ?? 7, activity: seatDialog.activity || t("coop.recently") })}</p>
         <p>{t("coop.seatFreed")} {seatDialog.name} kann mit dem Raumcode wieder beitreten, solange ein Platz frei ist.</p>
       </ConfirmDialog>}
-      {abandonDialog && <ConfirmDialog title={t("games.giveUpTitle", { label: dataText(activeTournament.label) })} confirmLabel={t("games.giveUpConfirm")} onCancel={() => setAbandonDialog(false)} onConfirm={() => void abandonTournament()}>
+      {abandonDialog && <ConfirmDialog title={t("games.giveUpTitle", { label: dataText(activeTournament.label) })} confirmLabel={t("games.giveUpConfirm")} onCancel={() => setAbandonDialog(null)} onConfirm={() => void abandonTournament()}>
         <p>Der Turnierlauf endet nach Runde {displayGame.features.cup.round} wie ein Ausscheiden: keine Trophäe und keine Turnierprämie. Danach sind Ligaspiele und Prestige wieder frei, das nächste Turnier nach der üblichen Pause.</p>
       </ConfirmDialog>}
       {bestXIPreview && <ConfirmDialog title={t("squad.bestXITitle")} confirmLabel={t("squad.bestXIApply", { delta: formatRatingDelta(bestXIPreview.rating - bestXIPreview.before) })} onCancel={() => setBestXIPreview(null)} onConfirm={() => void applyBestStarXI()}>
