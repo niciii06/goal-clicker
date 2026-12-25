@@ -90,8 +90,8 @@ function watch(page: Page) {
   page.on('pageerror', (error) => { if (!(ENGINE === 'webkit' && /due to access control checks/.test(error.message))) problems.push(error.message); });
   page.on('dialog', (dialog) => void dialog.accept());
 }
-async function device(): Promise<Who> {
-  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, locale: 'de-CH' });
+async function device(options: Parameters<Browser['newContext']>[0] = {}): Promise<Who> {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, serviceWorkers: 'block', viewport: { width: 1280, height: 800 }, locale: 'de-CH', ...options });
   contexts.push(context);
   const page = await context.newPage();
   await page.addInitScript('globalThis.__name = (fn) => fn;');
@@ -129,7 +129,7 @@ const SITUATION: Record<Kind, { season?: object; cup?: object; ownedIds?: string
 const ACTION: Record<Kind, string> = { prestige: 'season-prestige', abandon: 'cup-abandon', bestXI: 'star-best-lineup' };
 
 /** Puts a synthetic situation into the solo club of this page: before the game reads its save, on the next load only. */
-async function seedSolo(page: Page, kind: Kind) {
+async function seedSolo(page: Page, kind: Kind, waitUntil: 'networkidle' | 'load' = 'networkidle') {
   await page.addInitScript((key) => {
     const raw = sessionStorage.getItem('seed'); if (!raw) return; sessionStorage.removeItem('seed');
     const seed = JSON.parse(raw), save = JSON.parse(localStorage.getItem(key)!);
@@ -137,7 +137,7 @@ async function seedSolo(page: Page, kind: Kind) {
     save.goals = 123456; save.totalGoals = 123456; localStorage.setItem(key, JSON.stringify(save));
   }, SAVE_KEY);
   await page.evaluate((seed) => sessionStorage.setItem('seed', seed), JSON.stringify(SITUATION[kind]));
-  await page.goto(BASE, { waitUntil: 'networkidle' }); await closeWelcome(page);
+  await page.goto(BASE, { waitUntil }); await closeWelcome(page);
 }
 async function seedWorld(code: string, kind: Kind) {
   const [row] = await admin`select shared_features_json as f from coop_rooms where code = ${code}`;
@@ -382,5 +382,350 @@ for (const [kind, tag] of [['prestige', 'ap'], ['abandon', 'aa'], ['bestXI', 'ax
     } finally { await closeAll(); }
   });
 }
+
+// ---- 5. account, membership and seat transitions behind an open dialog ----
+const PASSWORD = 'sicheres-passwort-9';
+async function signIn(page: Page, username: string) {
+  await page.getByRole('tab', { name: 'Konto erstellen' }).waitFor();
+  await page.getByLabel('Benutzername').fill(username);
+  await page.getByLabel('Passwort', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Anmelden', exact: true }).click();
+  // In a restored live world the ball has another name, so wait for the signed-in account button.
+  await page.getByRole('button', { name: /^Konto von / }).waitFor();
+}
+async function signOut(page: Page) {
+  await page.getByRole('button', { name: /^Konto von / }).click();
+  await page.getByRole('dialog', { name: 'Konto' }).getByRole('button', { name: 'Abmelden' }).click();
+  await page.getByRole('tab', { name: 'Konto erstellen' }).waitFor();
+}
+async function secondTab(context: BrowserContext) {
+  const page = await context.newPage();
+  await page.addInitScript('globalThis.__name = (fn) => fn;');
+  if (ENGINE === 'webkit') await page.addInitScript('history.pushState = history.replaceState;');
+  watch(page);
+  return page;
+}
+const post = (page: Page, body: Record<string, unknown>) => page.evaluate(async (payload) => {
+  const playerId = localStorage.getItem('goalClickerPlayerIdV3');
+  const response = await fetch('/api/multiplayer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ playerId, ...payload }) });
+  return response.status;
+}, { protocol: MULTIPLAYER_PROTOCOL_VERSION, ...body });
+
+// A second device of the same account takes over the account's player ID shortly after start. That changes nothing in
+// the solo club, so a question asked meanwhile stays open.
+for (const [kind, tag] of [['prestige', 'ip'], ['abandon', 'ia'], ['bestXI', 'ix']] as const) {
+  test(`${kind}: asked on the solo club before the account's player ID arrives; the question stays`, { skip }, async () => {
+    try {
+      const first = await device();
+      await register(first.page, `Ger${tag}`, `Ger ${tag}`);
+      const second = await device();
+      let release = () => {}; let held = new Promise<void>((resolve) => { release = resolve; });
+      const links: string[] = [];
+      // Only the player ID link of this device (the gate's own sign-in request has an empty body).
+      await second.page.route('**/api/account', async (route) => { if (route.request().postData()?.includes('playerId')) { links.push(route.request().postData()!); await held; } await route.fallback().catch(() => {}); });
+      await second.page.goto(BASE, { waitUntil: 'domcontentloaded' });
+      await signIn(second.page, `Ger${tag}`); await closeWelcome(second.page);
+      // The held request keeps the network busy, so this load only waits for the page itself.
+      await seedSolo(second.page, kind, 'load');
+      await open(second.page, kind);
+      const before = await solo(second.page), oldId = await second.page.evaluate(() => localStorage.getItem('goalClickerPlayerIdV3'));
+      release(); held = Promise.resolve();
+      await second.page.waitForFunction((id) => localStorage.getItem('goalClickerPlayerIdV3') !== id, oldId, { timeout: 15000 });
+      await second.page.waitForTimeout(1500);
+      const stillOpen = await dialogs(second.page).count();
+      note(`player-id adoption ${kind}`, { links: links.length, stillOpen });
+      assert.deepEqual(await solo(second.page), before);
+      assert.equal(stillOpen, 1, 'the question about the solo club is still there');
+      await confirmIfStillAsked(second.page, kind);
+      await second.page.waitForTimeout(7000);
+      const after = await solo(second.page);
+      if (kind === 'prestige') assert.equal(after.prestigeCount, before.prestigeCount + 1);
+      if (kind === 'abandon') assert.equal(after.cup.pendingNextRound, false);
+      if (kind === 'bestXI') assert.notEqual(after.lineup, before.lineup);
+    } finally { await closeAll(); }
+  });
+}
+
+// The dialog is the guest's here; the host removes the seat and the guest joins again with the same code.
+for (const [kind, tag] of [['prestige', 'kp'], ['abandon', 'ka'], ['bestXI', 'kx']] as const) {
+  test(`${kind}: the seat is removed behind the open dialog; confirming is refused once and nothing changes`, { skip }, async () => {
+    try {
+      const { host, guest, code } = await liveWorld(kind, tag);
+      await guest.page.waitForTimeout(3000);
+      const own = await solo(guest.page), sent = sentActions(guest.page, ACTION[kind]);
+      await open(guest.page, kind);
+      assert.equal(await post(host.page, { action: 'kick', code, targetRole: 'guest', force: true }), 200);
+      await guest.page.waitForTimeout(4000);
+      const shared = await world(code);
+      const confirmed = await confirmIfStillAsked(guest.page, kind);
+      await guest.page.waitForTimeout(6000);
+      note(`seat removed ${kind}`, { confirmed, sent: sent.length, dialogs: await dialogs(guest.page).count() });
+      assert.ok(sent.length <= 1, 'no duplicate request');
+      assert.deepEqual(await world(code), shared, 'the world is unchanged');
+      assert.deepEqual(await solo(guest.page), own, 'the solo club is unchanged');
+    } finally { await closeAll(); }
+  });
+  test(`${kind}: the seat is removed and taken again with the same code; the dialog then answers that same world`, { skip }, async () => {
+    try {
+      const { host, guest, code } = await liveWorld(kind, `${tag}r`);
+      await guest.page.waitForTimeout(3000);
+      const own = await solo(guest.page), sent = sentActions(guest.page, ACTION[kind]);
+      await open(guest.page, kind);
+      assert.equal(await post(host.page, { action: 'kick', code, targetRole: 'guest', force: true }), 200);
+      await guest.page.waitForTimeout(2500);
+      assert.equal(await post(guest.page, { action: 'join', code, nickname: `Gast ${tag}r` }), 200);
+      await guest.page.waitForTimeout(4000);
+      const stillOpen = await dialogs(guest.page).count();
+      const confirmed = await confirmIfStillAsked(guest.page, kind);
+      await guest.page.waitForTimeout(5000);
+      note(`seat rejoined ${kind}`, { stillOpen, confirmed, sent: sent.length });
+      assert.equal(new Set(sent.map((body) => JSON.parse(body).code)).size <= 1, true);
+      assert.ok(sent.length <= 1, 'no duplicate request');
+      assert.deepEqual(await solo(guest.page), own, 'the solo club is unchanged');
+    } finally { await closeAll(); }
+  });
+}
+
+// The last other member leaves and comes back: once the page has shown the waiting room, the old question is gone.
+for (const [kind, tag] of [['prestige', 'ab'], ['abandon', 'bb'], ['bestXI', 'xb']] as const) {
+  test(`${kind}: live, waiting room, live again; the old question does not come back`, { skip }, async () => {
+    try {
+      const { host, guest, code } = await liveWorld(kind, tag);
+      const own = await solo(host.page), sent = sentActions(host.page, ACTION[kind]);
+      await open(host.page, kind);
+      await guestLeaves(guest, code); await hostIsWaiting(host);
+      assert.equal(await post(guest.page, { action: 'join', code, nickname: `Gast ${tag}` }), 200);
+      await host.page.locator('.coop-inline-room-bar').first().waitFor({ state: 'attached', timeout: 30000 }); await host.page.waitForTimeout(2500);
+      assert.equal(await dialogs(host.page).count(), 0);
+      assert.equal(sent.length, 0); assert.deepEqual(await solo(host.page), own);
+    } finally { await closeAll(); }
+  });
+}
+
+test('prestige: the world starts a new Prestige generation before the open dialog learns it; the server refuses the old one', { skip }, async () => {
+  try {
+    const { host, code } = await liveWorld('prestige', 'gp');
+    const own = await solo(host.page), sent = sentActions(host.page, 'season-prestige');
+    await open(host.page, 'prestige');
+    // From here on the page hears nothing from ticks, as with a stalled connection.
+    await host.page.route('**/api/multiplayer', async (route) => { if (route.request().postDataJSON()?.action === 'tick') return route.abort('failed'); return route.fallback(); });
+    await host.page.waitForTimeout(2000);
+    const [row] = await admin`select shared_features_json as f from coop_rooms where code = ${code}`;
+    const features = JSON.parse(String(row.f)); features.seasonMode.prestigeCount += 1;
+    await admin`update coop_rooms set shared_features_json = ${JSON.stringify(features)}, shared_state_version = shared_state_version + 10 where code = ${code}`;
+    const shared = await world(code);
+    assert.equal(await confirmIfStillAsked(host.page, 'prestige'), true);
+    await host.page.waitForTimeout(5000);
+    assert.equal(sent.length, 1);
+    assert.equal((await world(code)).prestigeCount, shared.prestigeCount); assert.equal((await world(code)).vote, false);
+    assert.deepEqual(await solo(host.page), own);
+  } finally { await closeAll(); }
+});
+
+test('prestige: the host deletes the world behind the guest\'s open dialog; confirming is refused once and nothing changes', { skip }, async () => {
+  try {
+    const { host, guest, code } = await liveWorld('prestige', 'dp');
+    await guest.page.waitForTimeout(3000);
+    const own = await solo(guest.page), sent = sentActions(guest.page, 'season-prestige');
+    await open(guest.page, 'prestige');
+    assert.equal(await post(host.page, { action: 'delete', code }), 200);
+    await guest.page.waitForTimeout(4000);
+    const confirmed = await confirmIfStillAsked(guest.page, 'prestige');
+    await guest.page.waitForTimeout(6000);
+    note('world deleted prestige', { confirmed, sent: sent.length });
+    assert.ok(sent.length <= 1, 'no duplicate request');
+    assert.deepEqual(await solo(guest.page), own, 'the solo club is unchanged');
+  } finally { await closeAll(); }
+});
+
+// A guest's dialog, then a login in a second tab takes the guest club into a new account.
+for (const [kind, tag] of [['prestige', 'qp'], ['abandon', 'qa'], ['bestXI', 'qx']] as const) {
+  test(`${kind}: asked as a guest, the club moves into an account in a second tab; the account's club stays as it is`, { skip }, async () => {
+    try {
+      const first = await device();
+      await first.page.goto(BASE, { waitUntil: 'networkidle' });
+      await first.page.getByRole('button', { name: 'Als Gast fortfahren' }).click(); await closeWelcome(first.page);
+      await seedSolo(first.page, kind);
+      await open(first.page, kind);
+      const second = await secondTab(first.context);
+      await second.goto(BASE, { waitUntil: 'networkidle' });
+      // The second tab is a guest too until its player chooses to sign in.
+      await second.evaluate(() => localStorage.removeItem('goalClickerGuestModeV1'));
+      await register(second, `Gst${tag}`, `Gst ${tag}`);
+      await second.waitForTimeout(7000);
+      const theirs = await solo(second);
+      await first.page.bringToFront();
+      let confirmed = false;
+      try { confirmed = await confirmIfStillAsked(first.page, kind); } catch { /* the tab reloaded under the click */ }
+      await first.page.waitForTimeout(8000);
+      const after = await solo(second);
+      note(`guest-to-account ${kind}`, { confirmed, theirs: { ...theirs, upgrades: undefined }, after: { ...after, upgrades: undefined } });
+      assert.equal(after.prestigeCount, theirs.prestigeCount); assert.equal(after.goals, theirs.goals); assert.equal(after.lineup, theirs.lineup); assert.deepEqual(after.cup, theirs.cup);
+    } finally { await closeAll(); }
+  });
+}
+
+// Account A has a live world dialog open; a second tab of the same browser changes the login quickly.
+for (const [kind, tag] of [['prestige', 'wp'], ['abandon', 'wa'], ['bestXI', 'wx']] as const) {
+  for (const back of [false, true]) {
+    test(`${kind}: live world dialog, the login changes ${back ? 'to another account and back' : 'to another account'} in a second tab`, { skip }, async () => {
+      const run = `${tag}${back ? 'z' : 'y'}`;
+      try {
+        const { host, code } = await liveWorld(kind, run);
+        await open(host.page, kind);
+        const sent = sentActions(host.page, ACTION[kind]), answers: string[] = [];
+        const isAsked = (request: import('playwright-core').Request) => !!request.postData()?.includes(`"action":"${ACTION[kind]}"`);
+        host.page.on('requestfailed', (request) => { if (isAsked(request)) answers.push(`failed ${request.failure()?.errorText}`); });
+        host.page.on('response', (response) => { if (isAsked(response.request())) { answers.push(String(response.status())); void response.json().then((body) => answers.push(String(body.errorCode ?? body.error ?? 'ok'))).catch(() => {}); } });
+        const second = await secondTab(host.context);
+        await second.goto(BASE, { waitUntil: 'networkidle' });
+        await second.getByRole('button', { name: /^Konto von / }).waitFor();
+        await signOut(second);
+        await register(second, `Zwei${run}`, `Zwei ${run}`);
+        await second.waitForTimeout(3000);
+        const theirs = await solo(second);
+        if (back) { await signOut(second); await signIn(second, `Host${run}`); await second.waitForTimeout(3000); }
+        const shared = await world(code), mine = await solo(second);
+        await host.page.bringToFront();
+        let confirmed = false;
+        try { confirmed = await confirmIfStillAsked(host.page, kind); } catch { /* the tab reloaded under the click */ }
+        await host.page.waitForTimeout(8000);
+        const sharedAfter = await world(code), after = await solo(second);
+        note(`live login change ${kind}${back ? ' and back' : ''}`, { confirmed, sent: sent.length, answers, worldChanged: JSON.stringify(shared) !== JSON.stringify(sharedAfter) });
+        assert.ok(sent.length <= 1, 'no duplicate request');
+        assert.equal(after.prestigeCount, mine.prestigeCount); assert.equal(after.lineup, mine.lineup); assert.deepEqual(after.cup, mine.cup);
+        // While another account holds the session nothing may reach the first account's world.
+        if (!back) assert.deepEqual(sharedAfter, shared, 'the first account\'s world is unchanged');
+        assert.equal(theirs.prestigeCount, 0);
+      } finally { await closeAll(); }
+    });
+  }
+}
+
+// ---- 6. where the focus is, keyboard and touch ----
+/** Opens the dialog with the keyboard and returns the control that opened it. */
+async function openByKeyboard(page: Page, kind: Kind) {
+  if (kind === 'prestige') await page.getByText(/Prestige bereit/).first().waitFor({ state: 'attached', timeout: 20000 });
+  await nav(page, kind === 'bestXI' ? 'Kader' : 'Spiele');
+  const trigger = kind === 'prestige' ? page.getByRole('button', { name: 'Prestige starten' }).first() : kind === 'abandon' ? page.getByRole('button', { name: 'Turnier aufgeben' }).first() : page.locator('.starxi-best-button').first();
+  await trigger.focus(); await page.keyboard.press('Enter');
+  await dialogs(page).first().waitFor();
+  return trigger;
+}
+const focusInfo = (page: Page) => page.evaluate(() => {
+  const active = document.activeElement as HTMLElement | null;
+  if (!active || active === document.body) return { where: 'body', name: '', visible: false };
+  const box = active.getBoundingClientRect();
+  return { where: active.tagName.toLowerCase(), name: (active.getAttribute('aria-label') ?? active.textContent ?? '').trim().slice(0, 50), visible: box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight };
+});
+for (const [kind, tag] of [['prestige', 'fp'], ['abandon', 'fa'], ['bestXI', 'fx']] as const) {
+  test(`${kind}: focus is on something visible after the dialog closes because the live world ended`, { skip }, async () => {
+    try {
+      const { host, guest, code } = await liveWorld(kind, tag);
+      await openByKeyboard(host.page, kind);
+      await guestLeaves(guest, code); await hostIsWaiting(host);
+      const focus = await focusInfo(host.page);
+      note(`focus live-to-waiting ${kind}`, focus);
+      assert.equal(await dialogs(host.page).count(), 0);
+      assert.ok(focus.where !== 'body' && focus.visible, `focus after the stale dialog closed: ${JSON.stringify(focus)}`);
+    } finally { await closeAll(); }
+  });
+  test(`${kind}: focus is on something visible after the dialog closes because the world was restored`, { skip }, async () => {
+    try {
+      const { host } = await liveWorld(kind, `${tag}r`);
+      let release = () => {}; const held = new Promise<void>((resolve) => { release = resolve; });
+      await host.page.route('**/api/multiplayer?**', async (route) => { if (route.request().method() === 'GET') await held; await route.fallback(); });
+      await host.page.goto(BASE, { waitUntil: 'domcontentloaded' }); await host.page.getByRole('button', { name: 'Fussball anklicken' }).waitFor();
+      await host.page.waitForTimeout(1500);
+      await openByKeyboard(host.page, kind);
+      release();
+      await host.page.locator('.coop-inline-room-bar').first().waitFor({ state: 'attached', timeout: 30000 }); await host.page.waitForTimeout(2500);
+      const focus = await focusInfo(host.page);
+      note(`focus solo-to-world ${kind}`, focus);
+      assert.equal(await dialogs(host.page).count(), 0);
+      assert.ok(focus.where !== 'body' && focus.visible, `focus after the stale dialog closed: ${JSON.stringify(focus)}`);
+    } finally { await closeAll(); }
+  });
+}
+
+const TOKENS: Record<string, number> = { caption2: 11, caption: 12, footnote: 13, subhead: 15, callout: 16, body: 17, title3: 20, title2: 22, title1: 28, large: 34 };
+// 200 % text is a simulation (font size tokens and rules doubled), not iOS Dynamic Type (as in prestige-focus.test.ts).
+async function enlargeText(page: Page, factor: number) {
+  await page.addStyleTag({ content: `html:root{${Object.entries(TOKENS).map(([name, size]) => `--text-${name}:${size * factor}px !important;`).join('')}}` });
+  await page.evaluate((f) => { const walk = (rules: CSSRuleList) => { for (const rule of Array.from(rules)) { const styled = rule as CSSStyleRule & { cssRules?: CSSRuleList }; if (styled.style && /^[\d.]+px$/.test(styled.style.fontSize)) styled.style.fontSize = `${parseFloat(styled.style.fontSize) * f}px`; if (styled.cssRules) walk(styled.cssRules); } }; for (const sheet of Array.from(document.styleSheets)) { try { walk(sheet.cssRules); } catch { /* cross origin */ } } }, factor);
+}
+/** What of the open dialog is outside the screen, and how large its two actions are once scrolled to. */
+async function measureDialog(page: Page, width: number, height: number) {
+  const panel = dialogs(page).first();
+  const frame = await panel.evaluate((el, screen) => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), width: screen.width, height: screen.height, layoutWidth: innerWidth, pageWidth: document.documentElement.scrollWidth, sideScroll: el.scrollWidth - el.clientWidth }; }, { width, height });
+  const actions = [];
+  for (const button of await panel.locator('.confirm-dialog-actions button').all()) {
+    await button.scrollIntoViewIfNeeded();
+    actions.push(await button.evaluate((el, screen) => { const r = el.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return { name: (el.textContent ?? '').trim(), w: Math.round(r.width), h: Math.round(r.height), onScreen: r.left >= -0.5 && r.right <= screen.width + 0.5 && r.top >= -0.5 && r.bottom <= screen.height + 0.5, uncovered: !!top && el.contains(top) }; }, { width, height }));
+  }
+  const fits = frame.left >= 0 && frame.right <= frame.width && frame.top >= 0 && frame.bottom <= frame.height && frame.sideScroll <= 1;
+  return { fits, frame, actions };
+}
+for (const [width, height, tag] of [[320, 568, 'va'], [390, 844, 'vb'], [844, 390, 'vc']] as const) {
+  test(`dialogs by keyboard and touch at ${width}x${height}`, { skip }, async () => {
+    try {
+      const who = await device({ viewport: { width, height }, hasTouch: true, ...(ENGINE === 'chromium' ? { isMobile: true } : {}) });
+      await register(who.page, `Maske${tag}`, `Maske ${tag}`);
+      for (const kind of ['prestige', 'abandon', 'bestXI'] as const) {
+        await seedSolo(who.page, kind);
+        const before = await solo(who.page), sent = sentActions(who.page, ACTION[kind]);
+        // Keyboard: Escape and the focused cancel button close it and give the focus back to the opener.
+        for (const close of ['Escape', 'Enter'] as const) {
+          const trigger = await openByKeyboard(who.page, kind);
+          if (close === 'Enter') await dialogs(who.page).getByRole('button', { name: 'Abbrechen' }).focus();
+          await who.page.keyboard.press(close);
+          await dialogs(who.page).first().waitFor({ state: 'detached' });
+          assert.ok(await trigger.evaluate((el) => document.activeElement === el), `${kind}: focus returns to the opener after ${close}`);
+        }
+        // Touch: the cancel button and the dimmed area beside the dialog.
+        await open(who.page, kind); await dialogs(who.page).getByRole('button', { name: 'Abbrechen' }).tap();
+        await dialogs(who.page).first().waitFor({ state: 'detached' });
+        await open(who.page, kind); await who.page.touchscreen.tap(6, 6);
+        await dialogs(who.page).first().waitFor({ state: 'detached' });
+        await open(who.page, kind);
+        const normal = await measureDialog(who.page, width, height);
+        await enlargeText(who.page, 2); await who.page.waitForTimeout(400);
+        const large = await measureDialog(who.page, width, height);
+        note(`layout ${width}x${height} ${kind}`, { normal, large });
+        await who.page.keyboard.press('Escape'); await dialogs(who.page).first().waitFor({ state: 'detached' });
+        assert.equal(sent.length, 0); assert.deepEqual(await solo(who.page), before, 'dismissing changes nothing');
+      }
+    } finally { await closeAll(); }
+  });
+}
+
+// ---- 7. which world controls a player can actually reach (recorded, so reports do not call a hidden one reachable) ----
+const coopControls = (page: Page) => page.evaluate(() => {
+  const shown = new Set<string>(), hidden = new Set<string>();
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button')) {
+    if (!button.closest('[class*="coop"]')) continue;
+    const name = (button.getAttribute('aria-label') ?? button.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!/freigeben|entfernen|verlassen|löschen|einladen|kopieren|verwalten|speichern/i.test(name)) continue;
+    (button.getClientRects().length && getComputedStyle(button).visibility !== 'hidden' ? shown : hidden).add(name);
+  }
+  return { shown: [...shown].sort(), hiddenOnly: [...hidden].filter((name) => !shown.has(name)).sort() };
+});
+test('world controls: which are shown on which page in a live world', { skip }, async () => {
+  try {
+    const { host, guest } = await liveWorld('bestXI', 'ctl');
+    await guest.page.waitForTimeout(3000);
+    for (const [width, height] of [[1280, 800], [390, 844]]) {
+      for (const [role, who] of [['host', host], ['guest', guest]] as const) {
+        await who.page.setViewportSize({ width, height });
+        for (const section of width > 900 ? ['Home', 'Spiele', 'Kader', 'Club & Mehr'] : ['Home', 'Spiele', 'Kader', 'Club']) {
+          await who.page.getByRole('button', { name: new RegExp(`^${section}`) }).first().click(); await who.page.waitForTimeout(600);
+          note(`controls ${role} ${width} ${section}`, await coopControls(who.page));
+        }
+        const manage = who.page.getByRole('button', { name: 'Welt verwalten' }).first();
+        if (await manage.isVisible()) { await manage.click(); await who.page.waitForTimeout(800); note(`controls ${role} ${width} after manage`, await coopControls(who.page)); }
+      }
+    }
+  } finally { await closeAll(); }
+});
 
 test('no page errors during the dialog cases', { skip }, () => { assert.deepEqual(problems, []); });

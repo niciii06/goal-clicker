@@ -177,6 +177,14 @@ const STAR_TOP_WALKOUT_READY_MS = 10900;
 const STAR_REVEAL_REDUCED_MOTION_READY_MS = 700;
 /** A player who has seen one walkout may skip the next ones after this long. */
 
+/** Keyboard and screen reader focus goes to the first visible heading of the view (ring: app/styles/base.css). */
+function focusViewHeading() {
+  const heading = [...document.querySelectorAll<HTMLElement>("main h2, main h3, main h4")].find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden");
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
+}
+
 function prefersReducedMotion() {
   try { return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch { return false; }
 }
@@ -406,10 +414,7 @@ export function App() {
     if (!tabFocusPendingRef.current) return;
     tabFocusPendingRef.current = false;
     window.scrollTo({ top: 0, behavior: "auto" });
-    const heading = [...document.querySelectorAll<HTMLElement>("main h2, main h3, main h4")].find((element) => element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden");
-    if (!heading) return;
-    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
+    focusViewHeading();
   }, [featureTab]);
   useLayoutEffect(() => {
     const sync = () => setFeatureTabState(tabForPath(window.location.pathname));
@@ -727,12 +732,24 @@ export function App() {
   // seat in one live world. The other two questions also belong to the Prestige count and the tournament run they
   // showed. When that changes behind an open dialog (the last other member leaves, a stored world is restored late),
   // the dialog closes; the confirm handlers check the same again before anything is written or sent.
-  const gameScope = isCoopLive && coopSession ? `world:${coopSession.code}:${coopSession.playerId}` : `${appMode}:${playerId}`;
+  // The own club has no player id in its scope: a second device takes over the account's id while it stays the same
+  // club, and another login starts the game anew (AccountGate).
+  const gameScope = isCoopLive && coopSession ? `world:${coopSession.code}:${coopSession.playerId}` : appMode;
   const lineupScope = `${gameScope}:${displayGame.features.seasonMode.prestigeCount}`;
   const cupRunScope = `${lineupScope}:${displayGame.features.cup.tournamentId}:${displayGame.features.cup.matchStartedAt}:${displayGame.features.cup.round}`;
-  if (prestigeDialog && prestigeDialog.scope !== gameScope) setPrestigeDialog(null);
-  if (abandonDialog && abandonDialog !== cupRunScope) setAbandonDialog(null);
-  if (bestXIPreview && bestXIPreview.scope !== lineupScope) setBestXIPreview(null);
+  const stalePrestige = !!prestigeDialog && prestigeDialog.scope !== gameScope;
+  const staleAbandon = !!abandonDialog && abandonDialog !== cupRunScope;
+  const staleBestXI = !!bestXIPreview && bestXIPreview.scope !== lineupScope;
+  const [droppedDialogs, setDroppedDialogs] = useState(0);
+  if (stalePrestige) setPrestigeDialog(null);
+  if (staleAbandon) setAbandonDialog(null);
+  if (staleBestXI) setBestXIPreview(null);
+  if (stalePrestige || staleAbandon || staleBestXI) setDroppedDialogs(droppedDialogs + 1);
+  // A dropped dialog can lose its opener (the live world became the waiting room): without this the focus would stay
+  // on the page body. The dialog first tries its opener; only if that found nothing the new view's heading takes it.
+  useEffect(() => {
+    if (droppedDialogs && (!document.activeElement || document.activeElement === document.body)) focusViewHeading();
+  }, [droppedDialogs]);
   const displayClubName = displayGame.features.club.name;
   const displayClubBadge = displayGame.features.club.badge;
   const displayClubColor = displayGame.features.club.color;
