@@ -183,6 +183,7 @@ function focusViewHeading() {
   if (!heading) return;
   if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
   heading.focus({ preventScroll: true });
+  return heading;
 }
 
 function prefersReducedMotion() {
@@ -747,8 +748,9 @@ export function App() {
   if (stalePrestige || staleAbandon || staleBestXI) setDroppedDialogs(droppedDialogs + 1);
   // A dropped dialog can lose its opener (the live world became the waiting room): without this the focus would stay
   // on the page body. The dialog first tries its opener; only if that found nothing the new view's heading takes it.
+  // The page may still be scrolled down to the opener, so the heading is also brought onto the screen.
   useEffect(() => {
-    if (droppedDialogs && (!document.activeElement || document.activeElement === document.body)) focusViewHeading();
+    if (droppedDialogs && (!document.activeElement || document.activeElement === document.body)) focusViewHeading()?.scrollIntoView({ block: "center" });
   }, [droppedDialogs]);
   const displayClubName = displayGame.features.club.name;
   const displayClubBadge = displayGame.features.club.badge;

@@ -648,6 +648,23 @@ for (const [kind, tag] of [['prestige', 'fp'], ['abandon', 'fa'], ['bestXI', 'fx
   });
 }
 
+// The page may be scrolled down to the button that asked; the heading that takes the focus has to come into view.
+for (const [kind, tag] of [['prestige', 'sp'], ['abandon', 'sa'], ['bestXI', 'sx']] as const) {
+  test(`${kind}: on a small phone the focused heading is on screen after the live world ended`, { skip }, async () => {
+    try {
+      const { host, guest, code } = await liveWorld(kind, tag);
+      await host.page.setViewportSize({ width: 390, height: 500 });
+      await openByKeyboard(host.page, kind);
+      const scrolled = await host.page.evaluate(() => Math.round(scrollY));
+      await guestLeaves(guest, code); await hostIsWaiting(host);
+      const focus = await focusInfo(host.page);
+      const uncovered = await host.page.evaluate(() => { const active = document.activeElement!, box = active.getBoundingClientRect(); const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2); return !!top && active.contains(top); });
+      note(`focus small phone ${kind}`, { ...focus, scrolled, uncovered });
+      assert.ok(focus.where === 'h2' && focus.visible && uncovered, `focus after the stale dialog closed: ${JSON.stringify({ ...focus, uncovered })}`);
+    } finally { await closeAll(); }
+  });
+}
+
 const TOKENS: Record<string, number> = { caption2: 11, caption: 12, footnote: 13, subhead: 15, callout: 16, body: 17, title3: 20, title2: 22, title1: 28, large: 34 };
 // 200 % text is a simulation (font size tokens and rules doubled), not iOS Dynamic Type (as in prestige-focus.test.ts).
 async function enlargeText(page: Page, factor: number) {
