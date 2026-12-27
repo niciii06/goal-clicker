@@ -1084,14 +1084,14 @@ test('save file import: an older Prestige save keeps its unlocks and +10 %, a sa
     await page.locator('.save-file-controls input[type=file]').setInputFiles({ name: 'goal-clicker-spielstand.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     const dialog = page.getByRole('alertdialog', { name: 'Spielstand aus Datei laden?' });
     await dialog.waitFor();
-    // The current game is saved as a file first.
-    const backupFile = page.waitForEvent('download');
+    // The game on screen is stored in this browser first (no file download is involved, see tests/browser/save-import-recovery.test.ts).
     await dialog.getByRole('button', { name: 'Spielstand ersetzen' }).click();
-    await backupFile;
     await page.waitForLoadState('networkidle');
     // Several autosaves (every 2.2 s) run on the imported game; none of them may reload the page again.
     await page.waitForTimeout(7000);
     assert.equal(loads, 1, 'exactly one automatic reload after the import');
+    const copy = await page.evaluate(() => JSON.parse(localStorage.getItem('goalClickerImportRecoveryV1') ?? 'null') as { keys: Record<string, string> } | null);
+    assert.equal((JSON.parse(copy!.keys[SAVE_KEY]) as SaveState).features.seasonMode.prestigeCount, from.features.seasonMode.prestigeCount, 'the replaced game is stored as the copy');
     assert.equal(await page.locator('[role=dialog], [role=alertdialog]').count(), 0, 'no dialog after the import');
     const after = await shop(page);
     const state = await stored();

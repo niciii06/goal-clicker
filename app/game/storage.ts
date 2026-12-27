@@ -1,7 +1,7 @@
 // Local save handling, normalisation of stored games and mini game cooldowns.
 import type { GameFeatures } from "../feature-data";
 import type { GameState, LayoutCardId, MiniGameCooldowns, MiniGameId } from "./types";
-import { ACHIEVEMENTS, BACKUP_STORAGE_KEY, BALANCE_VERSION, DEFAULT_LAYOUT_ORDER, LAYOUT_CARD_IDS, LEGACY_STORAGE_KEYS, MAX_SEASON_STARS, MINI_GAME_COOLDOWN_SECONDS, MINI_GAME_IDS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
+import { ACHIEVEMENTS, BACKUP_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, BALANCE_VERSION, DEFAULT_LAYOUT_ORDER, LAYOUT_CARD_IDS, LEGACY_STORAGE_KEYS, MAX_SEASON_STARS, MINI_GAME_COOLDOWN_SECONDS, MINI_GAME_IDS, RECOVERY_STORAGE_KEY, STORAGE_KEY } from "./constants";
 import { compareStoredGameProgress, parseStoredGame, selectSafestStoredGame, shouldRejectRegressedSave } from "../save-safety";
 import type { StoredGameLike } from "../save-safety";
 import { getPassiveIncomePower, normalizeUpgrades } from "./economy";
@@ -100,7 +100,7 @@ export function claimLocalSave(now = Date.now()): "ok" | "stale" {
 
 /** Forgets every stored copy of the game, including backups and old save versions, so a reset stays a reset. */
 export function clearStoredGames() {
-  for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
+  for (const key of [STORAGE_KEY, BACKUP_STORAGE_KEY, RECOVERY_STORAGE_KEY, IMPORT_RECOVERY_STORAGE_KEY, ...LEGACY_STORAGE_KEYS]) localStorage.removeItem(key);
   resetLocalSaveCache();
   // Other tabs still hold the old game; the new revision keeps them from saving it back.
   try {

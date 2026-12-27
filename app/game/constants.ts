@@ -6,6 +6,8 @@ export const COOP_ROLES: readonly CoopRole[] = ["host", "guest", "player3", "pla
 export const STORAGE_KEY = "goalClickerSiteSaveV3";
 export const BACKUP_STORAGE_KEY = "goalClickerSiteSaveBackupV3";
 export const RECOVERY_STORAGE_KEY = "goalClickerSiteSaveRecoveryV3";
+/** The game (with its synced companion keys) as it was on screen right before a save file replaced it. Autosave never rotates it. */
+export const IMPORT_RECOVERY_STORAGE_KEY = "goalClickerImportRecoveryV1";
 export const PLAYER_ID_KEY = "goalClickerPlayerIdV3";
 export const PLAYER_NAME_KEY = "goalClickerPlayerName";
 export const COOP_ROOM_KEY = "goalClickerActiveCoopRoomV3";
