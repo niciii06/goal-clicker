@@ -7,15 +7,18 @@
 import { createContext, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { authErrorMessage, refreshAuthSession, registerWithUsername, signInWithGoogle, signInWithUsername, signOutOfAuth } from "./auth/browser";
+import { REPLACE_EVIDENCE_KEY, REPLACE_PENDING_KEY } from "./game/persistence";
 import { browserAuthMode } from "./auth/config";
-import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudSync, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, reportSyncProblem, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
+import { adoptOwnUpload, applyCloudSave, clearLocalAccountData, CloudApplyError, cloudReplacementUnresolved, CloudSync, replacementView, FLUSH_SAVE_EVENT, fetchCloudSave, holdsOtherAccountSave, NEWER_VERSION_MESSAGE, planInitialSync, readCloudMeta, readCloudMetaOwner, readLocalSaveKeys, recoverReplacement, REPLACE_UNRESOLVED_MESSAGE, reportSyncProblem, settleFileReplacement, CLOUD_BUSY_MESSAGE, STORAGE_FULL_MESSAGE, writeCloudMeta } from "./cloud-sync";
 import type { CloudSaveState } from "./cloud-sync";
 import { cleanCloudSaveKeys, summarizeSave } from "./cloud-save-rules";
 import type { SaveSummary } from "./cloud-save-rules";
 import { PLAYER_NAME_KEY } from "./game/constants";
+import { downloadSaveFile } from "./game/save-export";
 import { isSaveFromNewerVersion } from "./game/save-schema";
 import { resumeLocalPersistence, suspendLocalPersistence } from "./game/persistence";
-import { exportCurrentSave } from "./save-file-controls";
+import { exportCurrentSave } from "./save-file-export";
+import { runCloudWriter, withAdoptablePendingGame } from "./cloud-save-lock";
 import { cleanDisplayName, DISPLAY_NAME_MAX, displayNameError, PASSWORD_MAX, PASSWORD_MIN, passwordError, USERNAME_MAX, usernameError } from "./profile-rules";
 import type { PublicProfile } from "./profile-rules";
 import { localizeText, t } from "./i18n/runtime";
@@ -69,6 +72,10 @@ type Phase =
   | { name: "outdated" }
   // The browser storage could not take the account's save; nothing was replaced.
   | { name: "storage-full"; user: SessionUser; profile: PublicProfile }
+  // Another tab held the save lock too long (or its last save had not arrived): the sign in decided and replaced nothing.
+  | { name: "save-busy"; user: SessionUser; profile: PublicProfile }
+  // Replacing the save failed and the previous save could not be verified: nothing starts, saves or uploads.
+  | { name: "replace-unresolved"; userId: string | null }
   // A guest's save meets an account that already has a different save: the player chooses.
   | { name: "choose-save"; user: SessionUser; profile: PublicProfile; cloud: CloudSaveState; local: SaveSummary | null; account: SaveSummary | null }
   | { name: "ready"; user: SessionUser; profile: PublicProfile };
@@ -109,8 +116,32 @@ async function readJson<T>(response: Response) {
 export function AccountGate({ children }: { children: ReactNode }) {
   // Without login (local development, tests) the game starts right away without an account. A hosted build without
   // a complete login configuration shows the login screen with a notice instead (fail closed).
-  if (!browserAuthMode()) return <>{children}</>;
+  if (!browserAuthMode()) return <LocalPlay>{children}</LocalPlay>;
   return <RequiredAccount>{children}</RequiredAccount>;
+}
+
+/** Settles an import or restore that was cut off, under the save lock. Whatever cannot be settled now stays locked and is shown. */
+async function settleUnfinishedImport() {
+  if (!cloudReplacementUnresolved()) return;
+  try { await runCloudWriter(settleFileReplacement); } catch { /* it stays pending */ }
+}
+
+/** Play without a login: a cut off import is settled (then the page loads the settled game) or the recovery screen is shown. */
+function LocalPlay({ children }: { children: ReactNode }) {
+  const [blocked, setBlocked] = useState(false);
+  useEffect(() => {
+    if (!cloudReplacementUnresolved()) return;
+    // The game below already loaded the half replaced save: it never saves on this page, only after the reload.
+    suspendLocalPersistence();
+    void settleUnfinishedImport().then(() => { if (cloudReplacementUnresolved()) setBlocked(true); else window.location.reload(); });
+  }, []);
+  if (!blocked) return <>{children}</>;
+  return <main className="account-screen"><section className="account-card"><ReplaceUnresolved userId={null} onSignOut={() => undefined} /></section></main>;
+}
+
+/** The guest game, or, while a replacement is unsettled in this browser, the neutral screen: a guest never starts on that storage. */
+function guestPhase(): Phase {
+  return cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: null } : { name: "guest" };
 }
 
 function RequiredAccount({ children }: { children: ReactNode }) {
@@ -118,23 +149,54 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   useLocale();
   const [phase, setPhase] = useState<Phase>({ name: "checking" });
   const syncRef = useRef<CloudSync | null>(null);
+  const phaseRef = useRef<Phase>(phase);
+  useEffect(() => { phaseRef.current = phase; }, [phase]);
+  const lockedByOtherTab = useRef(false);
+  // Signing out was decided: a newer cloud save that still waits for the save lock is not written into the cleared browser any more.
+  const signingOut = useRef(false);
+
+  // Another tab of this origin started a replacement that is not settled: this tab shows the neutral screen at once
+  // instead of game controls that can no longer save. When the other tab settles it, this tab loads the new state.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== REPLACE_PENDING_KEY && event.key !== REPLACE_EVIDENCE_KEY) return;
+      const current = phaseRef.current;
+      if (cloudReplacementUnresolved()) {
+        if (current.name !== "ready" && current.name !== "guest") return;
+        syncRef.current?.stop();
+        lockedByOtherTab.current = true;
+        setPhase({ name: "replace-unresolved", userId: current.name === "ready" ? current.user.id : null });
+      } else if (lockedByOtherTab.current) {
+        window.location.reload();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   const startGame = useCallback((user: SessionUser, profile: PublicProfile) => {
+    // An unverified replacement is never started on top of: no autoload, no save, no upload.
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: user.id }); return; }
     localStorage.setItem(PLAYER_NAME_KEY, profile.displayName);
     syncRef.current?.stop();
     const sync = new CloudSync(user.id, {
       onNewerSave: (cloud) => {
         suspendLocalPersistence();
-        try {
-          applyCloudSave(user.id, cloud);
-        } catch {
-          // Storage full: the previous game is back in place and keeps saving locally. The sync stays stopped,
+        // A writer of the save contract: not while another tab saves, and only once its last save is in this tab's storage.
+        void runCloudWriter(() => { if (!signingOut.current) applyCloudSave(user.id, cloud); }).then((run) => {
+          if (signingOut.current) return;
+          // Nothing was replaced: this game keeps saving locally; the sync stays stopped (no upload over the newer cloud save).
+          if (run.status === "busy") { resumeLocalPersistence(); reportSyncProblem(CLOUD_BUSY_MESSAGE); return; }
+          window.location.reload();
+        }, (error) => {
+          if (signingOut.current) return;
+          // Not verified as restored: saving stays suspended, the sync stays stopped, and the player is told so.
+          if (error instanceof CloudApplyError && !error.restored) { reportSyncProblem(REPLACE_UNRESOLVED_MESSAGE); return; }
+          // Storage full: the previous game is verified back in place and keeps saving locally. The sync stays stopped,
           // so this older game is never uploaded over the newer cloud save; the next start tries again.
           resumeLocalPersistence();
           reportSyncProblem(STORAGE_FULL_MESSAGE);
-          return;
-        }
-        window.location.reload();
+        });
       },
     });
     syncRef.current = sync;
@@ -143,6 +205,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
   }, []);
 
   const syncAndStart = useCallback(async (user: SessionUser, profile: PublicProfile) => {
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: user.id }); return; }
     setPhase({ name: "checking" });
     let cloud: CloudSaveState;
     try {
@@ -152,33 +215,43 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
       return;
     }
+    let next: Phase | null;
     try {
-      // Only a save that never belonged to an account may move into this one; another account's save is removed.
-      if (holdsOtherAccountSave(user.id)) clearLocalAccountData();
-      // A newer version of the game wrote one of the saves: this page leaves both untouched.
-      if (isSaveFromNewerVersion(cloud.keys) || isSaveFromNewerVersion(cleanCloudSaveKeys(readLocalSaveKeys()))) { setPhase({ name: "outdated" }); return; }
-      // An upload that went through while the page closed is this device's own save, not another device's.
-      const own = adoptOwnUpload(readCloudMeta(user.id), cloud);
-      if (own) writeCloudMeta(own);
-      const local = readLocalSaveKeys();
-      const plan = planInitialSync(readCloudMeta(user.id), cloud, local);
-      if (plan === "choose") { setPhase({ name: "choose-save", user, profile, cloud, local: summarizeSave(cleanCloudSaveKeys(local)), account: summarizeSave(cloud.keys) }); return; }
-      if (plan === "use-cloud") applyCloudSave(user.id, cloud);
-      // The next upload replaces the cloud save on top of its current version.
-      else if (plan === "keep-local") writeCloudMeta({ userId: user.id, version: cloud.version, hash: "", played: true });
-      else if (!cloud.keys) writeCloudMeta({ userId: user.id, version: cloud.version, hash: "" });
+      // Decided and written inside the save lock (docs/save-coordination.md): no other tab saves between the reads and the writes.
+      const run = await runCloudWriter((): Phase | null => {
+        // Only a save that never belonged to an account may move into this one; another account's save is removed.
+        if (holdsOtherAccountSave(user.id)) clearLocalAccountData();
+        // A newer version of the game wrote one of the saves: this page leaves both untouched.
+        if (isSaveFromNewerVersion(cloud.keys) || isSaveFromNewerVersion(cleanCloudSaveKeys(readLocalSaveKeys()))) return { name: "outdated" };
+        // An upload that went through while the page closed is this device's own save, not another device's.
+        const own = adoptOwnUpload(readCloudMeta(user.id), cloud);
+        if (own) writeCloudMeta(own);
+        // Progress a closed tab left in its pending slot is what the game loads next: the decision sees it too.
+        const local = withAdoptablePendingGame(readLocalSaveKeys());
+        const plan = planInitialSync(readCloudMeta(user.id), cloud, local);
+        if (plan === "choose") return { name: "choose-save", user, profile, cloud, local: summarizeSave(cleanCloudSaveKeys(local)), account: summarizeSave(cloud.keys) };
+        if (plan === "use-cloud") applyCloudSave(user.id, cloud);
+        // The next upload replaces the cloud save on top of its current version.
+        else if (plan === "keep-local") writeCloudMeta({ userId: user.id, version: cloud.version, hash: "", played: true });
+        else if (!cloud.keys) writeCloudMeta({ userId: user.id, version: cloud.version, hash: "" });
+        return null;
+      });
+      next = run.status === "busy" ? { name: "save-busy", user, profile } : run.value;
     } catch {
-      // applyCloudSave put the previous game back; nothing starts that could upload it over the cloud save.
-      setPhase({ name: "storage-full", user, profile });
+      // applyCloudSave put the previous game back and verified it, or left the state marked unresolved; either way
+      // nothing starts that could upload it over the cloud save.
+      setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: user.id } : { name: "storage-full", user, profile });
       return;
     }
+    if (next) { setPhase(next); return; }
     startGame(user, profile);
   }, [startGame]);
 
   const enter = useCallback(async () => {
     setPhase({ name: "checking" });
+    await settleUnfinishedImport();
     if (browserAuthMode() !== "neon") {
-      setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? { name: "guest" } : { name: "signed-out", message: LOGIN_MESSAGES["nicht-konfiguriert"] });
+      setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? guestPhase() : { name: "signed-out", message: LOGIN_MESSAGES["nicht-konfiguriert"] });
       return;
     }
     let body: AccountSession & { error?: string; errorCode?: string };
@@ -187,7 +260,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       const response = await fetch("/api/account", { method: "POST", headers: { "content-type": "application/json" }, body: "{}", cache: "no-store" });
       body = await readJson<AccountSession>(response);
       if (response.status === 401) {
-        setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? { name: "guest" } : { name: "signed-out" });
+        setPhase(localStorage.getItem(GUEST_MODE_KEY) === "1" ? guestPhase() : { name: "signed-out" });
         return;
       }
       if (response.status === 410) { setPhase({ name: "deletion", message: body.error ?? "Dein Konto wird gerade gelöscht." }); return; }
@@ -258,8 +331,10 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const sync = syncRef.current;
-    const saved = sync ? await sync.upload() : true;
+    // An upload that broke off counts as not saved: the player is asked, nothing is cleared behind their back.
+    const saved = sync ? await sync.upload().catch(() => false) : true;
     if (!saved && !window.confirm(t("gate.signOutUnsaved"))) return;
+    signingOut.current = true;
     sync?.stop();
     suspendLocalPersistence();
     clearLocalAccountData();
@@ -284,6 +359,7 @@ function RequiredAccount({ children }: { children: ReactNode }) {
       sync?.start();
       throw new Error(body.error ?? "Das Profil konnte nicht gelöscht werden.");
     }
+    signingOut.current = true;
     suspendLocalPersistence();
     clearLocalAccountData();
     localStorage.removeItem(PROFILE_CACHE_KEY);
@@ -294,6 +370,8 @@ function RequiredAccount({ children }: { children: ReactNode }) {
 
   // A guest's save stays in this browser. A save another account left behind is not the guest's, so it goes first.
   const playAsGuest = useCallback(() => {
+    // A guest never starts on storage that holds an unsettled replacement: it would load, or later overwrite, what belongs to its recovery.
+    if (cloudReplacementUnresolved()) { setPhase({ name: "replace-unresolved", userId: null }); return; }
     if (readCloudMetaOwner()) clearLocalAccountData();
     localStorage.setItem(GUEST_MODE_KEY, "1");
     setPhase({ name: "guest" });
@@ -365,7 +443,15 @@ function RequiredAccount({ children }: { children: ReactNode }) {
           <button type="button" className="mode-secondary" onClick={() => exportCurrentSave(undefined)}>{t("gate.exportSave")}</button>
         </div>
       </>}
-      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => { exportCurrentSave(undefined); try { applyCloudSave(phase.user.id, phase.cloud); } catch { setPhase({ name: "storage-full", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); }} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
+      {phase.name === "save-busy" && <>
+        <h2>{t("gate.saveBusy")}</h2>
+        <p role="alert">{t("gate.saveBusyText")}</p>
+        <div className="account-actions">
+          <button type="button" className="mode-primary" onClick={() => void syncAndStart(phase.user, phase.profile)}>{t("gate.retry")}</button>
+        </div>
+      </>}
+      {phase.name === "replace-unresolved" && <ReplaceUnresolved userId={phase.userId} onSignOut={() => void signOut()} />}
+      {phase.name === "choose-save" && <ChooseSave phase={phase} onAccount={() => void (async () => { exportCurrentSave(undefined); let run: Awaited<ReturnType<typeof runCloudWriter>>; try { run = await runCloudWriter(() => applyCloudSave(phase.user.id, phase.cloud)); } catch { setPhase(cloudReplacementUnresolved() ? { name: "replace-unresolved", userId: phase.user.id } : { name: "storage-full", user: phase.user, profile: phase.profile }); return; } if (run.status === "busy") { setPhase({ name: "save-busy", user: phase.user, profile: phase.profile }); return; } startGame(phase.user, phase.profile); })()} onGuest={() => { writeCloudMeta({ userId: phase.user.id, version: phase.cloud.version, hash: "", played: true }); startGame(phase.user, phase.profile); }} />}
       {phase.name === "unreachable" && <>
         <h2>{t("gate.noConnection")}</h2>
         <p>{localizeText(phase.message)} {t("gate.checkInternet")}{phase.offlineProfile ? ` ${t("gate.offlineHint")}` : ""}</p>
@@ -570,5 +656,36 @@ function ProfileSetup({ user, onCreated, onSignOut }: { user: SessionUser; onCre
       <button type="button" className="mode-secondary quiet" onClick={onSignOut}>{t("gate.signOut")}</button>
     </form>
     {error && <p className="account-error" role="alert">{localizeText(error)}</p>}
+  </>;
+}
+
+/**
+ * A replacement of the local save was not settled. Only its custodian (the account the previous save belonged to)
+ * sees the recovery choices; everyone else, a guest included, gets a neutral screen that says nothing about whose
+ * save or what it holds. The old save is only ever offered from the validated recovery record, never from what is
+ * in the storage now.
+ */
+function ReplaceUnresolved({ userId, onSignOut }: { userId: string | null; onSignOut: () => void }) {
+  // One read: the custody, the previous save and the restore choice all come from the same record.
+  const { custody, previous, canRestore } = replacementView(userId);
+  if (custody !== "custodian") {
+    return <>
+      <h2>{t("gate.replaceBlocked")}</h2>
+      <p role="alert">{t("gate.replaceBlockedText")}</p>
+      <div className="account-actions">
+        {userId !== null
+          ? <button type="button" className="mode-primary" onClick={onSignOut}>{t("gate.signOut")}</button>
+          : <button type="button" className="mode-primary" onClick={() => { try { localStorage.removeItem(GUEST_MODE_KEY); } catch { /* the guest flag only */ } window.location.reload(); }}>{t("gate.replaceBlockedLogin")}</button>}
+      </div>
+    </>;
+  }
+  return <>
+    <h2>{t("gate.replaceUnresolved")}</h2>
+    <p role="alert">{localizeText(REPLACE_UNRESOLVED_MESSAGE)} {!previous ? t("gate.replaceNoCopy") : canRestore ? t("gate.replaceUnresolvedText") : t("gate.replaceNewerText")}</p>
+    <div className="account-actions">
+      {previous && <button type="button" className="mode-primary" onClick={() => { if (!downloadSaveFile(previous)) window.alert(t("saveFile.failed")); }}>{t("gate.exportSave")}</button>}
+      {canRestore && <button type="button" className="mode-secondary" onClick={() => void runCloudWriter(() => recoverReplacement(userId)).then((run) => run.status === "ran" && run.value, () => false).then((restored) => { if (restored) window.location.reload(); else window.alert(t("gate.replaceRestoreFailed")); })}>{t("gate.replaceRestore")}</button>}
+      {userId !== null && <button type="button" className="mode-secondary" onClick={onSignOut}>{t("gate.signOut")}</button>}
+    </div>
   </>;
 }
