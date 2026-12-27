@@ -95,9 +95,24 @@ export async function setAccountPassword(currentPassword: string, newPassword: s
 }
 
 /** Ends the session at Neon Auth and removes the cookies (server route, works even if the SDK is not loaded). */
-export async function signOutOfAuth() {
-  await fetch(AUTH_SIGNOUT_PATH, { method: "POST", credentials: "same-origin", redirect: "manual" }).catch(() => undefined);
+export async function signOutOfAuth(timeoutMs?: number) {
+  // With a time limit (the start of the page, where a rejected session waits for this) an answer that never comes
+  // ends as "not confirmed" instead of keeping the page waiting. The caller must not claim a sign out then.
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  let answered = true;
+  try {
+    const response = await fetch(AUTH_SIGNOUT_PATH, { method: "POST", credentials: "same-origin", redirect: "manual", signal: controller?.signal });
+    // The real route answers with a redirect, which a manual fetch shows as an opaque redirect (not an error). A resolved
+    // fetch with an HTTP error status (4xx, 5xx) is no confirmation: the session may still be open at the server.
+    answered = response.type === "opaqueredirect" || (response.status >= 200 && response.status < 400);
+  } catch {
+    answered = false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   client = null;
+  return answered;
 }
 
 /** Asks the SDK for the session through the proxy, which also renews the session cookie when Neon Auth does. */

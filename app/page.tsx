@@ -8,6 +8,8 @@ export const dynamic = "force-dynamic";
 import { lazy, Suspense } from "react";
 import { AccountGate } from "./account-gate";
 import { GameErrorBoundary } from "./game/error-boundary";
+import { t } from "./i18n/runtime";
+import { StartBoot } from "./start-boot";
 
 const loadGame = () => import("./game-app").then((module) => ({ default: module.App }));
 const GameApp = lazy(loadGame);
@@ -15,13 +17,9 @@ const GameApp = lazy(loadGame);
 // loadGame itself), so this early request does not report it a second time as an unhandled rejection.
 if (typeof window !== "undefined") void loadGame().catch(() => undefined);
 
-/** Shown only while the game chunk is still loading: the brand of the account screen, without any text of its own. */
+/** Shown only while the game chunk is still loading: the same bouncing ball as the account check, so the start never changes its look. */
 function GameLoading() {
-  return <main className="account-screen" aria-busy="true">
-    <section className="account-card">
-      <div className="account-brand"><span className="account-brand-ball" aria-hidden="true">⚽</span><div><p className="eyebrow">FOOTBALL IDLE CLUB</p><strong>Goal Clicker</strong></div></div>
-    </section>
-  </main>;
+  return <StartBoot status={t("gate.loadingGame")} />;
 }
 
 export default function Home() { return <GameErrorBoundary><AccountGate><Suspense fallback={<GameLoading />}><GameApp /></Suspense></AccountGate></GameErrorBoundary>; }

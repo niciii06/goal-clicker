@@ -183,11 +183,18 @@ export function planInitialSync(meta: CloudMeta | null, cloud: CloudSaveState, l
   return "use-cloud";
 }
 
-export async function fetchCloudSave(since?: number): Promise<CloudSaveState & { unchanged?: boolean }> {
-  const response = await fetch(since === undefined ? "/api/save" : `/api/save?since=${since}`, { cache: "no-store" });
-  const data = await response.json() as CloudSaveState & { error?: string; unchanged?: boolean };
-  if (!response.ok) throw Object.assign(new Error(data.error ?? "Der Spielstand konnte nicht geladen werden."), { status: response.status });
-  return { version: data.version, updatedAt: data.updatedAt, active: data.active !== false, activeVersion: data.activeVersion, keys: cleanCloudSaveKeys(data.keys), unchanged: data.unchanged };
+export async function fetchCloudSave(since?: number, timeoutMs?: number): Promise<CloudSaveState & { unchanged?: boolean }> {
+  // With a time limit (the start of the page) a save that never arrives ends as an error instead of waiting for ever.
+  const controller = timeoutMs ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const response = await fetch(since === undefined ? "/api/save" : `/api/save?since=${since}`, { cache: "no-store", signal: controller?.signal });
+    const data = await response.json() as CloudSaveState & { error?: string; unchanged?: boolean };
+    if (!response.ok) throw Object.assign(new Error(data.error ?? "Der Spielstand konnte nicht geladen werden."), { status: response.status });
+    return { version: data.version, updatedAt: data.updatedAt, active: data.active !== false, activeVersion: data.activeVersion, keys: cleanCloudSaveKeys(data.keys), unchanged: data.unchanged };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /** The save as gzip (about a tenth of the JSON), or null where the browser cannot compress. */

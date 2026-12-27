@@ -174,3 +174,15 @@ test("robots.txt and the sitemap are served for the canonical address", async ()
   const xml = await sitemap.text();
   assert.deepEqual([...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]), ["https://goalclicker.ch/"]);
 });
+
+test("the page shows the bouncing ball of the start screen while the game code loads, not a bare card", async () => {
+  const html = await (await fetch(BASE, { headers: { accept: "text/html" } })).text();
+  assert.match(html, /class="account-boot-ball"/);
+  assert.match(html, /Spiel wird geladen/);
+  // The polite status must not sit inside an aria-busy parent: assistive technology may defer a busy subtree, so the slow hint could stay silent.
+  const start = html.indexOf('class="account-screen account-boot"');
+  assert.ok(start >= 0, "the start screen is in the page");
+  const boot = html.slice(start, html.indexOf("</main>", start));
+  assert.match(boot, /role="status"/);
+  assert.doesNotMatch(html.slice(Math.max(0, start - 200), start + boot.length), /aria-busy/);
+});
