@@ -13,7 +13,9 @@ const loadGame = () => import("./game-app").then((module) => ({ default: module.
 const GameApp = lazy(loadGame);
 // Early start of the download. A failed download reaches the start error screen through GameApp (React.lazy calls
 // loadGame itself), so this early request does not report it a second time as an unhandled rejection.
-if (typeof window !== "undefined") void loadGame().catch(() => undefined);
+// The card data chunk is requested together with the game (see app/card-data-chunk.ts); the game imports it statically,
+// so a failed data download reaches the start error screen through the game import and is not reported twice either.
+if (typeof window !== "undefined") { void import("./card-data-chunk").catch(() => undefined); void loadGame().catch(() => undefined); }
 
 /** Shown only while the game chunk is still loading: the brand of the account screen, without any text of its own. */
 function GameLoading() {
