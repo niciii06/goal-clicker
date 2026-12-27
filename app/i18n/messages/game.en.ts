@@ -800,6 +800,7 @@ export const gameEn = {
   "data.weekly.newGoals": ". New goals {time}.",
   "data.weekly.notReached": "This weekly goal has not been reached yet.",
   "data.weekly.note": "Every Monday brings new goals that match your best league. Only what happens this week counts",
+  "data.weekly.open": "In progress",
   "data.weekly.packsOpened": "Pack fever",
   "data.weekly.packsOpenedText": { one: "Open {count} pack.", other: "Open {count} packs." },
   "data.weekly.pastWeek": "This weekly goal belongs to a past week.",
