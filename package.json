@@ -28,7 +28,7 @@
     "bcryptjs": "3.0.3",
     "country-flag-icons": "^1.6.20",
     "drizzle-orm": "0.45.2",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "postgres": "3.4.9",
     "react": "19.2.9",
     "react-dom": "19.2.9"
@@ -40,7 +40,7 @@
     "@types/react-dom": "19.2.3",
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.4",
-    "eslint-config-next": "16.4.2",
+    "eslint-config-next": "16.5.3",
     "playwright-core": "1.56.1",
     "tailwindcss": "4.2.1",
     "tsx": "4.22.1",
