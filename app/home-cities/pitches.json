@@ -182,15 +182,29 @@
      },
      {
       "ground": {
-       "name": "Sportanlage Letzi",
-       "osm": "way/53560489",
-       "lat": 47.37146,
-       "lon": 8.49618,
+       "name": "Rasensportanlage Heuried",
+       "osm": "way/34945595",
+       "lat": 47.36655,
+       "lon": 8.50341,
        "municipality": "Zürich",
        "canton": "ZH",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 5.93
+      "distanceKm": 5.95,
+      "real": {
+       "name": "FC Wiedikon ZH",
+       "source": "https://www.stadt-zuerich.ch/de/stadtleben/sport-und-erholung/sport-und-badeanlagen/rasensportanlagen/heuried.html",
+       "quote": "Rasensportanlage Heuried: 1 Kunstrasen (KR1: 100 x 64 m, 2. Liga), öffentliche Parkplätze (kostenpflichtig); Heimspiele der 1. Mannschaft 163483 und 163522 (FVRZ)",
+       "replaces": {
+        "name": "Sportanlage Letzi",
+        "osm": "way/53560489",
+        "lat": 47.37146,
+        "lon": 8.49618,
+        "municipality": "Zürich",
+        "canton": "ZH",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
@@ -218,15 +232,30 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Halsrüti",
-       "osm": "way/45876720",
-       "lat": 47.42138,
-       "lon": 8.63824,
-       "municipality": "Brüttisellen",
+       "name": "Sportanlage Lengg",
+       "osm": "way/40808587",
+       "lat": 47.34924,
+       "lon": 8.57108,
+       "municipality": "Zürich",
        "canton": "ZH",
        "kind": "pitch"
       },
-      "distanceKm": 6.45
+      "distanceKm": 6.51,
+      "real": {
+       "name": "FC Seefeld ZH",
+       "source": "https://www.stadt-zuerich.ch/de/stadtleben/sport-und-erholung/sport-und-badeanlagen/rasensportanlagen/lengg.html",
+       "quote": "Für den Betrieb zuständiger Verein: FC Seefeld. R1: 100 x 64 m, Naturrasen, 1. Liga. Keine Parkplätze vorhanden",
+       "place": "https://matchcenter.fvrz.ch/default.aspx?lng=1&oid=11&tg=4314168&v=1590",
+       "replaces": {
+        "name": "Sportplatz Halsrüti",
+        "osm": "way/45876720",
+        "lat": 47.42138,
+        "lon": 8.63824,
+        "municipality": "Brüttisellen",
+        "canton": "ZH",
+        "kind": "pitch"
+       }
+      }
      }
     ],
     "4": [
@@ -306,15 +335,30 @@
     "5": [
      {
       "ground": {
-       "name": "Fussball-Sportanlage Dornau",
-       "osm": "way/323153186",
-       "lat": 47.41035,
-       "lon": 8.41129,
-       "municipality": "Weiningen (ZH)",
+       "name": "Sportanlage Chlösterli, Platz 1",
+       "osm": "way/38913829",
+       "lat": 47.38219,
+       "lon": 8.41885,
+       "municipality": "Urdorf",
        "canton": "ZH",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 10.84
+      "distanceKm": 10.62,
+      "real": {
+       "name": "FC Urdorf",
+       "source": "https://www.fcurdorf.ch/verein",
+       "quote": "FC Urdorf 1: Heimspiel 163525 gegen FC Adliswil am 24.10.2026 auf Chlösterli, Platz 1 (Hauptspielfeld Naturrasen, Platz 2 ist der Kunstrasen); keine Zufahrt zum Clubhaus, Parkplatz Zwischenbächen",
+       "place": "https://matchcenter.fvrz.ch/Default.aspx?lng=1&ls=24592&oid=11&sg=68012&t=37539&tg=4378864&v=1461",
+       "replaces": {
+        "name": "Fussball-Sportanlage Dornau",
+        "osm": "way/323153186",
+        "lat": 47.41035,
+        "lon": 8.41129,
+        "municipality": "Weiningen (ZH)",
+        "canton": "ZH",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
@@ -392,15 +436,30 @@
      },
      {
       "ground": {
-       "name": "Sportanlage Im See",
-       "osm": "way/36957475",
-       "lat": 47.49572,
-       "lon": 8.87011,
-       "municipality": "Elgg",
+       "name": "Sportanlage Chalchbüel, Platz 1",
+       "osm": "way/80588668",
+       "lat": 47.19852,
+       "lon": 8.70037,
+       "municipality": "Richterswil",
        "canton": "ZH",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 25.66
+      "distanceKm": 25.62,
+      "real": {
+       "name": "FC Richterswil",
+       "source": "https://www.richterswil.ch/sportfreizeit",
+       "quote": "FC Richterswil 1: Heimspiel 163910 gegen FC Thalwil 2 am 06.09.2026 auf Chalchbüel, Platz 1; die Gemeinde bestätigt Chalchbüel als Heimspielfeld des FC Richterswil",
+       "place": "https://matchcenter.fvrz.ch/Default.aspx?lng=1&ls=25849&oid=11&sg=70356&t=49363&tg=4379327&v=1464",
+       "replaces": {
+        "name": "Sportanlage Im See",
+        "osm": "way/36957475",
+        "lat": 47.49572,
+        "lon": 8.87011,
+        "municipality": "Elgg",
+        "canton": "ZH",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
@@ -678,39 +737,81 @@
     "2": [
      {
       "ground": {
-       "name": "Sportplatz am Rhein",
-       "osm": "way/620784479",
-       "lat": 47.54068,
-       "lon": 7.72066,
-       "municipality": "Kaiseraugst",
-       "canton": "AG",
+       "name": "Sportplatz im Brüel",
+       "osm": "way/503051595",
+       "lat": 47.55652,
+       "lon": 7.54764,
+       "municipality": "Allschwil",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 7.45
+      "distanceKm": 6.11,
+      "real": {
+       "name": "FC Allschwil",
+       "source": "https://www.fcallschwil.ch/",
+       "quote": "Sportanlage im Brüel (Vereinsseite); erste Mannschaft: Meisterschaftsspiele 110808 und 110795 auf Im Brüel, Feld 1, Naturrasen 105 x 68 m (FVNWS)",
+       "place": "https://matchcenter.fvnws.ch/default.aspx?a=sa&lng=1&oid=8&sa=696821&v=483",
+       "replaces": {
+        "name": "Sportplatz am Rhein",
+        "osm": "way/620784479",
+        "lat": 47.54068,
+        "lon": 7.72066,
+        "municipality": "Kaiseraugst",
+        "canton": "AG",
+        "kind": "pitch"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz Dorf",
-       "osm": "way/620776322",
-       "lat": 47.53989,
-       "lon": 7.72267,
-       "municipality": "Kaiseraugst",
-       "canton": "AG",
+       "name": "Sportanlage Spiegelfeld, Platz 1",
+       "osm": "way/435937555",
+       "lat": 47.53387,
+       "lon": 7.56855,
+       "municipality": "Binningen",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 7.62
+      "distanceKm": 5.65,
+      "real": {
+       "name": "SC Binningen",
+       "source": "https://www.scbinningen.ch/",
+       "quote": "SC Binningen, 1. Mannschaft: Heimspiel 142866 und Spiel gegen Zwingen auf Spiegelfeld, Platz 1 (FVNWS); Platz 1 Hauptplatz Kunstrasen FIFA 1 Star, 100 x 64 m, Ziegelweg 4a",
+       "place": "https://matchcenter.fvnws.ch/default.aspx?a=sa&lng=1&oid=8&sa=583085&v=487",
+       "replaces": {
+        "name": "Sportplatz Dorf",
+        "osm": "way/620776322",
+        "lat": 47.53989,
+        "lon": 7.72267,
+        "municipality": "Kaiseraugst",
+        "canton": "AG",
+        "kind": "pitch"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz Einschlag",
-       "osm": "way/62163687",
-       "lat": 47.4931,
-       "lon": 7.60084,
+       "name": "Sport- und Freizeitanlage Fiechten, Platz 1",
+       "osm": "way/1028666615",
+       "lat": 47.48494,
+       "lon": 7.58651,
        "municipality": "Reinach",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 8.25
+      "distanceKm": 9.43,
+      "real": {
+       "name": "FC Reinach",
+       "source": "https://dev-matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=583094&v=502",
+       "quote": "FC Reinach 1 (2. FAEW) gegen FC Pratteln, Cup Spiel 513493 auf der Sportanlage Fiechten 1; das offizielle FVNWS Anlagenverzeichnis führt live Platz 1 als Kunstrasen von 2019, Platz 2 als Kunstrasen von 2021 und Platz 3 als Naturrasen von 1980. Das Matchcenter war nicht abrufbar, Spiel und Anlagenverzeichnis stammen aus den von der Koordination weitergegebenen Angaben. Platz 1 ist das nördliche Feld am Clubhaus (Orthofotos swissimage 2019/2020: noch kein Feld, 2021/2022: Nordfeld fertig mit Clubhaus, Südfeld erst als Unterbau); die Ligazuordnung folgt dem Slot.",
+       "place": "https://reinach-bl.ch/wAssets/docs/ER-Unterlagen/2017/Beschluesse-der-448.-Sitzung.pdf",
+       "replaces": {
+        "name": "Sportplatz Einschlag",
+        "osm": "way/62163687",
+        "lat": 47.4931,
+        "lon": 7.60084
+       }
+      }
      },
      {
       "ground": {
@@ -757,51 +858,105 @@
     "3": [
      {
       "ground": {
-       "name": "Sportanlage Löhrenacker",
-       "osm": "node/2132935004",
-       "lat": 47.47308,
-       "lon": 7.58813,
+       "name": "Sportanlage Löhrenacker, Hauptplatz (Feld B)",
+       "osm": "way/203389839",
+       "lat": 47.47302,
+       "lon": 7.58776,
        "municipality": "Aesch",
        "canton": "BL",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 10.65
+      "distanceKm": 10.66,
+      "real": {
+       "name": "FC Aesch",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=24560&oid=8&sg=67954&t=31905&tg=4357117&v=482",
+       "quote": "FC Aesch 1, 2. Liga: Heimspiel 142850 auf der Sportanlage Löhrenacker, Feld 1 (Hauptplatz, Naturrasen, 100 x 64,8 m laut FVNWS Anlagenverzeichnis); das Matchcenter blockiert automatische Abrufe, die Angaben stammen aus der Notion Dokumentation. Der FC Aesch führt Hauptplatz und Feld A getrennt (fcaesch.ch). Gemeindeplan Löhrenacker: Naturrasenfeld B 105 x 68 m mit Clubhaus FCA, Feld A 90 x 68 m.",
+       "place": "https://www.aesch.bl.ch/_docn/2410822/Bericht_zur_vertieften_Bedarfsabklarung.pdf",
+       "replaces": {
+        "name": "Sportanlage Löhrenacker",
+        "osm": "node/2132935004",
+        "lat": 47.47308,
+        "lon": 7.58813,
+        "municipality": "Aesch",
+        "canton": "BL",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/145112797",
-       "lat": 47.45818,
-       "lon": 7.59091,
-       "municipality": "Pfeffingen",
+       "name": "Stadion Gitterli, Feld 1",
+       "osm": "way/222182867",
+       "lat": 47.48029,
+       "lon": 7.74244,
+       "municipality": "Liestal",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 12.19
+      "distanceKm": 12.74,
+      "real": {
+       "name": "FC Liestal",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?lng=1&ls=24360&oid=8&sg=67437&t=32079&tg=4321180&v=496",
+       "quote": "FC Liestal 1, 2. Liga interregional: Heimspiel 110757 im Stadion Gitterli, Feld 1 (Spielstätte Gitterli laut dewiki.de FC Liestal); das Matchcenter blockiert automatische Abrufe, die Angabe stammt aus der Notion Dokumentation; Feld 2 ist der Kunstrasen",
+       "place": "https://matchcenter.fvnws.ch/Default.aspx?lng=1&ls=24360&oid=8&sg=67437&t=32079&tg=4321180&v=496",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/145112797",
+        "lat": 47.45818,
+        "lon": 7.59091,
+        "municipality": "Pfeffingen",
+        "canton": "BL",
+        "kind": "pitch"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/58723459",
-       "lat": 47.5284,
-       "lon": 7.81215,
-       "municipality": "Magden",
-       "canton": "AG",
+       "name": "Sportplatz Bifang, Hauptfeld",
+       "osm": "way/107543125",
+       "lat": 47.4741,
+       "lon": 7.76254,
+       "municipality": "Lausen",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 14.4
+      "distanceKm": 14.28,
+      "real": {
+       "name": "FC Lausen 72",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20017&oid=8&sg=57772&t=32235&tg=4357239&v=509",
+       "quote": "FC Lausen 72 (erste Mannschaft, 3. Liga, Gruppe 1): Spiel 142972 gegen FC Gelterkinden auf Bifang, Feld 1 (Gruppenbestätigung im FVNWS Matchcenter, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen). Der Verein nennt auf fclausen.ch/sportplaetze den 2023 sanierten Naturrasen Bifang mit 101 x 64 m (Stutz und Schelligacker 90 x 58 m). Der gemappte Platz (OSM way 107543125, Rasen, Flutlicht) misst im Umriss 101,0 x 64,1 m und stimmt damit auf den Meter; die gemalten Eckbögen im swisstopo Orthofoto 2024 liegen höchstens rund 1,5 m neben den Eckpunkten. Die Seite schule-lausen.ch führt den Sportplatz Bifang an der Grammontstrasse bei der Turnhalle; der Platz hinter der Turnhalle ist das Kinderfeld (44,5 x 33 m), das Hauptfeld liegt rund 150 m östlich, die Zuordnung beruht auf dem Massabgleich und der Angabe des Vereins. Die Kartenroute endet nur als Kartenübergang an der öffentlichen Grammontstrasse (Hartbelag, ohne Fahrbeschränkung) vor der Zufahrt zum Parkplatz und zur Turnhalle, keine Parkplatz oder Busangabe; AC Rossoneri ist in den abgerufenen Quellen nicht als Nutzer des Hauptfelds belegt und wird nicht übernommen.",
+       "place": "https://fclausen.ch/sportplaetze/",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/58723459",
+        "lat": 47.5284,
+        "lon": 7.81215
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz Sappeten",
-       "osm": "way/249210426",
-       "lat": 47.45307,
-       "lon": 7.74114,
+       "name": "Sportplatz Brühl, Feld 1",
+       "osm": "way/203524868",
+       "lat": 47.4582,
+       "lon": 7.73597,
        "municipality": "Bubendorf",
        "canton": "BL",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 15.06
+      "distanceKm": 14.37,
+      "real": {
+       "name": "FC Bubendorf",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=20005&oid=8&sg=57748&t=32002&tg=4357076&v=490",
+       "quote": "FC Bubendorf 1 (2. Liga, FAEW): Meisterschaftsspiel 142809 gegen FC Amicitia Riehen auf Brühl, Feld 1 (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar). Die Vereinsseite nennt die erste Mannschaft 2. Liga (nicht interregional) und die Anreise über die Düblerstrasse, Adresse Sportanlage Düblerstrasse, 4416 Bubendorf. Am Brühl liegen in OSM der Kunstrasen way 203524868 (105 x 69 m Umriss) und östlich des Clubhauses way 247628487 (78 x 39 m Umriss, Tartan); nur der erste ist ein Elfer Feld und damit Feld 1. Im Orthofoto (2024) messen seine Spielfeldlinien rund 99,2 x 63,5 m. Die Liga ist ein datierter Spielbeleg.",
+       "place": "https://www.fcbubendorf.ch/index.php?kat_id=&th=lageplan.php",
+       "replaces": {
+        "name": "Sportplatz Sappeten",
+        "osm": "way/249210426",
+        "lat": 47.45307,
+        "lon": 7.74114
+       }
+      }
      },
      {
       "ground": {
@@ -817,41 +972,77 @@
      },
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/992696774",
-       "lat": 47.44455,
-       "lon": 7.4985,
-       "municipality": "Dittingen",
-       "canton": "BL",
+       "name": "Sportanlage Grien, Feld 1",
+       "osm": "way/207392990",
+       "lat": 47.41065,
+       "lon": 7.53866,
+       "municipality": "Breitenbach",
+       "canton": "SO",
        "kind": "pitch"
       },
-      "distanceKm": 16.55
+      "distanceKm": 18.43,
+      "real": {
+       "name": "FC Breitenbach",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?a=sa&lng=1&oid=8&sa=610237&v=523",
+       "quote": "FC Breitenbach 1 (2. Liga, FAEW): Heimspiel 142876 gegen SC Binningen auf Sportanlage Grien, Feld 1. Die FVNWS Anlageübersicht (Anlage 610237, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen) führt Feld 1 als Hauptplatz, Naturrasen, 100 x 64 m, mit 400 Sitzplätzen und 3000 Stehplätzen; Feld 2 und 3 sind Nebenplätze (Naturrasen, 95 x 61 m). Feld 1 ist das Stadionfeld mit Leichtathletikbahn und Tribünen im Osten (OSM way 207392990, Umriss rund 100,5 x 63,6 m, im Orthofoto fallen die Eckpunkte auf die Spiellinien); die Vereinsmitteilung zum Testspiel 2023 spricht vom Stadion Grien mit Zuschauereingang am Langackerweg. Anschrift laut Verein: Sportplatz Grien, Grienackerweg 20, 4226 Breitenbach. Die Liga ist ein datierter Spielbeleg.",
+       "place": "https://www.fcbreitenbach.ch/basler-cup",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/992696774",
+        "lat": 47.44455,
+        "lon": 7.4985
+       }
+      }
      }
     ],
     "4": [
      {
       "ground": {
-       "name": "Sportplatz",
-       "osm": "way/507019245",
-       "lat": 47.41432,
-       "lon": 7.71616,
-       "municipality": "Arboldswil",
+       "name": "Fussballplatz Nau, Hauptfeld",
+       "osm": "way/162564902",
+       "lat": 47.42166,
+       "lon": 7.50696,
+       "municipality": "Laufen",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 18.01
+      "distanceKm": 18.35,
+      "real": {
+       "name": "FC Laufen",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=611614&v=520",
+       "quote": "FC Laufen 1 (3. Liga, Gruppe 1): Meisterschaftsspiel 143003 gegen FC Bubendorf auf Im Nau, Feld 1, und Cup Spiel 513502. Die FVNWS Anlage 611614 (Anschrift Schliffweg 5) führt ein einziges regelgrosses Kunstrasen Hauptfeld von 102,5 x 65,3 m. Die Stadt Laufen nennt den Fussballplatz Nau als Hauptfeld in der Sportzone neben Freibad und Eissporthalle (Adresse Sekretariat und Clublokal Schliffweg 5) und Parkplätze am Schliffweg. Das Matchcenter war nicht abrufbar, die Angaben stammen aus den von der Koordination weitergegebenen Seiten. Im Orthofoto messen die Spielfeldlinien in OSM way 162564902 rund 103 x 65 m (der kartierte Umriss enthält den Auslauf); die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle.",
+       "place": "https://www.laufen-bl.ch/leben/sport-freizeit-kultur/sport/fussballplaetze.html/243",
+       "replaces": {
+        "name": "Sportplatz",
+        "osm": "way/507019245",
+        "lat": 47.41432,
+        "lon": 7.71616
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportanlage Grien",
-       "osm": "way/1135372726",
-       "lat": 47.41029,
-       "lon": 7.53796,
-       "municipality": "Breitenbach",
-       "canton": "SO",
-       "kind": "sports_centre"
+       "name": "Sportplatz Fluh, Platz 1",
+       "osm": "way/796368536",
+       "lat": 47.41913,
+       "lon": 7.47813,
+       "municipality": "Röschenz",
+       "canton": "BL",
+       "kind": "pitch"
       },
-      "distanceKm": 18.48
+      "distanceKm": 19.74,
+      "real": {
+       "name": "FC Röschenz",
+       "source": "https://matchcenter.fvnws.ch/Default.aspx?a=saa&lng=1&oid=8&sa=610232&v=521",
+       "quote": "FC Röschenz 1: Cup Spiel 513498 (gegen FC Lausen 72) und Meisterschaftsspiel 146964 auf Feld 1 der Anlage 610232 (Sportplatz Fluh, Anschrift Fluhstrasse 38, 4244 Röschenz). Die FVNWS Anlageübersicht (auch club.football.ch) führt Feld 1 als Hauptplatz, Naturrasen, 96 x 62 m, und Feld 2 als Kunstrasen Juniorenfeld 55,2 x 41 m; die Terminliste (pt, t=63246) ordnet einem Naturrasen Schönwetteranlass den Sportplatz Fluh 1 zu. Das Matchcenter war nicht abrufbar (nicht umgangen), die Angaben stammen aus den von der Koordination weitergegebenen Seiten. Im Orthofoto messen die Spielfeldlinien von OSM way 796368536 rund 97 x 61 m (der kartierte Umriss 68 x 105 m enthält den Auslauf); das Kunstrasenfeld nebenan (way 203658164, 47 x 60 m) ist Feld 2. Die Adresse Vor der Fluh 29 des Belagsbauers ist ein Hof und nicht der Eingang; das Meisterschaftsspiel 146964 gegen SC Dornach ist in der FVNWS Anlagenliste als 3. Liga, Gruppe 2 beschriftet (datierter Spielbeleg, keine aktuelle Tabelle); der Slot in Liga 12 folgt dem Schema 2. Liga = 13.",
+       "place": "https://www.roeschenz.ch/_doc/2734739",
+       "replaces": {
+        "name": "Sportanlage Grien",
+        "osm": "way/1135372726",
+        "lat": 47.41029,
+        "lon": 7.53796
+       }
+      }
      },
      {
       "ground": {
@@ -872,39 +1063,75 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Seichel",
-       "osm": "way/283141521",
-       "lat": 47.39387,
-       "lon": 7.63152,
-       "municipality": "Nunningen",
-       "canton": "SO",
+       "name": "Sportplatz Sternenfeld, Feld A",
+       "osm": "way/546831309",
+       "lat": 47.55326,
+       "lon": 7.63154,
+       "municipality": "Birsfelden",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 19.02
+      "distanceKm": 1.32,
+      "real": {
+       "name": "FC Birsfelden",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?ln=&lng=1&oid=8&tg=4361294&v=0",
+       "quote": "FC Birsfelden (3. Liga, Gruppe 2): Meisterschaftsspiel 147017 gegen FC Amicitia Riehen auf Sternenfeld, Feld A (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar, die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle). Das Benutzungsreglement der Gemeinde (§31 Abs. 3 lit. a) nennt Feld A das Naturrasen Hauptspielfeld und Feld B das Kunstrasenfeld; §21 verbietet Motorfahrzeuge im Areal. Die Gemeinde verlinkt den Standort 47.5532873, 7.6315950 innerhalb des zentralen Naturrasenfeldes OSM way 546831309. Die Spielfeldlinien (Orthofotos 2015, 2021, 2023) messen rund 100 x 68 m und decken sich mit dem kartierten Umriss.",
+       "place": "https://lex.birsfelden.ch/api/de/versions/190/pdf_file#page=8",
+       "replaces": {
+        "name": "Sportplatz Seichel",
+        "osm": "way/283141521",
+        "lat": 47.39387,
+        "lon": 7.63152
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportanlage Buenacher",
-       "osm": "relation/4472843",
-       "lat": 47.56343,
-       "lon": 7.89598,
-       "municipality": "Wallbach",
-       "canton": "AG",
+       "name": "Sportanlage Känelboden, Hauptfeld",
+       "osm": "way/113208555",
+       "lat": 47.49288,
+       "lon": 7.55537,
+       "municipality": "Therwil",
+       "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 20.1
+      "distanceKm": 9.7,
+      "real": {
+       "name": "FC Therwil",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&oid=8&tg=4357320&v=412",
+       "quote": "FC Therwil 1 (3. Liga, Gruppe 1): Meisterschaftsspiel 143053 auf Känelboden, Feld 1 (weitergegebene FVNWS Seite; das Matchcenter war nicht abrufbar, die Liga ist ein datierter Spielbeleg, keine aktuelle Tabelle). Die Seite des FFC Therwil (Sportanlage und Clubhaus) führt am Känelboden einen Naturrasen von 100 x 64 m und ein davon getrenntes Kunstrasenfeld von 90 x 48 m. In OSM ist der Naturrasen way 113208555, das Kunstrasenfeld way 113202580. Im Orthofoto (2023) messen die Spielfeldlinien des Naturrasens rund 99,7 x 63,2 m, der kartierte Umriss (rund 108 x 73 m) enthält den Auslauf.",
+       "place": "https://ffctherwil.ch/fussball/sportanlage-clubhaus.html",
+       "replaces": {
+        "name": "Sportanlage Buenacher",
+        "osm": "relation/4472843",
+        "lat": 47.56343,
+        "lon": 7.89598
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz MZH",
-       "osm": "way/203887658",
-       "lat": 47.46302,
-       "lon": 7.8522,
+       "name": "Sportplatz Wolfstiege, Feld 1",
+       "osm": "way/54106153",
+       "lat": 47.45706,
+       "lon": 7.87076,
        "municipality": "Gelterkinden",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 20.29
+      "distanceKm": 21.82,
+      "real": {
+       "name": "FC Gelterkinden",
+       "source": "https://matchcenter.fvnws.ch/default.aspx?lng=1&ls=23440&oid=8&sg=65632&t=32060&tg=4357077&v=495",
+       "quote": "FC Gelterkinden 1 (2. Liga, FAEW): Heimspiel 142810 gegen FC Reinach am 5. September 2026 auf Wolfstiege, Feld 1 (Gruppenbestätigung im FVNWS Matchcenter, aus dem öffentlichen Suchindex weitergegeben; das Matchcenter war nicht abrufbar und wurde nicht umgangen). Die FVNWS Anlageübersicht (Anlage 612843) führt den Hauptplatz. Laut Gemeindeversammlung vom 24. Juni 2020 (Seite 19, wie vom Auftraggeber angegeben) hat die Fussballanlage zwei Kunstrasenplätze mit 106 x 70 m und 43 x 34 m (Anlagemasse mit Auslauf); der gemappte Hauptplatz (OSM way 54106153, Kunstrasen im Orthofoto) misst im Umriss rund 104,2 x 67,3 m, die Spiellinien rund 99,2 x 63,2 m. Das kleine Feld (way 1264127967, access=private) ist nicht Feld 1. Besucher werden auf das Parkangebot des Hallen-Freibads Lachmattstrasse 22 verwiesen; die Kartenroute endet nur als Kartenübergang an der öffentlichen Lachmattstrasse, keine Parkplatzangabe.",
+       "place": "https://www.gelterkinden.ch/de/kultur-und-freizeit/hallen-freibad/anreise/",
+       "replaces": {
+        "name": "Sportplatz MZH",
+        "osm": "way/203887658",
+        "lat": 47.46302,
+        "lon": 7.8522
+       }
+      }
      }
     ],
     "5": [
@@ -1035,15 +1262,15 @@
      },
      {
       "ground": {
-       "name": "Sportplatz Kipp Fussballplatz Wolfstiege",
-       "osm": "way/54106153",
-       "lat": 47.45706,
-       "lon": 7.87076,
+       "name": "Sportplatz MZH",
+       "osm": "way/203887658",
+       "lat": 47.46302,
+       "lon": 7.8522,
        "municipality": "Gelterkinden",
        "canton": "BL",
        "kind": "pitch"
       },
-      "distanceKm": 21.82,
+      "distanceKm": 20.29,
       "shared": true
      },
      {
@@ -1072,20 +1299,48 @@
        "kind": "pitch"
       },
       "distanceKm": 4.96,
-      "shared": true
+      "real": {
+       "name": "FC Black Stars",
+       "source": "https://www.blackstars.ch/",
+       "quote": "FC Black Stars, 1. Mannschaft: Meisterschaftsspiel gegen SC Buochs am 15.11.2026 auf dem Sportplatz Buschweilerhof (Restaurant Buschweilerhof, Platzwart)",
+       "place": "https://matchcenter.fvnws.ch/default.aspx?lng=1&oid=8&tg=4315770&v=409",
+       "replaces": {
+        "name": "Sportplatz Buschweilerhof",
+        "osm": "way/39976253",
+        "lat": 47.55941,
+        "lon": 7.5625,
+        "municipality": "Basel",
+        "canton": "BS",
+        "kind": "pitch"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Sportplatz Au",
-       "osm": "way/29312043",
-       "lat": 47.5139,
-       "lon": 7.61158,
-       "municipality": "Münchenstein",
+       "name": "Sportanlage Margelacker",
+       "osm": "way/946997664",
+       "lat": 47.53013,
+       "lon": 7.63209,
+       "municipality": "Muttenz",
        "canton": "BL",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 5.81,
-      "shared": true
+      "distanceKm": 3.87,
+      "real": {
+       "name": "SV Muttenz",
+       "source": "https://www.svmuttenz.ch/kontakt_und_situationsplan",
+       "quote": "Parkplatz Margelacker, Beschränkung der Parkdauer auf 3 Stunden; Heimspiele der 1. Mannschaft (1. Liga) auf der Sportanlage Margelacker, Sandgrubenweg 10",
+       "place": "https://matchcenter.fvnws.ch/Default.aspx?a=sa&lng=1&oid=8&sa=610216&v=498",
+       "replaces": {
+        "name": "Sportplatz Au",
+        "osm": "way/29312043",
+        "lat": 47.5139,
+        "lon": 7.61158,
+        "municipality": "Münchenstein",
+        "canton": "BL",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
@@ -1303,27 +1558,56 @@
     "2": [
      {
       "ground": {
-       "name": "Stade des Trois-Chêne",
-       "osm": "way/45742098",
-       "lat": 46.19145,
-       "lon": 6.1904,
-       "municipality": "Chêne-Bourg",
+       "name": "Stade de Marignac",
+       "osm": "way/49722965",
+       "lat": 46.179,
+       "lon": 6.12285,
+       "municipality": "Lancy",
        "canton": "GE",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 2.86
+      "distanceKm": 2.61,
+      "real": {
+       "name": "Lancy FC",
+       "source": "https://matchcenter-acvf.football.ch/default.aspx?lng=2&ls=25795&oid=16&sg=70237&t=66170&tg=4315468&v=1364768",
+       "quote": "Lancy FC, 1. Liga Classic: Heimspiele 12.09. und 26.09. auf Stade de Marignac, Terrain 1 (Naturrasen, 100 x 64 m)",
+       "place": "https://matchcenter-acvf.football.ch/Default.aspx?ln=&lng=2&oid=16&tg=4315483&v=777823",
+       "replaces": {
+        "name": "Stade des Trois-Chêne",
+        "osm": "way/45742098",
+        "lat": 46.19145,
+        "lon": 6.1904,
+        "municipality": "Chêne-Bourg",
+        "canton": "GE",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
-       "name": "Centre sportif de Sous-Moulin",
-       "osm": "way/134279144",
-       "lat": 46.18919,
-       "lon": 6.19293,
-       "municipality": "Thônex",
+       "name": "Veyrier-Village, Terrain A",
+       "osm": "way/133087559",
+       "lat": 46.16663,
+       "lon": 6.17965,
+       "municipality": "Veyrier",
        "canton": "GE",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 2.94
+      "distanceKm": 2.36,
+      "real": {
+       "name": "FC Veyrier Sports",
+       "source": "https://matchcenter.acgf.ch/",
+       "quote": "FC Veyrier Sports, 1. Mannschaft: Spiele 108625 und 108681 auf Veyrier-Village, Terrain A; einziges Naturrasenfeld der Anlage am Chemin des Rasses, 100 x 64 m (ACGF)",
+       "replaces": {
+        "name": "Centre sportif de Sous-Moulin",
+        "osm": "way/134279144",
+        "lat": 46.18919,
+        "lon": 6.19293,
+        "municipality": "Thônex",
+        "canton": "GE",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
@@ -1555,15 +1839,30 @@
      },
      {
       "ground": {
-       "name": "Centre sportif de Vernier",
-       "osm": "way/87345756",
-       "lat": 46.21933,
-       "lon": 6.08334,
+       "name": "Centre sportif de Vernier, Terrain A",
+       "osm": "way/87345848",
+       "lat": 46.21964,
+       "lon": 6.08251,
        "municipality": "Vernier",
        "canton": "GE",
-       "kind": "sports_centre"
+       "kind": "pitch"
       },
-      "distanceKm": 7.1
+      "distanceKm": 7.17,
+      "real": {
+       "name": "FC Vernier",
+       "source": "https://matchcenter.acgf.ch/default.aspx?lng=2&oid=14&tg=4319042&v=886",
+       "quote": "FC Vernier, 1. Mannschaft: Spiele 108678 und 108691 auf Hauptfeld A, Kunstrasen 100 x 64 m, Avenue Louis-Pictet 17 (ACGF); Terrain A: gazon synthétique 100 x 64 m plus aire d'entraînement 25 x 64 m (SABERT, Ville de Vernier)",
+       "place": "https://www.sabert.ch/wp-content/uploads/2023/08/3371-Vernier-Transformation-Terrain-A-site-ok.pdf",
+       "replaces": {
+        "name": "Centre sportif de Vernier",
+        "osm": "way/87345756",
+        "lat": 46.21933,
+        "lon": 6.08334,
+        "municipality": "Vernier",
+        "canton": "GE",
+        "kind": "sports_centre"
+       }
+      }
      },
      {
       "ground": {
