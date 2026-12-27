@@ -22,7 +22,7 @@ export function WeeklyGoalsPanel({ features, minigameWins, coop, busy, now, onCl
     <p className="weekly-goals-note">{t('data.weekly.note')}{coop ? t("data.weekly.anyone") : ''}{t('data.weekly.newGoals', { time: remainingLabel(getMsUntilNextWeek(now)) })}</p>
     {goals.length ? <div className="mission-list">{goals.map((goal) => <div className={`mission-row${goal.claimed ? ' claimed' : ''}`} key={goal.id}>
       <div className="mission-copy"><strong>{goal.title}</strong><small>{goal.description}</small><div className="mission-progress" role="progressbar" aria-label={goal.title} aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={goal.progress}><span style={{ width: `${Math.min(100, (goal.progress / goal.target) * 100)}%` }} /></div><em>{goal.progress} / {goal.target} · {t('data.weekly.reward', { reward: dataText(weeklyRewardLabel(goal.reward)) })}</em></div>
-      <button type="button" className="feature-buy-button" onClick={() => onClaim(goal.id)} disabled={goal.claimed || !goal.complete || busy}>{goal.claimed ? t("data.weekly.claimed") : goal.complete ? t("data.weekly.claim") : 'offen'}</button>
+      <button type="button" className="feature-buy-button" onClick={() => onClaim(goal.id)} disabled={goal.claimed || !goal.complete || busy}>{goal.claimed ? t("data.weekly.claimed") : goal.complete ? t("data.weekly.claim") : t("data.weekly.open")}</button>
     </div>)}</div> : <p className="weekly-goals-note">{t("data.weekly.preparing")}</p>}
   </div>;
 }

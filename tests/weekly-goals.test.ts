@@ -11,7 +11,7 @@ import { MULTIPLAYER_PROTOCOL_VERSION } from '../app/multiplayer-protocol.ts';
 import { installLightRoomMocks } from './helpers/light-room-mock.ts';
 import { GAME_FEATURES_SCHEMA_VERSION, SEASON_MODE_DIVISION_COUNT, STAR_XI_PLAYERS, applySeasonPrestige, getTournamentRewardPack, initialGameFeatures, normalizeGameFeatures, openEarnedPack, setBestStarXI } from '../app/feature-data.ts';
 import type { GameFeatures } from '../app/feature-data.ts';
-import { claimWeeklyGoal, ensureWeeklyGoals, generateWeeklyGoals, getMsUntilNextWeek, getWeekKey, getWeekNumber, getWeeklyCounters, getWeeklyFragmentRewards, getWeeklyGoalViews, weeklyGoalsNeedUpdate, WEEKLY_METRIC_DEFINITIONS } from '../app/weekly-goals.ts';
+import { claimWeeklyGoal, ensureWeeklyGoals, generateWeeklyGoals, getMsUntilNextWeek, getWeekKey, getWeekNumber, getWeeklyCounters, getWeeklyFragmentRewards, getWeeklyGoalViews, weeklyGoalsNeedUpdate, WEEKLY_MINIGAMES_AVAILABLE, WEEKLY_METRIC_DEFINITIONS } from '../app/weekly-goals.ts';
 import type { WeeklyGoal } from '../app/weekly-goals.ts';
 import { WeeklyGoalsPanel } from '../app/weekly-goals-panel.tsx';
 
@@ -63,6 +63,81 @@ test('three distinct goals per week and league, the same for everybody, the hard
   assert.ok(weeks.flat().every((g) => g.metric !== 'derbyWins' && g.metric !== 'specialGrowth'));
   // Rewards stay moderate: fragments only (never goals), at most 1500 per goal.
   for (const division of [1, 5, 10, 15]) assert.ok(getWeeklyFragmentRewards(division).every((n) => n > 0 && n <= 1500));
+});
+
+/** Every week key of 2026 and 2027 (Mondays), for the comparisons below. */
+const WEEKS = Array.from({ length: 104 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + 7 * i)).toISOString().slice(0, 10));
+function atDivision(division: number, hallOfFame = false) {
+  const features = initialGameFeatures(WEDNESDAY);
+  features.seasonMode = { ...features.seasonMode, division, highestDivision: division, hallOfFame };
+  return features;
+}
+
+test('hidden mini games: a newly drawn week skips Trainingsplatz, every week without it stays exactly as before', () => {
+  assert.equal(WEEKLY_MINIGAMES_AVAILABLE, false);
+  let unchanged = 0;
+  let replaced = 0;
+  for (const division of [1, 3, 6, 9, 12, 15]) for (const hallOfFame of [false, true]) {
+    const features = atDivision(division, hallOfFame);
+    for (const week of WEEKS) {
+      const before = generateWeeklyGoals(week, features, true);
+      const after = generateWeeklyGoals(week, features);
+      assert.deepEqual(generateWeeklyGoals(week, features), after);
+      assert.equal(after.length, 3);
+      assert.ok(after.every((g) => g.metric !== 'minigameWins'), `${week} ${division}`);
+      assert.equal(new Set(after.map((g) => g.metric)).size, 3);
+      const slot = before.findIndex((g) => g.metric === 'minigameWins');
+      if (slot < 0) { assert.deepEqual(after, before); unchanged += 1; continue; }
+      replaced += 1;
+      // Only the drawn slot changes: same tier, reward and id pattern, the two other goals stay identical.
+      after.forEach((goal, tier) => {
+        if (tier !== slot) { assert.deepEqual(goal, before[tier]); return; }
+        assert.ok(!before.some((g) => g.metric === goal.metric));
+        assert.deepEqual(goal.reward, before[tier].reward);
+        assert.equal(goal.target, WEEKLY_METRIC_DEFINITIONS[goal.metric].targets[tier]);
+        assert.equal(goal.id, `${week}:${tier + 1}:${goal.metric}`);
+      });
+    }
+  }
+  assert.ok(unchanged > 500 && replaced > 100, `${unchanged} unchanged, ${replaced} replaced`);
+  // The replacement is the next goal of the same shuffle, fixed for everybody.
+  const ids = (week: string, division: number, minigames?: boolean) => generateWeeklyGoals(week, atDivision(division), minigames).map((g) => g.id);
+  assert.deepEqual(ids('2026-11-09', 1, true), ['2026-11-09:1:minigameWins', '2026-11-09:2:goalsScored', '2026-11-09:3:matchWins']);
+  assert.deepEqual(ids('2026-11-09', 1), ['2026-11-09:1:packsOpened', '2026-11-09:2:goalsScored', '2026-11-09:3:matchWins']);
+  assert.deepEqual(ids('2026-11-23', 1, true), ['2026-11-23:1:packsOpened', '2026-11-23:2:cleanSheets', '2026-11-23:3:minigameWins']);
+  assert.deepEqual(ids('2026-11-23', 1), ['2026-11-23:1:packsOpened', '2026-11-23:2:cleanSheets', '2026-11-23:3:albumCards']);
+  assert.deepEqual(ids('2026-11-16', 1), ids('2026-11-16', 1, true));
+});
+
+test('hidden mini games: a stored week keeps its Trainingsplatz goal, progress, claims and rewards; only the next week skips it', () => {
+  const features = initialGameFeatures(WEDNESDAY);
+  features.chronicle.totals.wins = 4;
+  ensureWeeklyGoals(features, MONDAY_EARLY, 7);
+  const week = features.weekly!.week;
+  const [easy, medium] = getWeeklyFragmentRewards(features.seasonMode.highestDivision);
+  features.weekly = { ...features.weekly!, goals: [
+    { id: `${week}:1:matchWins`, metric: 'matchWins', target: 1, reward: { kind: 'fragments', amount: easy } },
+    { id: `${week}:2:minigameWins`, metric: 'minigameWins', target: 4, reward: { kind: 'fragments', amount: medium } },
+    { id: `${week}:3:packsOpened`, metric: 'packsOpened', target: 1, reward: { kind: 'pack', packId: getTournamentRewardPack('cup', 1).id } as WeeklyGoal['reward'] },
+  ] };
+  features.chronicle.totals.wins += 1;
+  assert.equal(claimWeeklyGoal(features, `${week}:1:matchWins`, WEDNESDAY, 8).ok, true);
+  const stored = structuredClone(features);
+  // Within the week nothing is redrawn or replaced, whatever the client or server reads it.
+  assert.equal(weeklyGoalsNeedUpdate(features, WEDNESDAY, 8), false);
+  assert.equal(ensureWeeklyGoals(features, WEDNESDAY, 8), false);
+  assert.deepEqual(features, stored);
+  assert.deepEqual(normalizeGameFeatures(JSON.parse(JSON.stringify(features))).weekly, stored.weekly);
+  assert.deepEqual(getWeeklyGoalViews(features, 9).map((g) => [g.id, g.progress, g.complete, g.claimed]), [[`${week}:1:matchWins`, 1, true, true], [`${week}:2:minigameWins`, 2, false, false], [`${week}:3:packsOpened`, 0, false, false]]);
+  assert.equal(claimWeeklyGoal(features, `${week}:1:matchWins`, WEDNESDAY, 9).ok, false);
+  assert.equal(features.starXI.fragments, easy);
+  // The next week is drawn fresh without Trainingsplatz; everything else of the club stays as it was.
+  assert.equal(ensureWeeklyGoals(features, NEXT_MONDAY, 9), true);
+  assert.equal(features.weekly!.week, '2026-11-16');
+  assert.deepEqual(features.weekly!.goals, generateWeeklyGoals('2026-11-16', features));
+  assert.ok(features.weekly!.goals.every((g) => g.metric !== 'minigameWins'));
+  assert.deepEqual(features.weekly!.claimed, []);
+  assert.deepEqual({ ...features, weekly: undefined }, { ...stored, weekly: undefined });
 });
 
 test('only what happens after the week started counts (baseline), and a new week starts from zero', () => {
@@ -242,6 +317,49 @@ test('co-op: the server starts the week, a finished goal pays once even with bot
   assert.equal((await action('weekly-claim', { goalId: 'nope' })).status, 409);
 });
 
+test('co-op: the server draws a new week with the same rule as single player, a stored week stays untouched', async () => {
+  const week = getWeekKey();
+  const seen = { replaced: 0, unchanged: 0 };
+  for (const division of Array.from({ length: SEASON_MODE_DIVISION_COUNT }, (_, i) => i + 1)) for (const hallOfFame of [false, true]) {
+    if (seen.replaced && seen.unchanged) break;
+    const features = atDivision(division, hallOfFame);
+    const before = generateWeeklyGoals(week, features, true);
+    const drawn = before.some((g) => g.metric === 'minigameWins');
+    if (drawn ? seen.replaced : seen.unchanged) continue;
+    seen[drawn ? 'replaced' : 'unchanged'] += 1;
+    setup(features);
+    const viewed = await GET(new Request(`http://localhost/api/multiplayer?code=WEEKLY&playerId=guest-player-123&protocol=${MULTIPLAYER_PROTOCOL_VERSION}`));
+    const server = (await viewed.json() as { room: { game: { features: GameFeatures } } }).room.game.features.weekly!;
+    const solo = structuredClone(features);
+    ensureWeeklyGoals(solo, Date.now(), 0);
+    assert.equal(server.week, week);
+    assert.deepEqual(server.goals, solo.weekly!.goals);
+    assert.deepEqual(server.goals, generateWeeklyGoals(week, features));
+    assert.ok(server.goals.every((g) => g.metric !== 'minigameWins'));
+    if (!drawn) assert.deepEqual(server.goals, before);
+  }
+  assert.ok(seen.replaced && seen.unchanged, JSON.stringify(seen));
+  // A world whose week already holds Trainingsplatz and a claim keeps it exactly.
+  const features = initialGameFeatures();
+  const [easy, medium] = getWeeklyFragmentRewards(features.seasonMode.highestDivision);
+  const storedWeek: GameFeatures['weekly'] & object = { week, division: 1, baseline: { matchWins: 0, minigameWins: 0 }, claimed: [`${week}:1:matchWins`], goals: [
+    { id: `${week}:1:matchWins`, metric: 'matchWins', target: 1, reward: { kind: 'fragments', amount: easy } },
+    { id: `${week}:2:minigameWins`, metric: 'minigameWins', target: 4, reward: { kind: 'fragments', amount: medium } },
+    { id: `${week}:3:packsOpened`, metric: 'packsOpened', target: 1, reward: { kind: 'pack', packId: getTournamentRewardPack('cup', 1).id } as WeeklyGoal['reward'] },
+  ] };
+  features.weekly = storedWeek;
+  features.starXI = { ...features.starXI, fragments: easy };
+  setup(features);
+  const viewed = await GET(new Request(`http://localhost/api/multiplayer?code=WEEKLY&playerId=guest-player-123&protocol=${MULTIPLAYER_PROTOCOL_VERSION}`));
+  const state = (await viewed.json() as { room: { game: { features: GameFeatures } } }).room.game.features;
+  assert.deepEqual(state.weekly, { ...storedWeek, baseline: { ...state.weekly!.baseline, ...storedWeek.baseline } });
+  assert.deepEqual(state.weekly!.goals, storedWeek.goals);
+  assert.deepEqual(state.weekly!.claimed, [`${week}:1:matchWins`]);
+  assert.equal(state.starXI.fragments, easy);
+  assert.equal((await action('weekly-claim', { goalId: `${week}:1:matchWins` })).status, 409);
+  assert.equal((JSON.parse(row.sharedFeaturesJson) as GameFeatures).starXI.fragments, easy);
+});
+
 test('co-op: old clients claiming a mission get a reload hint and nothing is paid', async () => {
   const features = initialGameFeatures();
   setup(features);
@@ -274,4 +392,37 @@ test('schema 9 is protected from older clients: a client of schema 8 keeps such 
   // A schema 8 save is upgraded on load and keeps everything it had.
   const old = JSON.stringify({ goals: 1, features: { ...JSON.parse(JSON.stringify(features)), schemaVersion: 8, weekly: undefined } });
   assert.equal(isGameFromNewerVersion(old), false);
+});
+
+// Status der Wochenziele in Club, Missionen: ein offenes Ziel zeigt den Status aus dem Katalog (data.weekly.open), auf Deutsch
+// unverändert «offen», auf Englisch «In progress». Abholen und Abgeholt, gesperrte Knöpfe, Titel und Fortschrittsbalken bleiben gleich.
+const i18n = await import('../app/i18n/runtime.ts');
+test('weekly goals: the status of an open goal follows the language, German unchanged, nothing else changes', () => {
+  const features = initialGameFeatures(WEDNESDAY);
+  ensureWeeklyGoals(features, MONDAY_EARLY, 0);
+  const week = features.weekly!.week;
+  features.weekly = { ...features.weekly!, goals: [
+    { id: `${week}:1:leagueWins`, metric: 'leagueWins', target: 2, reward: { kind: 'fragments', amount: 500 } },
+    { id: `${week}:2:packsOpened`, metric: 'packsOpened', target: 4, reward: { kind: 'fragments', amount: 600 } },
+    { id: `${week}:3:minigameWins`, metric: 'minigameWins', target: 2, reward: { kind: 'fragments', amount: 700 } },
+  ] };
+  features.chronicle.totals.leagueWins += 2;
+  const stored = JSON.stringify(features.weekly);
+  const html = () => renderToStaticMarkup(React.createElement(WeeklyGoalsPanel, { features, minigameWins: 1, coop: false, busy: false, now: WEDNESDAY, onClaim: () => {} }));
+  const buttons = () => [...html().matchAll(/<button type="button" class="feature-buy-button"( disabled="")?>([^<]*)<\/button>/g)].map((m) => [m[2], Boolean(m[1])]);
+  const bars = () => [...html().matchAll(/role="progressbar" aria-label="([^"]*)"/g)].map((m) => m[1]);
+  i18n.resetLocaleForTests();
+  assert.deepEqual(buttons(), [['Abholen', false], ['offen', true], ['offen', true]]);
+  const deBars = bars();
+  assert.deepEqual(deBars, ['Ligasiege', 'Packfieber', 'Trainingsplatz']);
+  i18n.chooseLocale('en');
+  assert.deepEqual(buttons(), [['Collect', false], ['In progress', true], ['In progress', true]]);
+  assert.deepEqual(bars(), ['League wins', 'Pack fever', 'Training ground']);
+  assert.doesNotMatch(html(), />offen</);
+  claimWeeklyGoal(features, `${week}:1:leagueWins`, WEDNESDAY);
+  assert.deepEqual(buttons(), [['Collected', true], ['In progress', true], ['In progress', true]]);
+  i18n.resetLocaleForTests();
+  assert.deepEqual(buttons(), [['Abgeholt', true], ['offen', true], ['offen', true]]);
+  assert.deepEqual(bars(), deBars);
+  assert.deepEqual(JSON.parse(JSON.stringify(features.weekly)).goals, JSON.parse(stored).goals, 'goals, targets and rewards unchanged');
 });
