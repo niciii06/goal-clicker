@@ -415,11 +415,15 @@ export class GoalClickerDatabase {
     return present;
   }
 
-  /** Stores one feedback report; only inserts, reading the reports is for the owner. Returns its id. */
+  /**
+   * Stores one feedback report; only inserts, reading the reports is for the owner. Returns its id. The id is made
+   * here, not read back with RETURNING: the runtime role may only INSERT (migration 0011), and RETURNING needs SELECT.
+   */
   async insertFeedback(values: { kind: string; title: string; description: string; accountId: string | null; playerId: string | null; locale: string | null; screenshotType: string | null; screenshotBase64: string | null }) {
-    const rows = await this.client.execute(sql`insert into feedback_reports (kind, title, description, account_id, player_id, locale, screenshot_type, screenshot_base64)
-      values (${values.kind}, ${values.title}, ${values.description}, ${values.accountId}::uuid, ${values.playerId}, ${values.locale}, ${values.screenshotType}, ${values.screenshotBase64}) returning id`);
-    return String((Array.from(rows as unknown as ArrayLike<{ id: unknown }>)[0])?.id ?? "");
+    const id = crypto.randomUUID();
+    await this.client.execute(sql`insert into feedback_reports (id, kind, title, description, account_id, player_id, locale, screenshot_type, screenshot_base64)
+      values (${id}::uuid, ${values.kind}, ${values.title}, ${values.description}, ${values.accountId}::uuid, ${values.playerId}, ${values.locale}, ${values.screenshotType}, ${values.screenshotBase64})`);
+    return id;
   }
 
   /** Counts a hit in a fixed window shared by all server instances; returns the hits of this window. */
