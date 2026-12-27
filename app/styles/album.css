@@ -80,6 +80,17 @@
 .starxi-pitch-slot .career-player-badges span { font-size: var(--text-caption2); padding: 2px 4px; }
 .career-milestone-grid, .career-award-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
 .career-milestone-card { display: grid; gap: 9px; padding: 18px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 16px; }
+.career-growth { display: grid; gap: 12px; padding: 16px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 16px; }
+.career-growth > .career-note { margin: 0; }
+.career-growth-values { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; margin: 0; }
+.career-growth-values > div { display: grid; gap: 4px; min-width: 0; padding: 10px 12px; background: var(--surface-raised); border: 1px solid var(--line); border-radius: 12px; }
+.career-growth-values dt { font-size: var(--text-footnote); font-weight: 800; color: var(--soft); overflow-wrap: anywhere; }
+.career-growth-values dd { margin: 0; font-size: var(--text-footnote); color: var(--soft); }
+.career-growth-values dd b { font-size: var(--text-title1); line-height: 1.1; color: var(--text); }
+.career-growth progress { width: 100%; height: 10px; }
+.career-growth-status { margin: 0; font-size: var(--text-callout); font-weight: 800; overflow-wrap: anywhere; }
+.career-growth > small { font-size: var(--text-footnote); line-height: 1.4; color: var(--soft); }
+@media (max-width: 650px) { .career-growth-values { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 .career-milestone-card.unlocked { background: linear-gradient(145deg,var(--surface-raised),var(--career-accent)); border-color: var(--career-accent); }
 .career-milestone-card > span { font-size: var(--text-footnote); font-weight: 800; letter-spacing: .08em; }
 .career-milestone-card > strong { font-size: 16px; }
